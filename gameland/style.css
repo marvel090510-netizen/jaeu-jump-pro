@@ -485,7 +485,57 @@ b,strong{font-weight:800}
 }
 .mg-combo.show{animation:comboPop .7s cubic-bezier(.2,1.3,.4,1) both}
 
+/* ---------- ⚡ 네온 탄막 닷지 (v1.1) ---------- */
+.dg-wrap{position:relative;flex:1;min-height:0;width:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;padding:8px clamp(6px,1.6vw,14px) 8px}
+.dg-stage{position:relative;flex:1;min-height:0;width:100%;display:flex;align-items:center;justify-content:center}
+.dg-frame{position:relative;display:block;margin:0 auto;border-radius:18px;overflow:hidden;box-shadow:0 0 0 1px rgba(62,231,255,.16),0 26px 64px -34px #000}
+.dg-canvas{display:block;border-radius:18px;touch-action:none;background:#05070f}
+.dg-hud{position:absolute;top:8px;left:8px;right:8px;display:flex;justify-content:space-between;gap:6px;pointer-events:none;z-index:3}
+.dg-hud-col{display:flex;gap:5px;align-items:center;flex-wrap:wrap;min-width:0}
+.dg-hud .gm-pill{background:rgba(6,10,20,.62);backdrop-filter:blur(6px);border-color:rgba(120,180,255,.2);font-size:10px;padding:3px 8px;font-variant-numeric:tabular-nums}
+.dg-hearts{padding:3px 7px;letter-spacing:-1px}
+.dg-score{font-weight:900;color:#dffaff}
+.dg-mult{color:#ffd166;border-color:rgba(255,209,102,.42)}
+.dg-bossbar{position:absolute;top:36px;left:11%;right:11%;z-index:3;pointer-events:none;display:flex;flex-direction:column;gap:3px}
+.dg-bossbar[hidden]{display:none}
+.dg-bossbar-name{font-size:9px;font-weight:800;letter-spacing:.13em;color:#ffb3e6;text-align:center;text-shadow:0 0 10px rgba(255,86,209,.85)}
+.dg-bossbar i{display:block;height:7px;border-radius:99px;background:rgba(255,255,255,.09);border:1px solid rgba(255,86,209,.35);overflow:hidden}
+.dg-bossbar b{display:block;height:100%;width:100%;background:linear-gradient(90deg,#ff56d1,#ffd166);box-shadow:0 0 12px rgba(255,86,209,.85);transition:width .12s linear}
+.dg-xp{position:absolute;left:10px;right:10px;bottom:7px;height:5px;border-radius:99px;background:rgba(255,255,255,.08);z-index:3;overflow:hidden;pointer-events:none}
+.dg-xp i{display:block;height:100%;width:0;background:linear-gradient(90deg,#3ee7ff,#9df3ff);box-shadow:0 0 10px rgba(62,231,255,.9);transition:width .16s ease}
+.dg-xp span{position:absolute;left:1px;right:auto;bottom:7px;font-size:8.5px;font-weight:800;color:#9df3ff;letter-spacing:.06em;text-shadow:0 0 8px rgba(62,231,255,.8)}
+.dg-banner{position:absolute;left:0;right:0;top:37%;text-align:center;font-size:26px;font-weight:900;letter-spacing:-.02em;color:#eafcff;text-shadow:0 0 18px rgba(62,231,255,.9),0 0 46px rgba(255,86,209,.55);opacity:0;pointer-events:none;z-index:4}
+.dg-banner.show{animation:dgBanner 1.6s ease both}
+@keyframes dgBanner{0%{opacity:0;transform:scale(.72)}16%{opacity:1;transform:scale(1.05)}68%{opacity:1;transform:scale(1)}100%{opacity:0;transform:scale(1.12)}}
+.dg-dash{position:absolute;right:12px;bottom:22px;z-index:5;width:62px;height:62px;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#04121a;background:linear-gradient(180deg,#b6f7ff,#43e0ff);box-shadow:0 0 0 2px rgba(255,255,255,.22) inset,0 10px 26px -12px rgba(62,231,255,.9);transition:transform .1s ease,filter .2s ease;overflow:hidden;touch-action:none}
+.dg-dash:active{transform:scale(.92)}
+.dg-dash-ico{font-size:20px;line-height:1}
+.dg-dash small{font-size:7.5px;font-weight:900;letter-spacing:.1em;opacity:.72;margin-top:1px}
+.dg-dash-cd{position:absolute;left:0;right:0;bottom:0;height:0%;background:rgba(4,10,20,.6);pointer-events:none;transition:height .12s linear}
+.dg-dash.is-cool{filter:grayscale(.55) brightness(.76)}
+.dg-ready{position:absolute;inset:0;z-index:6;display:grid;place-items:center;padding:14px;background:radial-gradient(600px 420px at 50% 45%,rgba(10,18,36,.8),rgba(3,5,12,.94));backdrop-filter:blur(3px)}
+.dg-ready[hidden]{display:none}
+.dg-ready-card{width:min(360px,100%);text-align:center;padding:16px 16px 18px;border-radius:20px;background:linear-gradient(180deg,rgba(26,37,66,.95),rgba(9,14,28,.97));border:1px solid rgba(120,180,255,.24);box-shadow:0 30px 70px -34px #000,inset 0 1px 0 rgba(255,255,255,.08);animation:popIn .3s cubic-bezier(.2,1.4,.4,1) both}
+.dg-ready-ico{display:block;font-size:32px;line-height:1;filter:drop-shadow(0 0 16px rgba(62,231,255,.9));animation:dgPulse 1.9s ease-in-out infinite}
+@keyframes dgPulse{0%,100%{transform:scale(1)}50%{transform:scale(1.13)}}
+.dg-ready-card h4{margin:7px 0 7px;font-size:18px;letter-spacing:-.03em}
+.dg-ready-card h4 em{font-style:normal;font-size:8.5px;letter-spacing:.16em;color:#9df3ff;vertical-align:2px;margin-left:5px;opacity:.85}
+.dg-ready-card p{margin:0 0 10px;font-size:11.5px;line-height:1.68;color:var(--ink-dim)}
+.dg-ready-card p b{color:#dffaff}
+.dg-ready-keys{display:flex;gap:5px;justify-content:center;flex-wrap:wrap;margin-bottom:12px}
+.dg-ready-keys span{font-size:9.5px;padding:3px 7px;border-radius:7px;background:rgba(255,255,255,.06);border:1px solid var(--line-soft);color:#cfe7ff}
+.dg-start{padding:10px 24px;font-size:13px;width:100%}
+.dg-flash{position:absolute;inset:0;z-index:7;pointer-events:none;background:#fff;opacity:0}
+.dg-flash.is-on{animation:dgFlash .34s ease both}
+@keyframes dgFlash{0%{opacity:.7}100%{opacity:0}}
+.dg-tips{margin:0;font-size:10px;color:var(--ink-mute);text-align:center;line-height:1.4}
+
 /* ---------- 반응형 ---------- */
+@media (min-width:700px){
+  .dg-dash{width:76px;height:76px;right:16px;bottom:26px}
+  .dg-dash-ico{font-size:25px}
+  .dg-dash small{font-size:8.5px}
+}
 @media (max-width:900px){
   .omok-wrap{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto;align-items:stretch;justify-items:stretch;gap:7px}
   .omok-side{flex-direction:column;flex-wrap:nowrap;align-items:stretch;gap:6px;overflow:visible;padding:0}
@@ -527,6 +577,12 @@ b,strong{font-weight:800}
   .gl-stage-bar{padding:7px 10px;gap:6px}
   .gl-stage-title{font-size:12px}
   .bk-pad{width:50px;height:42px}
+  .dg-dash{width:54px;height:54px;right:10px;bottom:18px}
+  .dg-dash-ico{font-size:17px}
+  .dg-banner{font-size:22px}
+  .dg-ready-card{padding:13px 13px 15px}
+  .dg-ready-card h4{font-size:16px}
+  .dg-ready-card p{font-size:11px;line-height:1.6}
 }
 @media (max-height:560px) and (orientation:landscape){
   .gl-hero{padding:12px 16px}

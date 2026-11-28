@@ -8,7 +8,7 @@
   'use strict';
 
   var LS_KEY = 'jaeu.gameland.v1';
-  var VERSION = '1.0';
+  var VERSION = '1.1';
 
   /* ---------------- 저장 ---------------- */
   var DEFAULT_STATE = { coins: 0, plays: 0, bests: {}, favs: [], sound: true, firstSeen: 0 };
@@ -176,6 +176,26 @@
       combo: function (n) {
         var f = 620 + Math.min(8, n) * 90;
         tone({ freq: f, to: f * 1.35, dur: 0.1, type: 'triangle', gain: 0.12 });
+      },
+      /* v1.1 · 네온 탄막 닷지 */
+      laser: function () {
+        tone({ freq: 1380, to: 640, dur: 0.055, type: 'square', gain: 0.042 });
+      },
+      graze: function () {
+        tone({ freq: 1520, to: 2320, dur: 0.055, type: 'sine', gain: 0.06 });
+        tone({ freq: 2600, dur: 0.035, type: 'triangle', gain: 0.035, delay: 0.02 });
+      },
+      dash: function () {
+        noise({ freq: 520, to: 2700, dur: 0.22, gain: 0.13, q: 1.5 });
+        tone({ freq: 250, to: 900, dur: 0.2, type: 'sawtooth', gain: 0.055 });
+      },
+      boom: function (big) {
+        noise({ freq: big ? 720 : 1200, to: 90, dur: big ? 0.5 : 0.24, gain: big ? 0.24 : 0.14, filter: 'lowpass', q: 1.1 });
+        tone({ freq: big ? 108 : 210, to: 40, dur: big ? 0.44 : 0.2, type: 'sine', gain: big ? 0.2 : 0.11 });
+      },
+      alarm: function () {
+        tone({ freq: 186, to: 142, dur: 0.28, type: 'sawtooth', gain: 0.08 });
+        tone({ freq: 186, to: 142, dur: 0.28, type: 'sawtooth', gain: 0.08, delay: 0.34 });
       }
     };
     return api;
@@ -622,6 +642,15 @@
 
   /* ---------------- 패치노트 ---------------- */
   var NOTES = '' +
+    '<h4>v1.1 — ⚡ 네온 탄막 닷지: 서바이벌 🎉</h4>' +
+    '<ul>' +
+    '<li>⚡ <b>네온 탄막 닷지</b> 신작 — 자동 사격으로 탄막을 뚫고 버티는 <b>슈팅·회피</b> 액션</li>' +
+    '<li>💫 <b>GRAZE 스침</b> — 탄 외곽을 스치면 탄당 <b>+15</b>, 콤보 배수 최대 <b>×3.5</b>까지</li>' +
+    '<li>🌀 블링크 대시(3.5초) — 무적 돌파 + 잔상 + 쇼크웨이브로 주변 탄 소거</li>' +
+    '<li>👑 3·6·9웨이브마다 네온 보스 — 페이즈 탄막·레이저, 처치 시 화면 전체 탄 소거 + 코인</li>' +
+    '<li>🎯 원형 · 나선 · 조준 스나이저 레이저 · 추적 드론 · 탱크까지 7종 탄막 패턴</li>' +
+    '<li>🛡️ 실드 / 🔥 오버드라이브(3갈래 연사 6초) / 🧲 자석 파워업, 💎 젬으로 레벨업</li>' +
+    '</ul>' +
     '<h4>v1.0 — 포털 오픈 🎉</h4>' +
     '<ul>' +
     '<li>🌟 <b>재우의 게임랜드</b> 독립 포털 신설 — 장르 필터 · 검색 · 즐겨찾기 · 통합 코인 · 최고 기록</li>' +
@@ -687,7 +716,7 @@
     modal.addEventListener('click', function (e) { if (e.target === modal) closeNotes(); });
 
     // 히어로 버튼
-    document.getElementById('glFeaturedPlay').addEventListener('click', function () { openGame('omok', true); });
+    document.getElementById('glFeaturedPlay').addEventListener('click', function () { openGame('dodge', true); });
     document.getElementById('glRandomBtn').addEventListener('click', function () {
       var pool = REG.filter(function (d) { return d.id !== (current && current.def.id); });
       if (!pool.length) pool = REG;

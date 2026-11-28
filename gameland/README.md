@@ -1,4 +1,4 @@
-# 🌟 재우의 게임랜드 (Jaeu GameLand) v1.0
+# 🌟 재우의 게임랜드 (Jaeu GameLand) v1.1
 
 네온 아케이드 미니게임 포털. `https://marvel090510-netizen.github.io/jaeu-jump-pro/gameland/`
 
@@ -12,6 +12,7 @@ gameland/
   index.html        포털 셸 (헤더·히어로·필터·그리드·게임 무대·모달)
   style.css         네온 다크 테마 + 공용 게임 UI 키트(.gm-*)
   app.js            포털 엔진 (저장·사운드·파티클·라우팅·GameLand.register)
+  games/dodge.js    ⚡ 네온 탄막 닷지: 서바이벌 (슈팅·회피)
   games/omok.js     ⚫ 스피드 오목 Pro
   games/breaker.js  🧱 네온 브레이커
   games/merge.js    🔮 네온 머지
@@ -52,6 +53,12 @@ GameLand.register({
 - 조작은 터치·마우스·키보드를 모두 지원하고, 입력창(`input`)에 포커스가 있을 때 키를 가로채지 않는다.
 - 코인은 `api.addCoins(n, '설명')`, 플레이는 `api.addPlay()`, 기록은 `api.setBest(score)`.
 - 사운드는 `api.sfx` 의 합성음을 쓴다(오디오 파일 없음). 사용자가 사운드를 끄면 자동으로 무음.
+
+### `dodge` 참고
+
+- 가상 좌표 `480×854` 고정. 캔버스만 비율 유지로 맞추고 모든 연산·충돌·그리기를 가상 좌표로 한다(해상도가 달라도 손맛 동일).
+- 검증 훅: `GameLand._debug.inst().__qa` 의 `state() / start() / spawn() / bulletAt() / grazeNow() / dash() / bossNow() / hurtBoss() / forceOver()`.
+- 새 SFX(`laser`·`graze`·`dash`·`boom`·`alarm`)는 `app.js` 의 SFX에 v1.1에서 추가된 것이다.
 
 ## 로컬 확인
 
