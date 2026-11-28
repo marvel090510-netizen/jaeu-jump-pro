@@ -1,4 +1,4 @@
-# 🌟 재우의 게임랜드 (Jaeu GameLand) v1.3
+# 🌟 재우의 게임랜드 (Jaeu GameLand) v1.4
 
 네온 아케이드 미니게임 포털. `https://marvel090510-netizen.github.io/jaeu-jump-pro/gameland/`
 
@@ -12,6 +12,7 @@ gameland/
   index.html        포털 셸 (헤더·히어로·필터·그리드·게임 무대·모달)
   style.css         네온 다크 테마 + 공용 게임 UI 키트(.gm-*)
   app.js            포털 엔진 (저장·사운드·파티클·라우팅·GameLand.register)
+  games/defense.js  🏰 네온 미니 디펜스 (7×11 그리드 타워 디펜스 · 3종 타워 · 10웨이브)
   games/rhythm.js   🎵 네온 비트 러시 (4레인 리듬·롱노트·신스 3곡)
   games/orbit.js    🪐 네온 오비트 (궤도 액션)
   games/fishing.js  🎣 도트 낚시 (탭 조준·입질 탭·60초 점수 · 원작: 말동무의 친구)
@@ -80,6 +81,16 @@ GameLand.register({
 - 입질 반응 시간은 어종별 0.62~0.46초(시간이 갈수록 짧아짐). 시작 0.17초 안에 잡으면 PERFECT +50%. 콤보 2마리마다 배수 +0.5, 최대 ×3.0. 대기 중 미리 탭하면 도망(콤보 초기화).
 - 어종: 정어리 10 · 복어 30 · 문어 60 · 황금물고기 150(희귀). 점수 → 코인 `coinReward()`, 최고 기록은 `api.setBest`.
 - 검증 훅: `GameLand._debug.inst().__qa` 의 `state() / start() / castAt(x,y) / tap() / biteNow() / forceOver() / setTime(t) / addFish(sp,x,y)`.
+
+## `defense` 참고
+
+- 가상 좌표 `480×854`. 전장은 `7×11` 그리드(셀 64px, 원점 `16,72`), 그 위를 구불구불한 네온 경로 31칸이 지나 시작 게이트 → 코어 기지로 이어집니다.
+- 조작: **빈 타일 탭 = 건설 메뉴**, **설치된 타워 탭 = 업그레이드(Lv.1~3)·판매(70% 환급)**, 경로 위 탭은 거부. 키보드 `1·2·3` 건설, `Space` 웨이브, `F` 배속, 방향키로 타일 커서, `Esc` 시트 닫기.
+- 타워 3종: ⚡펄스 터렛(단일 연사) · ❄️프로스트 타워(사거리 내 40% 슬로우 + 냉기 파동) · 💥캐논 레일건(장거리 곡사 + 범위 스플래시·화면 흔들림).
+- 웨이브 1~10. 일반 드론·고속 러너·고체력 탱크, 매 5웨이브 👑보스. 준비 시간에 웨이브 버튼을 누르면 남은 시간 ×2만큼 보너스 골드. `×1/×2` 배속 토글.
+- 기지 라이프 ❤️10 — 적이 코어에 닿으면 드론·러너 1, 탱크 2, 보스 3 감소. 0이 되면 패배, 웨이브 10 클리어 시 승리. 결과창에서 최고 웨이브·점수·처치를 보여 주고 `api.setBest(score)`, 점수에 따라 코인 지급.
+- 새 SFX(v1.4): `zap` · `frostPing` · `railFire` · `kill` · `waveHorn` · `build` — `app.js` SFX에 추가됨.
+- 검증 훅: `GameLand._debug.inst().__qa` 의 `state() / start() / reset() / setGold(n) / build(c,r,type) / upgrade() / sell() / selectCell(c,r) / wave() / setSpeed(n) / spawn(type) / tick(sec) / killAll() / hurt(n) / forceOver(win) / cellToClient(c,r) / towersInfo()`.
 
 ## 로컬 확인
 

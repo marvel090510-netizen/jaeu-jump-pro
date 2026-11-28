@@ -839,7 +839,6 @@
     icon: '🪐',
     genre: 'action',
     accent: '#ffb347',
-    isNew: true,
     desc: '궤도 액션. 탭 타이밍으로 궤도를 바꾸며 별을 모으고 소행성을 피하는 중력 서바이벌 — 콤보 배수 최대 ×3.0.',
     keywords: '오비트 궤도 행성 우주선 별 소행성 중력 탭 타이밍 서바이벌 orbit gravity planet star asteroid',
     best: function (v) { return U.num(v) + '점'; },

@@ -1340,7 +1340,6 @@
     icon: '🎣',
     genre: 'action',
     accent: '#58e6c8',
-    isNew: true,
     desc: '도트 낚시. 물속을 탭해 원하는 자리에 던지고, 물고기가 물면 탭! 60초 동안 콤보로 점수를 쌓는 타이밍 아케이드 — 원작: 말동무의 친구.',
     keywords: '낚시 도트 픽셀 물고기 찌 입질 탭 타이밍 60초 콤보 바다 밤 fishing pixel fish',
     best: function (v) { return U.num(v) + '점'; },

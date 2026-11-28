@@ -1,5 +1,5 @@
 /* ============================================================
-   🌟 재우의 게임랜드 (Jaeu GameLand) v1.0 — 포털 엔진
+   🌟 재우의 게임랜드 (Jaeu GameLand) v1.4 — 포털 엔진
    ------------------------------------------------------------
    • GameLand.register(gameDef) 로 게임을 계속 추가할 수 있는 모듈 구조
    • 저장(localStorage) · WebAudio · 파티클/화면흔들림 · 토스트 · 라우팅
@@ -8,7 +8,7 @@
   'use strict';
 
   var LS_KEY = 'jaeu.gameland.v1';
-  var VERSION = '1.3';
+  var VERSION = '1.4';
 
   /* ---------------- 저장 ---------------- */
   var DEFAULT_STATE = { coins: 0, plays: 0, bests: {}, favs: [], sound: true, firstSeen: 0 };
@@ -254,6 +254,32 @@
       reel: function () {
         noise({ freq: 620, to: 1700, dur: 0.12, gain: 0.06, q: 2.4 });
         tone({ freq: 240, to: 380, dur: 0.1, type: 'triangle', gain: 0.05 });
+      },
+      /* v1.4 · 네온 미니 디펜스 */
+      zap: function () {
+        tone({ freq: 1180, to: 720, dur: 0.05, type: 'sawtooth', gain: 0.035 });
+        tone({ freq: 2360, dur: 0.025, type: 'square', gain: 0.018, delay: 0.006 });
+      },
+      frostPing: function () {
+        tone({ freq: 1620, to: 1080, dur: 0.16, type: 'sine', gain: 0.045 });
+        tone({ freq: 2420, to: 1760, dur: 0.11, type: 'sine', gain: 0.022, delay: 0.03 });
+      },
+      railFire: function () {
+        noise({ freq: 480, to: 2200, dur: 0.16, gain: 0.09, q: 1.4 });
+        tone({ freq: 160, to: 90, dur: 0.18, type: 'sine', gain: 0.12 });
+      },
+      kill: function () {
+        noise({ freq: 760, to: 240, dur: 0.1, gain: 0.09, filter: 'bandpass', q: 1.2 });
+        tone({ freq: 560, to: 820, dur: 0.07, type: 'triangle', gain: 0.06 });
+      },
+      waveHorn: function () {
+        [392, 523, 659].forEach(function (f, i) {
+          tone({ freq: f, dur: 0.3, type: 'triangle', gain: 0.1, delay: i * 0.09 });
+        });
+      },
+      build: function () {
+        tone({ freq: 300, to: 620, dur: 0.11, type: 'square', gain: 0.07 });
+        tone({ freq: 900, dur: 0.09, type: 'triangle', gain: 0.06, delay: 0.08 });
       }
     };
     return api;
@@ -507,7 +533,7 @@
 
     var badge = document.createElement('span');
     badge.className = 'gl-card-badge';
-    badge.textContent = (GENRES[def.genre] || GENRES.etc).label;
+    badge.textContent = def.badge || (GENRES[def.genre] || GENRES.etc).label;
     pv.appendChild(badge);
 
     var fav = document.createElement('button');
@@ -700,6 +726,16 @@
 
   /* ---------------- 패치노트 ---------------- */
   var NOTES = '' +
+    '<h4>v1.4 — 🏰 네온 미니 디펜스 신작 🎉</h4>' +
+    '<ul>' +
+    '<li>🏰 <b>네온 미니 디펜스</b> — 7×11 그리드 전장에 구불구불 네온 에너지 경로, 적을 막아내는 <b>전략 타워 디펜스</b></li>' +
+    '<li>👆 <b>빈 타일을 탭</b>하면 건설 메뉴 — 설치된 타워를 탭하면 <b>업그레이드(Lv.1→Lv.3) · 판매(70% 환급)</b></li>' +
+    '<li>⚡ <b>펄스 터렛</b> 빠른 단일 레이저 · ❄️ <b>프로스트 타워</b> 주변 적 이동속도 40% 감소 · 💥 <b>캐논 레일건</b> 장거리 범위 폭발</li>' +
+    '<li>🌊 <b>웨이브 1~10</b> — 🛸드론 · 🏃러너 · 🛡탱크, 매 5웨이브 <b>👑보스</b></li>' +
+    '<li>⏩ <b>웨이브 조기 호출</b>하면 남은 준비 시간만큼 보너스 골드 · <b>×1 / ×2 배속</b> 토글</li>' +
+    '<li>🪙 적 처치 골드 + 네온 파티클 + WebAudio 사격·폭발음 · 기지 라이프 ❤️10, 웨이브 10 클리어 시 승리</li>' +
+    '<li>🏆 최고 웨이브·점수·처치 결과창, 최고 기록 저장, 점수에 따른 게임랜드 코인 지급</li>' +
+    '</ul>' +
     '<h4>v1.3 — 🎣 도트 낚시 신작 🎉</h4>' +
     '<ul>' +
     '<li>🎣 <b>도트 낚시</b> — 말동무의 친구가 만든 원작을 검수해 게임랜드에 합류</li>' +
@@ -794,7 +830,7 @@
     modal.addEventListener('click', function (e) { if (e.target === modal) closeNotes(); });
 
     // 히어로 버튼
-    document.getElementById('glFeaturedPlay').addEventListener('click', function () { openGame('rhythm', true); });
+    document.getElementById('glFeaturedPlay').addEventListener('click', function () { openGame('defense', true); });
     document.getElementById('glRandomBtn').addEventListener('click', function () {
       var pool = REG.filter(function (d) { return d.id !== (current && current.def.id); });
       if (!pool.length) pool = REG;

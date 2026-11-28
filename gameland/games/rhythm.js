@@ -1796,7 +1796,6 @@
     icon: '🎵',
     genre: 'action',
     accent: '#9b6bff',
-    isNew: true,
     desc: '리듬·콤보. 4레인 노트를 D/F/J/K로 받아치는 리듬 액션 — 신스 3곡 · 롱노트 · FEVER ×4.',
     keywords: '리듬 리듬게임 음악 노트 콤보 비트 네온 rhythm beat music neon 4레인 롱노트 홀드 판정 퍼펙트',
     best: function (v) { return U.num(v) + '점'; },
