@@ -572,7 +572,7 @@ b,strong{font-weight:800}
 .rh-fever.is-x4{color:#ff9be4;border-color:rgba(255,86,209,.62)}
 @keyframes rhFever{0%,100%{transform:scale(1)}50%{transform:scale(1.1)}}
 .rh-acc{margin-left:auto;color:#9aa8c7;min-width:3.6em;justify-content:center}
-.rh-banner{position:absolute;left:0;right:0;top:33%;z-index:5;text-align:center;font-size:2.05em;font-weight:900;letter-spacing:-.02em;
+.rh-banner{position:absolute;left:0;right:0;top:17.5%;z-index:5;text-align:center;font-size:2.05em;font-weight:900;letter-spacing:-.02em;
   color:#eafcff;text-shadow:0 0 18px rgba(62,231,255,.9),0 0 46px rgba(255,86,209,.55);opacity:0;pointer-events:none}
 .rh-banner.show{animation:rhBanner 1.25s ease both}
 @keyframes rhBanner{0%{opacity:0;transform:scale(.7)}18%{opacity:1;transform:scale(1.06)}60%{opacity:1;transform:scale(1)}100%{opacity:0;transform:scale(1.15)}}

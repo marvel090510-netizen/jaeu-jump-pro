@@ -1464,12 +1464,6 @@
       ctx.fillStyle = '#cfe7ff';
       ctx.font = '800 11px "Pretendard",system-ui,sans-serif';
       ctx.fillText('C O M B O', cx, cy + 38);
-      if (G.fever > 1) {
-        ctx.globalAlpha = 0.9;
-        ctx.fillStyle = col;
-        ctx.font = '900 13px "Pretendard",system-ui,sans-serif';
-        ctx.fillText('FEVER ×' + G.fever, cx, cy - 42);
-      }
       ctx.restore();
     }
 
