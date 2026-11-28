@@ -870,3 +870,38 @@ b,strong{font-weight:800}
   .df-ready-card p{font-size:10px;line-height:1.5}
   .df-ready-towers,.df-ready-keys{display:none}
 }
+
+/* 넓은 화면(패드·데스크톱)에서 UI가 너무 작아 보이지 않게 */
+@media (min-width:700px){
+  .df-hud{top:8px;left:8px;right:8px}
+  .df-hud .gm-pill{font-size:12px;padding:4px 10px}
+  .df-bar{left:8px;right:8px;bottom:8px;gap:8px}
+  .df-wave-btn{font-size:13px;padding:9px 15px}
+  .df-bar-tip{font-size:11px}
+  .df-speed-btn{font-size:13px;min-width:54px;padding:9px 12px}
+  .df-sheet{padding:12px 14px 13px;border-radius:16px;bottom:58px}
+  .df-sheet-head{font-size:13px}
+  .df-sheet-head b{font-size:14px}
+  .df-sheet-head b em{font-size:11px}
+  .df-sheet-gold{font-size:13px}
+  .df-sheet-x{width:26px;height:26px;font-size:12px}
+  .df-tcard{padding:11px 6px 10px;border-radius:13px;gap:2px}
+  .df-tc-ico{font-size:22px}
+  .df-tc-name{font-size:13px}
+  .df-tc-tag{font-size:10.5px}
+  .df-tc-cost{font-size:13px}
+  .df-tstats span{font-size:10.5px;padding:6px 3px}
+  .df-tstats b{font-size:14px}
+  .df-sheet-actions .gm-btn{font-size:13px;padding:11px 6px}
+  .df-ready{padding:20px}
+  .df-ready-card{width:min(430px,80%);padding:22px 22px 20px;border-radius:24px}
+  .df-ready-ico{font-size:42px}
+  .df-ready-card h4{font-size:23px}
+  .df-ready-card h4 em{font-size:9.5px}
+  .df-ready-card p{font-size:13px;line-height:1.7}
+  .df-ready-towers span{font-size:11px;padding:4px 9px}
+  .df-ready-keys span{font-size:10px;padding:3.5px 8px}
+  .df-start{font-size:15px;padding:12px 26px}
+  .df-banner b{font-size:34px}
+  .df-banner em{font-size:14px}
+}
