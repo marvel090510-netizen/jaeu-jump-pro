@@ -1,4 +1,4 @@
-# 🌟 재우의 게임랜드 (Jaeu GameLand) v1.5
+# 🌟 재우의 게임랜드 (Jaeu GameLand) v1.6
 
 네온 아케이드 미니게임 포털. `https://marvel090510-netizen.github.io/jaeu-jump-pro/gameland/`
 
@@ -21,7 +21,16 @@ gameland/
   games/breaker.js  🧱 네온 브레이커
   games/merge.js    🔮 네온 머지
   games/snake.js    🐍 네온 스네이크 (스와이프·패드·키보드 · 콤보 배수 · 황금 사과 · 장애물 · 원작: 아리)
+  games/comet-courier.js ☄️ 혜성 택배단 (우주 배송·회피 · 콤보/피버 · 4종 파워업 · 태겸 님 직접 제작 모듈)
+  games/air-hockey.js    🏒 네온 에어하키 (AI 3골 승부 · 5스테이지 · 3종 아이템)
+  games/mines.js         💣 별빛 지뢰찾기 (8×8 · 깃발 · 5스테이지 · 3종 아이템)
+  games/drift.js         🏎️ 터보 드리프트 대시 (3차선 회피 주행 · 5스테이지 · 3종 아이템)
+  games/pipe.js          🧩 네온 파이프 네트워크 (6×6 파이프 연결 퍼즐 · 3종 아이템)
+  games/memory.js        🃏 코스믹 메모리 매치 (4×4 카드 8쌍 · 5스테이지 · 3종 아이템)
 ```
+
+> v1.6 에서 게임 9종 → **15종**. 뒤의 6종은 태겸 님이 가져온 외부 제작 모듈(GPT-6.1 Terra 5종 + 혜성 택배단)을
+> 포털 규격으로 검수·보정해 붙인 것입니다.
 
 ## 새 게임 추가하기
 
@@ -92,6 +101,16 @@ GameLand.register({
 - 기지 라이프 ❤️10 — 적이 코어에 닿으면 드론·러너 1, 탱크 2, 보스 3 감소. 0이 되면 패배, 웨이브 10 클리어 시 승리. 결과창에서 최고 웨이브·점수·처치를 보여 주고 `api.setBest(score)`, 점수에 따라 코인 지급.
 - 새 SFX(v1.4): `zap` · `frostPing` · `railFire` · `kill` · `waveHorn` · `build` — `app.js` SFX에 추가됨.
 - 검증 훅: `GameLand._debug.inst().__qa` 의 `state() / start() / reset() / setGold(n) / build(c,r,type) / upgrade() / sell() / selectCell(c,r) / wave() / setSpeed(n) / spawn(type) / tick(sec) / killAll() / hurt(n) / forceOver(win) / cellToClient(c,r) / towersInfo()`.
+
+## `comet-courier` · GPT-6.1 Terra 5종 참고 (v1.6)
+
+- 원본은 태겸 님이 넘겨준 단일 파일 모듈 6개. `create(root, api)` · 가상 좌표 `480×854` · `destroy()` 정리는 원본 그대로 두고, 포털 계약에 맞게 다음을 보정했다.
+- **규격 보정**: `genre` 를 포털 필터 키(`board|action|puzzle`)로 바꾸고 원래 장르명은 `badge` 로 이동, `keywords` 배열 → 공백 문자열, `best` 문자열 → `function(v)` 포맷터, `preview` 이모지 → **실시간 캔버스 프리뷰**.
+- **사운드**: 원본은 `api.sfx(name)` 을 함수처럼 호출했으나 `api.sfx` 는 객체라 소리가 전혀 나지 않았다 → `start/win/gameover/combo/pop/hit` 를 실제 합성음(`power/win/lose/combo/tap/click`)에 매핑.
+- **집계/보상**: `api.addPlay()` 를 판 시작 시점에 연결(원본은 일부 게임에 아예 없었음), `api.addCoins(n, '게임명 점수')` 로 코인 지급 라벨 통일.
+- **배치**: `100dvh` 기반 `aspect-ratio` 박스는 무대 높이(상단 바 제외)를 넘어 하단 아이템 바가 잘렸다 → 무대에 꽉 차는 **레터박스 + 고해상도(dpr≤2) 렌더**로 바꾸고 `resize` 리스너·`resize()` 훅 연결. `ctx.roundRect` 폴리필도 추가.
+- **조작**: 터치·마우스(포인터) + 키보드(방향키/WASD · Space · 1~3 아이템 · Enter 시작). 무대가 열려 있으면 키보드가 바로 먹고, 입력창 포커스에서는 가로채지 않는다.
+- 검증 훅: `GameLand._debug.inst().__qa` 의 `state() / start() / addScore(n) / setCharges() / hurt(n) / next() / forceOver() / finishWin() / layout() / reset()`.
 
 ## `snake` 참고
 
