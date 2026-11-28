@@ -1,0 +1,63 @@
+# 🌟 재우의 게임랜드 (Jaeu GameLand) v1.0
+
+네온 아케이드 미니게임 포털. `https://marvel090510-netizen.github.io/jaeu-jump-pro/gameland/`
+
+- 루트 `/`(성공하고싶은 재우 본편), `/study/`(재우의 스터디 뱅크)와 완전히 분리된 독립 웹앱입니다. 이 폴더 안만 수정하세요.
+- 외부 라이브러리·CDN 없음. 오프라인/저사양에서도 바로 뜨도록 순수 HTML/CSS/JS로만 동작합니다.
+
+## 구조
+
+```
+gameland/
+  index.html        포털 셸 (헤더·히어로·필터·그리드·게임 무대·모달)
+  style.css         네온 다크 테마 + 공용 게임 UI 키트(.gm-*)
+  app.js            포털 엔진 (저장·사운드·파티클·라우팅·GameLand.register)
+  games/omok.js     ⚫ 스피드 오목 Pro
+  games/breaker.js  🧱 네온 브레이커
+  games/merge.js    🔮 네온 머지
+```
+
+## 새 게임 추가하기
+
+`games/` 에 파일을 만들고 `index.html` 의 `<script>` 목록에 추가한 뒤, 아래 형태로 등록하면
+포털 카드·필터·즐겨찾기·최고 기록·코인 저장이 자동으로 붙습니다.
+
+```js
+GameLand.register({
+  id: 'mygame',                 // 고유 id (해시 라우팅 #/mygame)
+  title: '내 게임',              // 카드 제목
+  icon: '🎯',
+  genre: 'action',              // board | action | puzzle | speed | etc
+  accent: '#3ee7ff',            // 카드 강조색
+  desc: '한 줄 설명',
+  keywords: '검색어 태그',
+  best: function (v) { return v + '점'; },      // 최고 기록 표시 형식
+  preview: function (ctx, w, h, t) {},          // 카드 프리뷰 (requestAnimationFrame)
+  create: function (root, api) {                // 게임 무대 진입
+    // api: sfx, fx(Particles/Shaker), U(유틸), toast, addCoins, addPlay,
+    //      getBest, setBest, bestLabel, back
+    return {
+      destroy: function () {},   // rAF·리스너 정리 필수
+      pause: function () {},
+      resize: function () {}
+    };
+  }
+});
+```
+
+### 규칙
+
+- 게임은 `create()` 에서 받은 `root` 안에만 DOM을 만든다. `destroy()` 에서 `requestAnimationFrame`·이벤트 리스너를 반드시 해제한다.
+- 캔버스는 `dpr = min(2, devicePixelRatio)` 로 백킹 스토어를 잡고 CSS 픽셀 좌표로 그린다.
+- 조작은 터치·마우스·키보드를 모두 지원하고, 입력창(`input`)에 포커스가 있을 때 키를 가로채지 않는다.
+- 코인은 `api.addCoins(n, '설명')`, 플레이는 `api.addPlay()`, 기록은 `api.setBest(score)`.
+- 사운드는 `api.sfx` 의 합성음을 쓴다(오디오 파일 없음). 사용자가 사운드를 끄면 자동으로 무음.
+
+## 로컬 확인
+
+```bash
+cd jaeu-jump-pro-site && python3 -m http.server 8000
+# http://127.0.0.1:8000/gameland/
+```
+
+`GameLand._debug` 에 `openGame(id)`, `currentId()`, `inst()` 가 있어 자동 검증에 쓸 수 있습니다.

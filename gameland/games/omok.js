@@ -204,6 +204,10 @@
           '</div>' +
           '<div class="omok-timerbar" id="omTimerBar"><i></i></div>' +
           '<p class="omok-status" id="omStatus">흑돌부터 시작해요. 원하는 자리를 누르세요.</p>' +
+          '<div class="gm-row omok-actions">' +
+            '<button class="gm-btn" id="omUndo" type="button">↩ 무르기</button>' +
+            '<button class="gm-btn gm-btn-primary" id="omNew" type="button">새 대전</button>' +
+          '</div>' +
           '<div class="gm-panel omok-set">' +
             '<div class="omok-set-row"><span class="omok-set-k">대전</span>' +
             '<div class="gm-seg" data-seg="mode">' +
@@ -231,10 +235,6 @@
               '<button class="gm-btn is-on" data-val="12" type="button">12초</button>' +
               '<button class="gm-btn" data-val="0" type="button">무제한</button>' +
             '</div></div>' +
-            '<div class="gm-row" style="margin-top:4px">' +
-              '<button class="gm-btn" id="omUndo" type="button">↩ 무르기</button>' +
-              '<button class="gm-btn gm-btn-primary" id="omNew" type="button">새 대전</button>' +
-            '</div>' +
           '</div>' +
           '<div class="omok-score">' +
             '<div>내 승<b id="omWins">0</b></div>' +
