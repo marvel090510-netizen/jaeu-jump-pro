@@ -111969,7 +111969,7 @@ if (typeof module !== 'undefined' && module.exports) {
       inv: 0, clearT: 0, roundGain: 0, deathT: 0,
       hop: null, px: 180, py: START_Y, face: { x: 0, y: 0 },
       barDown: null, press: null,
-      fx: [], texts: [],
+      fx: [], texts: [], rings: [],
       banner: '', bannerSub: '', bannerT: 0, bannerCol: CYAN, bannerDur: 1,
       shake: 0, flash: 0, flashCol: '#ffffff',
       skinCol: '#5eead4', trailCol: '#5eead4',
@@ -112028,6 +112028,10 @@ if (typeof module !== 'undefined' && module.exports) {
     function addText(x, y, txt, col, size) {
       if (S.texts.length > 14) S.texts.shift();
       S.texts.push({ x: clamp(x, 46, W - 46), y: y, txt: txt, c: col || GOLD, t: 0, dur: 0.95, size: size || 12 });
+    }
+    function ring(x, y, col, dur) {
+      if (S.rings.length > 8) S.rings.shift();
+      S.rings.push({ x: x, y: y, t: 0, dur: dur || 0.45, c: col || S.skinCol });
     }
     function banner(t, sub, col, dur) {
       S.banner = t; S.bannerSub = sub || ''; S.bannerCol = col || CYAN;
@@ -112138,7 +112142,7 @@ if (typeof module !== 'undefined' && module.exports) {
       S.hintT = 0; S.hintCd = 0; S.hints = 0;
       S.inv = 0; S.clearT = 0; S.roundGain = 0; S.deathT = 0;
       S.hop = null; S.barDown = null; S.press = null;
-      S.fx = []; S.texts = [];
+      S.fx = []; S.texts = []; S.rings = [];
       S.banner = ''; S.bannerSub = ''; S.bannerT = 0;
       S.shake = 0; S.flash = 0; S.lastSec = 61;
       S.coinGain = 0; S.coinUsed = 0; S.coinTier = null;
@@ -112200,6 +112204,7 @@ if (typeof module !== 'undefined' && module.exports) {
         var gain = addScore(SC.step * S.combo);
         addText(x, y - 26, (S.combo > 1 ? '+' + gain + ' ×' + S.combo : '+' + gain), LIME, 12);
         burst(x, y, 8, S.trailCol, 120);
+        ring(x, y, S.skinCol, 0.46);
         S.trails.push({ r: r, c: c });
         if (S.trails.length > 12) S.trails.shift();
         seq([880, 1175], 40, 0.07, 0.07, 'triangle');
@@ -112224,6 +112229,8 @@ if (typeof module !== 'undefined' && module.exports) {
         S.shake = Math.max(S.shake, 9);
         flash(RED, 0.42);
         burst(x, y, 18, RED, 210);
+        burst(x, y, 7, ICE, 250);
+        ring(x, y, RED, 0.5);
         addText(x, y - 20, '💥 함정!', RED, 13);
         tone(180, 0.26, 0.13, 'sawtooth', 70);
         /* 마지막 줄에서 함정을 밟으면 한 줄 아래 안전 발판으로 떨어진다 (다시 도전) */
@@ -112347,6 +112354,11 @@ if (typeof module !== 'undefined' && module.exports) {
         var tx = S.texts[i];
         tx.t += dt; tx.y -= 24 * dt;
         if (tx.t >= tx.dur) S.texts.splice(i, 1);
+      }
+      for (i = S.rings.length - 1; i >= 0; i--) {
+        var rg = S.rings[i];
+        rg.t += dt;
+        if (rg.t >= rg.dur) S.rings.splice(i, 1);
       }
 
       if (S.pause || S.frozen) return;
@@ -112676,6 +112688,17 @@ if (typeof module !== 'undefined' && module.exports) {
     }
 
     function drawFx(g) {
+      for (var q = 0; q < S.rings.length; q++) {
+        var rr = S.rings[q];
+        var kq = clamp(rr.t / rr.dur, 0, 1);
+        g.globalAlpha = (1 - kq) * 0.75;
+        g.strokeStyle = rr.c;
+        g.lineWidth = 2.2 * (1 - kq) + 0.6;
+        g.beginPath();
+        g.arc(rr.x, rr.y, 10 + kq * 24, 0, 6.2832);
+        g.stroke();
+        g.globalAlpha = 1;
+      }
       for (var i = 0; i < S.fx.length; i++) {
         var f = S.fx[i];
         g.globalAlpha = Math.max(0, f.life / f.max);
