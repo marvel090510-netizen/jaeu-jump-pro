@@ -8,7 +8,7 @@
   'use strict';
 
   var LS_KEY = 'jaeu.gameland.v1';
-  var VERSION = '1.2';
+  var VERSION = '1.3';
 
   /* ---------------- 저장 ---------------- */
   var DEFAULT_STATE = { coins: 0, plays: 0, bests: {}, favs: [], sound: true, firstSeen: 0 };
@@ -226,6 +226,34 @@
         [523, 659, 784, 1046, 1318].forEach(function (f, i) {
           tone({ freq: f, dur: 0.5, type: 'sine', gain: 0.12, delay: i * 0.09 });
         });
+      },
+      /* v1.3 · 도트 낚시 */
+      cast: function () {
+        noise({ freq: 820, to: 2600, dur: 0.18, gain: 0.09, q: 1.7 });
+        tone({ freq: 300, to: 640, dur: 0.14, type: 'triangle', gain: 0.05 });
+      },
+      splash: function () {
+        noise({ freq: 1500, to: 280, dur: 0.2, gain: 0.12, filter: 'lowpass', q: 0.8 });
+        tone({ freq: 520, to: 170, dur: 0.12, type: 'sine', gain: 0.09 });
+      },
+      bite: function () {
+        tone({ freq: 880, to: 1180, dur: 0.07, type: 'square', gain: 0.09 });
+        tone({ freq: 1320, to: 1620, dur: 0.07, type: 'square', gain: 0.08, delay: 0.085 });
+      },
+      fishCatch: function (big) {
+        var cs = big ? [0, 4, 7, 12, 16] : [0, 3, 7, 12];
+        var root = big ? 659 : 587;
+        cs.forEach(function (st, i) {
+          tone({ freq: root * Math.pow(2, st / 12), dur: 0.12, type: 'triangle', gain: big ? 0.15 : 0.11, delay: i * 0.055 });
+        });
+      },
+      fishFlee: function () {
+        tone({ freq: 320, to: 150, dur: 0.22, type: 'sawtooth', gain: 0.07 });
+        noise({ freq: 700, to: 220, dur: 0.18, gain: 0.07, filter: 'lowpass', q: 1 });
+      },
+      reel: function () {
+        noise({ freq: 620, to: 1700, dur: 0.12, gain: 0.06, q: 2.4 });
+        tone({ freq: 240, to: 380, dur: 0.1, type: 'triangle', gain: 0.05 });
       }
     };
     return api;
@@ -672,6 +700,16 @@
 
   /* ---------------- 패치노트 ---------------- */
   var NOTES = '' +
+    '<h4>v1.3 — 🎣 도트 낚시 신작 🎉</h4>' +
+    '<ul>' +
+    '<li>🎣 <b>도트 낚시</b> — 말동무의 친구가 만든 원작을 검수해 게임랜드에 합류</li>' +
+    '<li>👆 <b>물속을 탭</b>한 그 자리에 낚싯줄이 날아가요 — 수심까지 직접 노릴 수 있게 조준을 플레이어에게</li>' +
+    '<li>❗ 물고기가 미끼로 헤엄쳐 와서 <b>!</b> 하는 순간 <b>탭</b> — 일찍 당기면 도망갑니다</li>' +
+    '<li>🐟 정어리 10 · 복어 30 · 문어 60 · <b>황금물고기 150</b> — 깊은 물에 귀한 물고기가 살아요</li>' +
+    '<li>🎯 입질 시작 <b>0.17초</b> 안에 잡으면 <b>PERFECT</b> +50% · 연속 콤보로 <b>×3.0</b> 배수</li>' +
+    '<li>🏆 60초 점수 + 최고 기록 · 점수에 따라 코인 지급 · 결과창에 어종별 마릿수</li>' +
+    '<li>🛠 원작 피드백 반영: 첫 화면 시작 버튼 누락 · 다시하기 먹통 · 수면 위에 뜼던 물고기 · 달 그래픽 · 비율 왜곡 수정</li>' +
+    '</ul>' +
     '<h4>v1.2 — 🎵 네온 비트 러시 신작 🎉</h4>' +
     '<ul>' +
     '<li>🎵 <b>네온 비트 러시</b> — 4레인 리듬 액션, 오리지널 신스 트랙 <b>3곡</b></li>' +
@@ -683,8 +721,7 @@
     '<li>🏅 곡마다 <b>S / A / B / C</b> 랭크 · 정확도 · 최대 콤보 결과창, 곡별 최고 기록 + 코인 지급</li>' +
     '<li>🪐 <b>네온 오비트</b> — 탭으로 궤도를 바꿔 별을 모으는 중력 액션도 같은 v1.2에 함께 추가</li>' +
     '</ul>' +
-    '<h4>v1.1 — ⚡ 네온 탄막 닷지: 서바이벌 🎉</h4>' +
-    '<ul>' +
+    '<h4>v1.1 — ⚡ 네온 탄막 닷지: 서바이벌 🎉</h4>' +    '<ul>' +
     '<li>⚡ <b>네온 탄막 닷지</b> 신작 — 자동 사격으로 탄막을 뚫고 버티는 <b>슈팅·회피</b> 액션</li>' +
     '<li>💫 <b>GRAZE 스침</b> — 탄 외곽을 스치면 탄당 <b>+15</b>, 콤보 배수 최대 <b>×3.5</b>까지</li>' +
     '<li>🌀 블링크 대시(3.5초) — 무적 돌파 + 잔상 + 쇼크웨이브로 주변 탄 소거</li>' +

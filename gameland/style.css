@@ -735,3 +735,46 @@ b,strong{font-weight:800}
 .ob-flash{position:absolute;inset:0;z-index:7;pointer-events:none;background:#fff;opacity:0}
 .ob-flash.is-on{animation:dgFlash .34s ease both}
 .ob-tips{margin:0;font-size:10px;color:var(--ink-mute);text-align:center;line-height:1.4}
+
+/* ---------- 🎣 도트 낚시 (v1.3) ---------- */
+.fp-wrap{position:relative;flex:1;min-height:0;width:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;padding:8px clamp(6px,1.6vw,14px) 8px}
+.fp-stage{position:relative;flex:1;min-height:0;width:100%;display:flex;align-items:center;justify-content:center}
+.fp-frame{position:relative;display:block;margin:0 auto;border-radius:18px;overflow:hidden;box-shadow:0 0 0 1px rgba(88,230,200,.2),0 26px 64px -34px #000}
+.fp-canvas{display:block;border-radius:18px;touch-action:none;background:#061428;image-rendering:pixelated}
+.fp-hud{position:absolute;top:8px;left:8px;right:8px;display:flex;justify-content:space-between;gap:6px;pointer-events:none;z-index:3;transition:opacity .3s ease}
+.fp-frame:not(.is-playing) .fp-hud{opacity:0}
+.fp-hud-col{display:flex;gap:5px;align-items:center;flex-wrap:wrap;min-width:0}
+.fp-hud-right{justify-content:flex-end}
+.fp-hud .gm-pill{background:rgba(6,14,26,.66);backdrop-filter:blur(6px);border-color:rgba(88,230,200,.28);font-size:10px;padding:3px 8px;font-variant-numeric:tabular-nums}
+.fp-score{font-weight:900;color:#dffaff}
+.fp-combo{color:#ffd166;border-color:rgba(255,209,102,.42)}
+.fp-combo.is-hot{color:#8affda;border-color:rgba(138,255,218,.6);box-shadow:0 0 10px rgba(88,230,200,.4)}
+.fp-time{font-weight:900;color:#eaf6ff;min-width:44px;text-align:center}
+.fp-time.is-low{color:#ff8098;border-color:rgba(255,128,152,.6);animation:fpLow .7s ease-in-out infinite}
+@keyframes fpLow{0%,100%{transform:scale(1)}50%{transform:scale(1.09)}}
+.fp-best{color:#cfe7ff;opacity:.9}
+.fp-hint{position:absolute;left:0;right:0;bottom:18px;text-align:center;font-size:11.5px;font-weight:700;color:#c9fff2;text-shadow:0 0 12px rgba(88,230,200,.85),0 2px 0 #000a;pointer-events:none;z-index:3;transition:opacity .6s ease;animation:obHintBob 1.5s ease-in-out infinite}
+.fp-hint.is-fade{opacity:0}
+.fp-ready{position:absolute;inset:0;z-index:6;display:grid;place-items:center;padding:14px;background:radial-gradient(620px 480px at 50% 44%,rgba(5,16,32,.52),rgba(2,6,14,.88))}
+.fp-frame:not(.is-playing) .fp-hint{opacity:0}
+.fp-ready[hidden]{display:none}
+.fp-ready-card{width:min(360px,100%);text-align:center;padding:16px 16px 14px;border-radius:20px;background:linear-gradient(180deg,rgba(20,38,62,.96),rgba(6,14,26,.98));border:1px solid rgba(88,230,200,.3);box-shadow:0 30px 70px -34px #000,inset 0 1px 0 rgba(255,255,255,.08);animation:popIn .3s cubic-bezier(.2,1.4,.4,1) both}
+.fp-ready-ico{display:block;font-size:32px;line-height:1;filter:drop-shadow(0 0 16px rgba(88,230,200,.9));animation:dgPulse 2s ease-in-out infinite}
+.fp-ready-card h4{margin:7px 0 8px;font-size:18px;letter-spacing:-.03em}
+.fp-ready-card h4 em{font-style:normal;font-size:8.5px;letter-spacing:.16em;color:#8affda;vertical-align:2px;margin-left:5px;opacity:.85}
+.fp-ready-card p{margin:0 0 10px;font-size:11.5px;line-height:1.7;color:var(--ink-dim)}
+.fp-ready-card p b{color:#c9fff2}
+.fp-ready-keys{display:flex;gap:5px;justify-content:center;flex-wrap:wrap;margin-bottom:11px}
+.fp-ready-keys span{font-size:9.5px;padding:3px 7px;border-radius:7px;background:rgba(255,255,255,.06);border:1px solid var(--line-soft);color:#cfe7ff}
+.fp-start{padding:10px 24px;font-size:13px;width:100%}
+.fp-credit{margin:8px 0 0 !important;font-size:9.5px !important;color:var(--ink-mute) !important;letter-spacing:.01em}
+.fp-flash{position:absolute;inset:0;z-index:7;pointer-events:none;background:#eaffff;opacity:0}
+.fp-flash.is-on{animation:dgFlash .32s ease both}
+.fp-tips{margin:0;font-size:10px;color:var(--ink-mute);text-align:center;line-height:1.4}
+@media (max-width:420px){
+  .fp-ready-card{padding:13px 13px 12px}
+  .fp-ready-card h4{font-size:16px}
+  .fp-ready-card p{font-size:11px;line-height:1.62}
+  .fp-tips{font-size:9.5px}
+  .fp-hud .gm-pill{font-size:9.5px;padding:2px 6px}
+}

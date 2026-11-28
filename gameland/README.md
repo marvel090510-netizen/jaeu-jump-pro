@@ -1,4 +1,4 @@
-# 🌟 재우의 게임랜드 (Jaeu GameLand) v1.2
+# 🌟 재우의 게임랜드 (Jaeu GameLand) v1.3
 
 네온 아케이드 미니게임 포털. `https://marvel090510-netizen.github.io/jaeu-jump-pro/gameland/`
 
@@ -14,6 +14,7 @@ gameland/
   app.js            포털 엔진 (저장·사운드·파티클·라우팅·GameLand.register)
   games/rhythm.js   🎵 네온 비트 러시 (4레인 리듬·롱노트·신스 3곡)
   games/orbit.js    🪐 네온 오비트 (궤도 액션)
+  games/fishing.js  🎣 도트 낚시 (탭 조준·입질 탭·60초 점수 · 원작: 말동무의 친구)
   games/dodge.js    ⚡ 네온 탄막 닷지: 서바이벌 (슈팅·회피)
   games/omok.js     ⚫ 스피드 오목 Pro
   games/breaker.js  🧱 네온 브레이커
@@ -70,6 +71,15 @@ GameLand.register({
 - 가상 좌표 `480×854` 고정. 캔버스만 비율 유지로 맞추고 모든 연산·충돌·그리기를 가상 좌표로 한다(해상도가 달라도 손맛 동일).
 - 검증 훅: `GameLand._debug.inst().__qa` 의 `state() / start() / spawn() / bulletAt() / grazeNow() / dash() / bossNow() / hurtBoss() / forceOver()`.
 - 새 SFX(`laser`·`graze`·`dash`·`boom`·`alarm`)는 `app.js` 의 SFX에 v1.1에서 추가된 것이다.
+
+## `fishing` 참고
+
+- 원작: 공용 채팅방에 말동무의 친구가 올린 「도트 낚시」(`dot-fishing-index.html`)를 검수·보완해 옮긴 것. 도트 감성·던지기·입질 탭·4종 어종·60초 점수는 그대로.
+- 가상 좌표 `480×854` 고정, 캔버스만 비율 유지로 맞춤. 수면 `y=430`, 낚싯바늘 수심 `468~792`.
+- 조작: **물속을 탭한 지점으로 던진다**(찌는 수면, 바늘은 그 깊이까지 내려감) → 가장 가까운 물고기가 미끼로 헤엄쳐 오고, `!` 가 뜨면 다시 탭. 미끼 근처에 물고기가 없으면 대기가 길어지므로 조준이 곧 속도.
+- 입질 반응 시간은 어종별 0.62~0.46초(시간이 갈수록 짧아짐). 시작 0.17초 안에 잡으면 PERFECT +50%. 콤보 2마리마다 배수 +0.5, 최대 ×3.0. 대기 중 미리 탭하면 도망(콤보 초기화).
+- 어종: 정어리 10 · 복어 30 · 문어 60 · 황금물고기 150(희귀). 점수 → 코인 `coinReward()`, 최고 기록은 `api.setBest`.
+- 검증 훅: `GameLand._debug.inst().__qa` 의 `state() / start() / castAt(x,y) / tap() / biteNow() / forceOver() / setTime(t) / addFish(sp,x,y)`.
 
 ## 로컬 확인
 
