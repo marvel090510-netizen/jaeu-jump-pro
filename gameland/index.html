@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#070a16">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="description" content="🌟 재우의 게임랜드 — 네온 아케이드 미니게임 포털. 스피드 오목 Pro, 네온 브레이커, 네온 머지.">
+<title>🌟 재우의 게임랜드 · Jaeu GameLand</title>
+<link rel="stylesheet" href="style.css?v=1.0">
+</head>
+<body>
+<div class="gl-app" id="glApp">
+
+  <header class="gl-header" id="glHeader">
+    <a class="gl-brand" href="#/" id="glBrand" aria-label="재우의 게임랜드 홈">
+      <span class="gl-brand-star" aria-hidden="true">🌟</span>
+      <span class="gl-brand-txt">
+        <strong>재우의 게임랜드</strong>
+        <small>JAEU GAMELAND <i>v1.0</i></small>
+      </span>
+    </a>
+    <div class="gl-top-actions">
+      <div class="gl-chip gl-chip-coin" id="glCoinChip" title="보유 코인">
+        <span aria-hidden="true">🪙</span><b id="glCoins">0</b>
+      </div>
+      <div class="gl-chip gl-chip-play" title="총 플레이 수">
+        <span aria-hidden="true">🎮</span><b id="glPlays">0</b>
+      </div>
+      <button class="gl-icon-btn" id="glSoundBtn" type="button" aria-pressed="true" title="사운드 켜기/끄기">
+        <span id="glSoundIco" aria-hidden="true">🔊</span>
+      </button>
+      <button class="gl-icon-btn gl-icon-btn-note" id="glNotesBtn" type="button" title="패치노트">
+        <span aria-hidden="true">📜</span><em>v1.0</em>
+      </button>
+    </div>
+  </header>
+
+  <section class="gl-hero" id="glHero">
+    <div class="gl-hero-glow" aria-hidden="true"></div>
+    <div class="gl-hero-copy">
+      <p class="gl-hero-kicker"><span class="gl-dot" aria-hidden="true"></span> NEON ARCADE PORTAL · v1.0 OPEN</p>
+      <h2>한 화면에서 즐기는 <span class="gl-neon">네온 미니게임</span></h2>
+      <p class="gl-hero-sub">오목 · 브레이커 · 머지. 60fps 연출과 사운드까지 손맛으로 만든 고퀄 라인업.</p>
+      <div class="gl-hero-btns">
+        <button class="gl-cta" id="glFeaturedPlay" type="button"><span>⚫</span> 오목 Pro 바로 하기</button>
+        <button class="gl-ghost" id="glRandomBtn" type="button">🎲 아무거나</button>
+      </div>
+    </div>
+    <div class="gl-hero-stats">
+      <div class="gl-stat"><small>보유 코인</small><b id="glHeroCoins">0</b></div>
+      <div class="gl-stat"><small>총 플레이</small><b id="glHeroPlays">0</b></div>
+      <div class="gl-stat"><small>오픈 게임</small><b id="glHeroGames">3</b></div>
+    </div>
+  </section>
+
+  <nav class="gl-toolbar" id="glToolbar" aria-label="게임 찾기">
+    <div class="gl-tabs" id="glTabs" role="tablist">
+      <button class="gl-tab is-on" role="tab" aria-selected="true" data-filter="all" type="button">전체</button>
+      <button class="gl-tab" role="tab" aria-selected="false" data-filter="board" type="button">보드·전략</button>
+      <button class="gl-tab" role="tab" aria-selected="false" data-filter="action" type="button">액션·아케이드</button>
+      <button class="gl-tab" role="tab" aria-selected="false" data-filter="puzzle" type="button">퍼즐·두뇌</button>
+      <button class="gl-tab" role="tab" aria-selected="false" data-filter="fav" type="button">★ 즐겨찾기</button>
+    </div>
+    <label class="gl-search" for="glSearch">
+      <span aria-hidden="true">🔍</span>
+      <input id="glSearch" type="search" placeholder="게임 검색" autocomplete="off" enterkeyhint="search">
+    </label>
+  </nav>
+
+  <main class="gl-grid" id="glGrid" aria-live="polite"></main>
+  <p class="gl-empty" id="glEmpty" hidden>조건에 맞는 게임이 없어요. 다른 장르를 눌러 보세요!</p>
+
+  <footer class="gl-footer">
+    <p>🌟 재우의 게임랜드 · 2026 Jaeu GameLand</p>
+    <p class="gl-footer-sub">기록·코인·즐겨찾기는 이 기기에 저장됩니다.</p>
+  </footer>
+</div>
+
+<!-- 게임 무대 -->
+<section class="gl-stage" id="glStage" hidden aria-label="게임 화면">
+  <div class="gl-stage-bar">
+    <button class="gl-back" id="glBackBtn" type="button"><span aria-hidden="true">←</span> 포털</button>
+    <div class="gl-stage-title" id="glStageTitle">
+      <span id="glStageIcon">🎮</span><b id="glStageName">게임</b>
+    </div>
+    <div class="gl-stage-right">
+      <div class="gl-chip gl-chip-coin gl-chip-sm"><span>🪙</span><b id="glStageCoins">0</b></div>
+      <button class="gl-icon-btn gl-icon-btn-sm" id="glStageSoundBtn" type="button" title="사운드">
+        <span id="glStageSoundIco" aria-hidden="true">🔊</span>
+      </button>
+    </div>
+  </div>
+  <div class="gl-stage-body" id="glStageBody"></div>
+</section>
+
+<!-- 모달 -->
+<div class="gl-modal" id="glModal" hidden>
+  <div class="gl-modal-card" role="dialog" aria-modal="true" aria-labelledby="glModalTitle">
+    <div class="gl-modal-head">
+      <h3 id="glModalTitle">패치노트</h3>
+      <button class="gl-icon-btn gl-icon-btn-sm" id="glModalClose" type="button" aria-label="닫기">✕</button>
+    </div>
+    <div class="gl-modal-body" id="glModalBody"></div>
+  </div>
+</div>
+
+<div class="gl-toast-wrap" id="glToastWrap" aria-live="polite"></div>
+
+<script src="app.js?v=1.0"></script>
+<script src="games/omok.js?v=1.0"></script>
+<script src="games/breaker.js?v=1.0"></script>
+<script src="games/merge.js?v=1.0"></script>
+</body>
+</html>
