@@ -793,13 +793,14 @@
       resize: function () { layout(); },
       __qa: {
         state: function () {
-          return { phase: S.phase, paused: S.paused, score: S.score, len: S.snake.length, combo: S.combo, dir: S.dir, food: S.food, gold: S.gold, obst: S.obst.length, stepDur: S.stepDur, overlay: !!frameEl.querySelector('.gm-overlay') };
+          return { phase: S.phase, paused: S.paused, score: S.score, len: S.snake.length, combo: S.combo, dir: S.dir, food: S.food, gold: S.gold, obst: S.obst.length, stepDur: S.stepDur, dead: S.dead, overlay: !!frameEl.querySelector('.gm-overlay') };
         },
         start: function () { startGame(); },
         step: function () { step(); },
         turn: function (n) { turn(DIRS[n]); },
         setFood: function (c, r) { S.food = { x: c, y: r }; },
         setGold: function (c, r) { S.gold = { x: c, y: r }; S.goldT = GOLD_LIFE; },
+        setObstacle: function (c, r) { S.obst.push({ x: c, y: r }); },
         skipGrace: function () { S.grace = 0; S.graceN = 0; },
         combo: function (n) { S.combo = n; S.comboT = COMBO_WINDOW; },
         head: function () { return S.snake[0]; },
