@@ -501,9 +501,9 @@ b,strong{font-weight:800}
 .dg-bossbar-name{font-size:9px;font-weight:800;letter-spacing:.13em;color:#ffb3e6;text-align:center;text-shadow:0 0 10px rgba(255,86,209,.85)}
 .dg-bossbar i{display:block;height:7px;border-radius:99px;background:rgba(255,255,255,.09);border:1px solid rgba(255,86,209,.35);overflow:hidden}
 .dg-bossbar b{display:block;height:100%;width:100%;background:linear-gradient(90deg,#ff56d1,#ffd166);box-shadow:0 0 12px rgba(255,86,209,.85);transition:width .12s linear}
-.dg-xp{position:absolute;left:10px;right:10px;bottom:7px;height:5px;border-radius:99px;background:rgba(255,255,255,.08);z-index:3;overflow:hidden;pointer-events:none}
-.dg-xp i{display:block;height:100%;width:0;background:linear-gradient(90deg,#3ee7ff,#9df3ff);box-shadow:0 0 10px rgba(62,231,255,.9);transition:width .16s ease}
-.dg-xp span{position:absolute;left:1px;right:auto;bottom:7px;font-size:8.5px;font-weight:800;color:#9df3ff;letter-spacing:.06em;text-shadow:0 0 8px rgba(62,231,255,.8)}
+.dg-xp{position:absolute;left:10px;right:10px;bottom:7px;height:5px;border-radius:99px;background:rgba(255,255,255,.08);z-index:3;overflow:visible;pointer-events:none}
+.dg-xp i{display:block;height:100%;width:0;border-radius:99px;background:linear-gradient(90deg,#3ee7ff,#9df3ff);box-shadow:0 0 10px rgba(62,231,255,.9);transition:width .16s ease}
+.dg-xp span{position:absolute;left:1px;right:auto;bottom:6px;font-size:8.5px;font-weight:800;color:#9df3ff;letter-spacing:.06em;text-shadow:0 0 8px rgba(62,231,255,.8)}
 .dg-banner{position:absolute;left:0;right:0;top:37%;text-align:center;font-size:26px;font-weight:900;letter-spacing:-.02em;color:#eafcff;text-shadow:0 0 18px rgba(62,231,255,.9),0 0 46px rgba(255,86,209,.55);opacity:0;pointer-events:none;z-index:4}
 .dg-banner.show{animation:dgBanner 1.6s ease both}
 @keyframes dgBanner{0%{opacity:0;transform:scale(.72)}16%{opacity:1;transform:scale(1.05)}68%{opacity:1;transform:scale(1)}100%{opacity:0;transform:scale(1.12)}}
