@@ -67,7 +67,7 @@
           return null;
         }
       }
-      if (ctx.state === 'suspended') ctx.resume();
+      if (ctx.state === 'suspended') { const pr = ctx.resume(); if (pr && pr.catch) pr.catch(() => {}); }
       return ctx;
     }
 

@@ -61,7 +61,7 @@
           master.connect(ctx.destination);
         } catch (e) { ctx = null; return null; }
       }
-      if (ctx.state === 'suspended') { try { ctx.resume(); } catch (e) { } }
+      if (ctx.state === 'suspended') { try { var pr = ctx.resume(); if (pr && pr.catch) pr.catch(function () { }); } catch (e) { } }
       return ctx;
     }
 
