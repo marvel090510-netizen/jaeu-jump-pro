@@ -1738,8 +1738,8 @@
         pendingSpawns.length = 0;
         kb.x = W / 2;
         kb.y = H * 0.5;
+        mode = 'play';   // reset()→setupWave() 의 시작 효과음이 타이틀 가드에 막히지 않게 먼저 전환
         reset();
-        mode = 'play';
       }
 
       function togglePause() {
