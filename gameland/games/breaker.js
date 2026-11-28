@@ -890,7 +890,6 @@
     icon: '🧱',
     genre: 'action',
     accent: '#3ee7ff',
-    isNew: true,
     desc: '60fps 정밀 물리 벽돌깨기. 강화·폭발 벽돌과 파워업 4종, 콤보 배수 연출.',
     keywords: '브레이커 벽돌깨기 breakout 벽돌 액션 아케이드 공 튕기기',
     best: function (v) { return U.num(v) + '점'; },

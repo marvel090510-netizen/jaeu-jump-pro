@@ -1,4 +1,4 @@
-# 🌟 재우의 게임랜드 (Jaeu GameLand) v1.1
+# 🌟 재우의 게임랜드 (Jaeu GameLand) v1.2
 
 네온 아케이드 미니게임 포털. `https://marvel090510-netizen.github.io/jaeu-jump-pro/gameland/`
 
@@ -12,6 +12,7 @@ gameland/
   index.html        포털 셸 (헤더·히어로·필터·그리드·게임 무대·모달)
   style.css         네온 다크 테마 + 공용 게임 UI 키트(.gm-*)
   app.js            포털 엔진 (저장·사운드·파티클·라우팅·GameLand.register)
+  games/rhythm.js   🎵 네온 비트 러시 (4레인 리듬·롱노트·신스 3곡)
   games/dodge.js    ⚡ 네온 탄막 닷지: 서바이벌 (슈팅·회피)
   games/omok.js     ⚫ 스피드 오목 Pro
   games/breaker.js  🧱 네온 브레이커
@@ -54,7 +55,16 @@ GameLand.register({
 - 코인은 `api.addCoins(n, '설명')`, 플레이는 `api.addPlay()`, 기록은 `api.setBest(score)`.
 - 사운드는 `api.sfx` 의 합성음을 쓴다(오디오 파일 없음). 사용자가 사운드를 끄면 자동으로 무음.
 
-### `dodge` 참고
+### `rhythm` 참고
+
+- 가상 좌표 `480×854` 고정. 4레인 `D/F/J/K`(또는 방향키) · 캔버스 하단 대형 패드를 직접 탭 · 멀티터치 동시 입력.
+- 판정: `PERFECT ±55ms / GREAT ±110ms / GOOD ±160ms`, 그 뒤 `MISS`(콤보 초기화). 콤보 15/35/60에서 `FEVER ×2/×3/×4`.
+- BGM은 WebAudio로 실시간 합성(오디오 파일 없음). 게임 클럭은 `performance.now` 고정이고 오디오는 `AudioContext.currentTime` 매핑으로 예약 재생 → **무음 모드에서도 판정 동일**.
+- 롱노트는 머리 판정 후 꼬리까지 누르고 있어야 점수·정확도가 들어갑니다(일찍 떼면 MISS).
+- 곡별 최고 기록은 `localStorage` 키 `jaeu.gameland.rhythm.v1` 에 따로 저장하고, 포털 카드 최고 기록에는 곡별 최고 점수 중 최댓값을 올립니다.
+- 검증 훅: `GameLand._debug.inst().__qa` 의 `state() / chart(id) / start(id) / select() / press(lane) / release(lane) / auto(bool) / seek(t, fillPerfect) / finish()`.
+
+## `dodge` 참고
 
 - 가상 좌표 `480×854` 고정. 캔버스만 비율 유지로 맞추고 모든 연산·충돌·그리기를 가상 좌표로 한다(해상도가 달라도 손맛 동일).
 - 검증 훅: `GameLand._debug.inst().__qa` 의 `state() / start() / spawn() / bulletAt() / grazeNow() / dash() / bossNow() / hurtBoss() / forceOver()`.

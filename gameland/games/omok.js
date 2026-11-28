@@ -1041,7 +1041,6 @@
     icon: '⚫',
     genre: 'board',
     accent: '#ffd166',
-    isNew: true,
     desc: 'AI 3단계 · 2인 대전 · 네온/우드 테마. 12초 턴 타이머에 2탭 조준까지.',
     keywords: '오목 omok 바둑 보드 전략 AI 대전 5목 gomoku',
     best: function (v) { return v + '연승'; },

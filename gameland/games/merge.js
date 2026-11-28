@@ -704,7 +704,6 @@
     icon: '🔮',
     genre: 'puzzle',
     accent: '#c9a7ff',
-    isNew: true,
     desc: '구슬을 떨어뜨려 같은 단계끼리 합체! 10단계 프리즘 코어와 연쇄 콤보.',
     keywords: '머지 수박 합체 물리 퍼즐 구슬 프리즘 merge',
     best: function (v) { return U.num(v) + '점'; },

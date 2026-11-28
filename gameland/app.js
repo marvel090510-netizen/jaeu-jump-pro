@@ -8,7 +8,7 @@
   'use strict';
 
   var LS_KEY = 'jaeu.gameland.v1';
-  var VERSION = '1.1';
+  var VERSION = '1.2';
 
   /* ---------------- 저장 ---------------- */
   var DEFAULT_STATE = { coins: 0, plays: 0, bests: {}, favs: [], sound: true, firstSeen: 0 };
@@ -196,6 +196,36 @@
       alarm: function () {
         tone({ freq: 186, to: 142, dur: 0.28, type: 'sawtooth', gain: 0.08 });
         tone({ freq: 186, to: 142, dur: 0.28, type: 'sawtooth', gain: 0.08, delay: 0.34 });
+      },
+      /* v1.2 · 네온 비트 러시 */
+      hit: function (lv) {
+        if (lv === 'perfect') {
+          tone({ freq: 1560, to: 2280, dur: 0.055, type: 'triangle', gain: 0.1 });
+          tone({ freq: 3120, dur: 0.03, type: 'sine', gain: 0.04, delay: 0.012 });
+        } else if (lv === 'great') {
+          tone({ freq: 1180, to: 1560, dur: 0.06, type: 'triangle', gain: 0.085 });
+        } else if (lv === 'good') {
+          tone({ freq: 880, to: 930, dur: 0.06, type: 'square', gain: 0.05 });
+        } else {
+          noise({ freq: 380, to: 110, dur: 0.16, gain: 0.13, filter: 'lowpass', q: 1.1 });
+          tone({ freq: 150, to: 88, dur: 0.14, type: 'sine', gain: 0.1 });
+        }
+      },
+      hold: function () {
+        tone({ freq: 720, to: 1080, dur: 0.09, type: 'triangle', gain: 0.07 });
+      },
+      count: function (last) {
+        tone({ freq: last ? 1180 : 760, dur: 0.09, type: 'square', gain: 0.09 });
+      },
+      fever: function () {
+        [880, 1174, 1568].forEach(function (f, i) {
+          tone({ freq: f, dur: 0.16, type: 'triangle', gain: 0.11, delay: i * 0.05 });
+        });
+      },
+      finale: function () {
+        [523, 659, 784, 1046, 1318].forEach(function (f, i) {
+          tone({ freq: f, dur: 0.5, type: 'sine', gain: 0.12, delay: i * 0.09 });
+        });
       }
     };
     return api;
@@ -642,6 +672,16 @@
 
   /* ---------------- 패치노트 ---------------- */
   var NOTES = '' +
+    '<h4>v1.2 — 🎵 네온 비트 러시 신작 🎉</h4>' +
+    '<ul>' +
+    '<li>🎵 <b>네온 비트 러시</b> — 4레인 리듬 액션, 오리지널 신스 트랙 <b>3곡</b></li>' +
+    '<li>🎧 <b>Cyber Pulse</b> 118 BPM 쉬움 · <b>Hyper Neon</b> 138 BPM 보통 · <b>Overdrive 160</b> 160 BPM 어려움</li>' +
+    '<li>⌨️ <b>D F J K</b> 키보드 · 하단 <b>대형 터치 패드</b> · 레인 직접 탭 — 멀티터치 동시 입력</li>' +
+    '<li>🎯 <b>PERFECT +100% / GREAT +70% / GOOD +40% / MISS</b> 판정 + 플로팅 텍스트 · 레인 네온 빔 · 파티클 폭발</li>' +
+    '<li>🔥 연속 콤보 <b>FEVER ×2 / ×3 / ×4</b> · 판정선 네온 웨이브 스펙트럼 비주얼라이저</li>' +
+    '<li>🎼 <b>롱노트(홀드)</b> — 끝까지 누르고 있어야 점수가 들어가고, 일찍 때면 콤보가 끊깁니다</li>' +
+    '<li>🏅 곡마다 <b>S / A / B / C</b> 랭크 · 정확도 · 최대 콤보 결과창, 곡별 최고 기록 + 코인 지급</li>' +
+    '</ul>' +
     '<h4>v1.1 — ⚡ 네온 탄막 닷지: 서바이벌 🎉</h4>' +
     '<ul>' +
     '<li>⚡ <b>네온 탄막 닷지</b> 신작 — 자동 사격으로 탄막을 뚫고 버티는 <b>슈팅·회피</b> 액션</li>' +
@@ -716,7 +756,7 @@
     modal.addEventListener('click', function (e) { if (e.target === modal) closeNotes(); });
 
     // 히어로 버튼
-    document.getElementById('glFeaturedPlay').addEventListener('click', function () { openGame('dodge', true); });
+    document.getElementById('glFeaturedPlay').addEventListener('click', function () { openGame('rhythm', true); });
     document.getElementById('glRandomBtn').addEventListener('click', function () {
       var pool = REG.filter(function (d) { return d.id !== (current && current.def.id); });
       if (!pool.length) pool = REG;

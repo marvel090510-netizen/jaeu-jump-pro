@@ -1808,7 +1808,6 @@
     icon: '⚡',
     genre: 'action',
     accent: '#ff56d1',
-    isNew: true,
     desc: '슈팅·회피. 자동 사격으로 탄막을 뚫고 스치며 버티는 생존 액션 — 블링크 대시와 3웨이브 보스전.',
     keywords: '탄막 슈팅 슈터 회피 탄막닷지 닷지 dodge 슈팅 회피 graze 스침 보스 생존 서바이벌 슈팅게임',
     best: function (v) { return U.num(v) + '점'; },
