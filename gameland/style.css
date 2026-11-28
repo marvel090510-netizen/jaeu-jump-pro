@@ -406,7 +406,7 @@ b,strong{font-weight:800}
 .omok-timerbar{height:5px;border-radius:99px;background:rgba(255,255,255,.08);overflow:hidden}
 .omok-timerbar i{display:block;height:100%;width:100%;border-radius:99px;background:linear-gradient(90deg,#3ee7ff,#9b6bff);transition:width .18s linear}
 .omok-timerbar.is-low i{background:linear-gradient(90deg,#ff5f7e,#ff9f5a)}
-.omok-status{font-size:11.5px;color:var(--ink-dim);min-height:17px;line-height:1.45}
+.omok-status{font-size:11.5px;color:var(--ink-dim);min-height:2.7em;line-height:1.45}
 .omok-set{display:flex;flex-direction:column;gap:5px}
 .omok-set-row{display:flex;align-items:center;gap:6px;justify-content:space-between}
 .omok-set-k{flex:0 0 auto;font-size:10px;letter-spacing:.01em;color:var(--ink-mute);min-width:46px;white-space:nowrap}
@@ -507,7 +507,7 @@ b,strong{font-weight:800}
   .omok-wrap{padding:6px 6px 10px;gap:6px}
   .omok-side{max-height:46vh;overflow-y:auto;justify-content:flex-start}
   .omok-board-box{min-height:190px}
-  .omok-side .omok-status{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-height:0;font-size:11px}
+  .omok-side .omok-status{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-height:0;font-size:11px;line-height:1.6}
   .mg-guide{font-size:10px}
   .gl-search{max-width:none;flex:1 1 100%}
   .gl-top-actions{gap:5px}
