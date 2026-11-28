@@ -98,7 +98,6 @@
     genre: "action",
     accent: ACCENT,
     badge: "스포츠·아케이드",
-    isNew: true,
     desc: "AI를 상대로 3골을 먼저 넣으면 승리! 패들을 드래그해 퍽을 쳐내는 네온 에어하키 — 5스테이지와 3종 아이템(상대 슬로우·패들 확대·골대 실드).",
     keywords: "에어하키 하키 퍽 스포츠 패들 네온 대전 순발력",
     best: function (v) { return fmtScore(v) + "점"; },

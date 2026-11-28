@@ -101,7 +101,6 @@
     genre: "puzzle",
     accent: ACCENT,
     badge: "파이프 퍼즐",
-    isNew: true,
     desc: "6×6 파이프를 돌려 왼쪽 위에서 모든 칸이 하나의 네트워크로 이어지게 만드세요. 회전 힌트·시간 보호막·시간 추가 아이템.",
     keywords: "파이프 연결 퍼즐 네트워크 배관 회전 두뇌 논리",
     best: function (v) { return fmtScore(v) + "점"; },

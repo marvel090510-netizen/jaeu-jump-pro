@@ -95,7 +95,6 @@
     genre: "puzzle",
     accent: ACCENT,
     badge: "지뢰찾기·두뇌",
-    isNew: true,
     desc: "8×8 별빛 광산에서 지뢰를 피해 안전한 칸을 모두 열어요. 깃발 표시와 지뢰 스캔·지뢰 실드·시간 추가 아이템으로 5스테이지.",
     keywords: "지뢰찾기 지뢰 mines 두뇌 퍼즐 광산 깃발 스캔",
     best: function (v) { return fmtScore(v) + "점"; },

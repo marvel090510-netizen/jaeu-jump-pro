@@ -110,7 +110,6 @@
     genre: "action",
     accent: ACCENT,
     badge: "레이싱·스피드",
-    isNew: true,
     desc: "3차선 네온 도로에서 차를 피하고 코인을 모아 5스테이지를 완주하세요. 터보·코인 자석·차량 실드 아이템과 콤보 배수.",
     keywords: "레이싱 드리프트 자동차 달리기 스피드 코인 질주 고속도로",
     best: function (v) { return fmtScore(v) + "점"; },

@@ -31,7 +31,6 @@
     genre: 'action',
     accent: '#7cf7ff',
     badge: '우주 배송·회피',
-    isNew: true,
     desc: '우주 택배를 받아 배달하고 별가루 폭풍을 돌파하세요! 연속 배송 콤보·피버·4종 파워업·스테이지 무한.',
     bestBetter: function (v, cur) { return v > cur; },
     keywords: '우주 혜성 택배 배송 회피 파워업 아케이드',

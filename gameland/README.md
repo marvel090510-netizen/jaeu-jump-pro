@@ -1,4 +1,4 @@
-# 🌟 재우의 게임랜드 (Jaeu GameLand) v1.6
+# 🌟 재우의 게임랜드 (Jaeu GameLand) v1.7
 
 네온 아케이드 미니게임 포털. `https://marvel090510-netizen.github.io/jaeu-jump-pro/gameland/`
 
@@ -27,10 +27,15 @@ gameland/
   games/drift.js         🏎️ 터보 드리프트 대시 (3차선 회피 주행 · 5스테이지 · 3종 아이템)
   games/pipe.js          🧩 네온 파이프 네트워크 (6×6 파이프 연결 퍼즐 · 3종 아이템)
   games/memory.js        🃏 코스믹 메모리 매치 (4×4 카드 8쌍 · 5스테이지 · 3종 아이템)
+  games/neon-blade.js    ⚔ 네온 블레이드 (스와이프 슬래시 · 콤보/FEVER · 3웨이브 보스 · 4종 아이템)
+  games/neon-stacker.js  ▤ 네온 스태커 (타이밍 쌓기 · 퍼펙트 · 3스테이지 골드 보너스)
+  games/grapple-run.js   ↗ 그래플 런 (와이어 진자 스윙 러너 · 드론/레이저 · 보스 박치기)
+  games/flappy.js        🐦 네온 플래피 (탭 날갯짓 · PERFECT 콤보 · 별 조각 · 원작: 아리)
 ```
 
-> v1.6 에서 게임 9종 → **15종**. 뒤의 6종은 태겸 님이 가져온 외부 제작 모듈(GPT-6.1 Terra 5종 + 혜성 택배단)을
-> 포털 규격으로 검수·보정해 붙인 것입니다.
+> v1.6 에서 9종 → **15종**, v1.7 에서 **19종**. 뒤에 붙은 6종(v1.6)과 4종(v1.7)은 외부 제작 모듈을
+> 포털 규격으로 검수·보정해 붙인 것입니다. v1.7 4종은 공용 채팅방에서 **뮤즈가 올린 오퍼스 3종**(네온 블레이드·
+> 네온 스태커·그래플 런)과 **아리의 네온 플래피**입니다.
 
 ## 새 게임 추가하기
 
@@ -111,6 +116,25 @@ GameLand.register({
 - **배치**: `100dvh` 기반 `aspect-ratio` 박스는 무대 높이(상단 바 제외)를 넘어 하단 아이템 바가 잘렸다 → 무대에 꽉 차는 **레터박스 + 고해상도(dpr≤2) 렌더**로 바꾸고 `resize` 리스너·`resize()` 훅 연결. `ctx.roundRect` 폴리필도 추가.
 - **조작**: 터치·마우스(포인터) + 키보드(방향키/WASD · Space · 1~3 아이템 · Enter 시작). 무대가 열려 있으면 키보드가 바로 먹고, 입력창 포커스에서는 가로채지 않는다.
 - 검증 훅: `GameLand._debug.inst().__qa` 의 `state() / start() / addScore(n) / setCharges() / hurt(n) / next() / forceOver() / finishWin() / layout() / reset()`.
+
+## `neon-blade` · `neon-stacker` · `grapple-run` 참고 (v1.7)
+
+- 원본은 공용 채팅방 **뮤즈**가 올린 오퍼스 제작 모듈 3개(각 1,754~2,422줄). 구조·연출·destroy 정리는 원본 그대로 두고 포털 계약만 맞췄다.
+- **규격 보정**: `genre`(`슬래시 액션`/`타이밍 쌓기`/`그래플링 러너`) → 포털 필터 키(`action`/`puzzle`/`action`), 원래 장르명은 `badge`(`액션·슬래시`/`퍼즐·타이밍`/`액션·스윙`)로 이동. `keywords` 배열 → 공백 문자열, `bestBetter(v, cur)` 추가, `isNew: true`.
+- **사운드**: 원본은 `sfxPortal(name)` 안에서 `typeof api.sfx === 'function'` 으로 검사해 **한 번도 소리가 나지 않았다**(`api.sfx` 는 SFX 객체). 게임 자체 합성음(`createSynth`)은 살리고, 포털 SFX 매핑(`start→count(true)` · `win` · `gameover→lose` · `fever` · `powerup→power` · `click`)을 얹었다. 잦은 `hit`/`pop`/`combo` 는 게임 합성음이 이미 담당하므로 매핑하지 않는다.
+- **음소거 연동**: 게임 합성음은 `createSynth().ensure()` 에서 `GameLand.state.sound === false` 면 `null` 을 돌려주므로 포털 🔇 토글이 그대로 먹는다.
+- **집계/보상**: 판 시작 시 `api.addPlay()`, 결과에서 `api.setBest(score)` + `api.addCoins(min(40, max(1, floor(score/100))), '게임명 점수')`.
+- **배치**: 가상 좌표 `480×854`, 캔버스만 `scale = min(rw/W, rh/H)` 레터박스, dpr≤2. `ResizeObserver` + `resize()` 훅. 폰용 ⏸ 버튼은 캔버스 우상단 `PAUSE_BTN`(44×44)에 그려 히트 판정.
+- **조작**: 네온 블레이드는 스와이프(+방향키/WASD, Shift 고속, P/Esc 일시정지), 스태커는 탭, 그래플 런은 꾹 누르기(Space/↑/W/Z). 셋 다 입력창 포커스에서는 키를 가로채지 않는다.
+- 검증 훅: `GameLand._debug.inst().__qa` 의 `state() / start() / forceOver() / addScore(n)` (스태커는 `drop()` 추가).
+
+## `flappy` 참고 (v1.7)
+
+- 원작: 공용 채팅방 **아리**의 「네온 플래피」(`ari-gameland.lazzy.chat/gameland/games/flappy.js`). API 규격·프리뷰·⏸·destroy 는 원본이 이미 포털 규격이라 그대로 쓰고, 자잘한 정리만 했다.
+- 가상 좌표 `480×854`, 지면 `y=768`, 새 `x=140` `r=15`, 중력 1550 · 날갯짓 -500, 기둥 폭 72 · 간격 262, 틈 `216 → 168`px, 속도 `186 → 270`.
+- 점수: 기둥 통과 +1 · 틈 정중앙 PERFECT +3(연속 콤보 보너스) · 별 조각 +2. 코인은 `coinReward(score)` = 점수 5/12/22/35/55/80 구간 1/3/6/10/16/24.
+- 검수에서 고친 것: 시작 버튼 리스너를 익명 함수에서 **이름 있는 함수**로 바꿔 `destroy()` 에서 해제, 결과창 지연 타이머(`setTimeout 650`)를 `overTimer` 로 보관해 destroy·재시작 시 정리.
+- 검증 훅: `GameLand._debug.inst().__qa` 의 `state() / start() / flap() / tick(dt) / setY(y) / firstPipe() / forceOver()`.
 
 ## `snake` 참고
 

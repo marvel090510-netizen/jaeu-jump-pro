@@ -99,7 +99,6 @@
     genre: "puzzle",
     accent: ACCENT,
     badge: "기억력 카드",
-    isNew: true,
     desc: "4×4 우주 카드에서 같은 그림 두 장을 찾아 8쌍을 모두 맞히세요. 카드 공개·콤보 실드·시간 추가 아이템과 콤보 배수.",
     keywords: "카드 기억력 짝맞추기 메모리 두뇌 퍼즐 매치",
     best: function (v) { return fmtScore(v) + "점"; },
