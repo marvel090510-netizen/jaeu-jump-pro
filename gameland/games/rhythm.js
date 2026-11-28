@@ -1716,24 +1716,25 @@
     }
 
     /* 떨어지는 노트 */
-    for (var k = 0; k < 14; k++) {
-      var ph = ((tt * 0.9 + k * 0.17) % 1);
+    var nw = lw * 0.5, nh = Math.max(4, h * 0.034);
+    for (var k = 0; k < 11; k++) {
+      var ph = ((tt * 0.85 + k * 0.163) % 1);
       var y = ph * hitY;
       var ln = (k * 3 + Math.floor(tt / beat)) % lanes;
-      var nw = lw * 0.66, nh = Math.max(5, h * 0.05);
+      var nx = ln * lw + (lw - nw) / 2;
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
-      ctx.globalAlpha = 0.35;
+      ctx.globalAlpha = 0.17 * (1 - ph * 0.5);
       ctx.fillStyle = cols[ln];
       ctx.beginPath();
-      ctx.ellipse(ln * lw + lw / 2, y, nw * 0.8, nh * 1.4, 0, 0, Math.PI * 2);
+      ctx.ellipse(ln * lw + lw / 2, y, nw * 0.6, nh * 1.15, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
-      ctx.globalAlpha = 0.95;
+      ctx.globalAlpha = 0.92 - ph * 0.25;
       ctx.fillStyle = cols[ln];
       ctx.beginPath();
-      if (ctx.roundRect) { ctx.roundRect(ln * lw + (lw - nw) / 2, y - nh / 2, nw, nh, 3); }
-      else { ctx.rect(ln * lw + (lw - nw) / 2, y - nh / 2, nw, nh); }
+      if (ctx.roundRect) { ctx.roundRect(nx, y - nh / 2, nw, nh, nh / 2); }
+      else { ctx.rect(nx, y - nh / 2, nw, nh); }
       ctx.fill();
       ctx.globalAlpha = 1;
     }
@@ -1765,7 +1766,7 @@
     for (var p = 0; p < lanes; p++) {
       var on = (Math.floor(tt * 6) % 4) === p;
       ctx.fillStyle = on ? cols[p] : 'rgba(10,16,30,.6)';
-      ctx.globalAlpha = on ? 0.85 : 0.9;
+      ctx.globalAlpha = on ? 0.5 : 0.9;
       var padY = hitY + 6, padH = Math.max(6, h - hitY - 10);
       var px = p * lw + 2, pw = lw - 4;
       if (ctx.roundRect) { ctx.beginPath(); ctx.roundRect(px, padY, pw, padH, 3); ctx.fill(); }
