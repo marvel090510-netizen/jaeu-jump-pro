@@ -111761,6 +111761,16 @@ if (typeof module !== 'undefined' && module.exports) {
     }
   } catch (e) {}
 
+  /* v5.62: 예전 프로토타입('최단 시간' 기록)이 남아 있으면 한 번 정리한다.
+     옛 기록은 12.3초 같은 소수 초 단위라 정수 점수와 구분된다 — 새 판의 첫 점수가 최고 기록이 된다. */
+  try {
+    var b0 = MG.best && MG.best[ID];
+    if (b0 && typeof b0 === 'object' && typeof b0.value === 'number' && b0.value % 1 !== 0) {
+      b0.value = null;
+      MG.lsSet('jw48mg_best_v1', MG.best);
+    }
+  } catch (e) {}
+
   try { console.log('[v562] 🔑 네온 다크 메이즈 등록 · order', (MG.order || []).length); } catch (e) {}
 
   /* 테스트/검증용 공개 훅 */
