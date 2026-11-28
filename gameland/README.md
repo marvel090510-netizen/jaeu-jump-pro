@@ -13,6 +13,7 @@ gameland/
   style.css         네온 다크 테마 + 공용 게임 UI 키트(.gm-*)
   app.js            포털 엔진 (저장·사운드·파티클·라우팅·GameLand.register)
   games/rhythm.js   🎵 네온 비트 러시 (4레인 리듬·롱노트·신스 3곡)
+  games/orbit.js    🪐 네온 오비트 (궤도 액션)
   games/dodge.js    ⚡ 네온 탄막 닷지: 서바이벌 (슈팅·회피)
   games/omok.js     ⚫ 스피드 오목 Pro
   games/breaker.js  🧱 네온 브레이커
