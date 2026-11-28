@@ -1752,7 +1752,6 @@
     genre: 'board',
     badge: '전략·디펜스',
     accent: '#ffd166',
-    isNew: true,
     desc: '네온 에너지 경로를 막아라! 타일마다 타워를 세우고 업그레이드해 10웨이브를 버티는 전략 디펜스 — 펄스·프로스트·캐논 3종, 5웨이브마다 보스.',
     keywords: '디펜스 타워 방어 전략 타워디펜스 디펜스게임 보스 웨이브 네온 defense tower td strategy build',
     best: function (v) { return U.num(v) + '점'; },

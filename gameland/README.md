@@ -1,4 +1,4 @@
-# 🌟 재우의 게임랜드 (Jaeu GameLand) v1.4
+# 🌟 재우의 게임랜드 (Jaeu GameLand) v1.5
 
 네온 아케이드 미니게임 포털. `https://marvel090510-netizen.github.io/jaeu-jump-pro/gameland/`
 
@@ -20,6 +20,7 @@ gameland/
   games/omok.js     ⚫ 스피드 오목 Pro
   games/breaker.js  🧱 네온 브레이커
   games/merge.js    🔮 네온 머지
+  games/snake.js    🐍 네온 스네이크 (스와이프·패드·키보드 · 콤보 배수 · 황금 사과 · 장애물 · 원작: 아리)
 ```
 
 ## 새 게임 추가하기
@@ -91,6 +92,15 @@ GameLand.register({
 - 기지 라이프 ❤️10 — 적이 코어에 닿으면 드론·러너 1, 탱크 2, 보스 3 감소. 0이 되면 패배, 웨이브 10 클리어 시 승리. 결과창에서 최고 웨이브·점수·처치를 보여 주고 `api.setBest(score)`, 점수에 따라 코인 지급.
 - 새 SFX(v1.4): `zap` · `frostPing` · `railFire` · `kill` · `waveHorn` · `build` — `app.js` SFX에 추가됨.
 - 검증 훅: `GameLand._debug.inst().__qa` 의 `state() / start() / reset() / setGold(n) / build(c,r,type) / upgrade() / sell() / selectCell(c,r) / wave() / setSpeed(n) / spawn(type) / tick(sec) / killAll() / hurt(n) / forceOver(win) / cellToClient(c,r) / towersInfo()`.
+
+## `snake` 참고
+
+- 원작: 공용 채팅방에 **아리**가 `GameLand.register` 모듈로 올린 「네온 스네이크」(`snake.js`)를 검수·보완해 합류(v1.5, 총 9종). API 규격·destroy 정리·프리뷰는 원본 그대로.
+- 가상 좌표 `480×854` 고정. 게임판은 `16×22` 격자(셀 30px, 원점 `0,64`), 그 아래 `PAD_Y=736` 부터 방향 패드.
+- 조작: 캔버스 **스와이프**(16px 임계) · 하단 **방향 패드**(중심 기준 사분면 히트) · **방향키/WASD** · `Space` 일시정지(입력창 포커스 시 무시).
+- 규칙: 사과 10점 × 콤보 배수(콤보 1 = ×1.0, 콤보 9+ = ×3.0, 콤보 유지 2.6초) · 사과 5개마다 ⭐황금 사과(7초, 5배) · 사과 4개마다 🧱장애물(최대 8) · 이동 간격 `0.15s → 0.068s`.
+- 검수에서 고친 것: 첫 사과가 ×1.25로 13점이 되던 배수 off-by-one, 모바일에서 일시정지 수단 없음(⏸ 버튼 추가), 시작과 동시에 뱀이 튀어나감(3·2·1 카운트다운), 결과창 '최대 콤보' 표기, 클리어 사유 문구, 패드 버튼 크기, 사과 섭취 화면 흔들림.
+- 검증 훅: `GameLand._debug.inst().__qa` 의 `state() / start() / step() / turn(dir) / setFood(c,r) / setGold(c,r) / skipGrace() / combo(n) / head() / forceOver()`.
 
 ## 로컬 확인
 
