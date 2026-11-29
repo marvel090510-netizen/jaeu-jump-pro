@@ -579,7 +579,7 @@
         P.ky += (P.y - fromY) / kd * 260;
       }
       G.hp -= (n || 1);
-      G.invUntil = G.t + 1.15;
+      G.invUntil = G.t + 1.3;
       G.hitTint = 1;
       shaker.add(13, 0.36);
       parts.burst(P.x, P.y, 18, { colors: ['#ff5f8a', '#ffffff', '#ffd166'], speedMin: 80, speedMax: 300, ttl: 0.6, size: 3, grav: 30 });
