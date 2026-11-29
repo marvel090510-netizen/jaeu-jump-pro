@@ -48,7 +48,7 @@ gameland/
 - 무기 4종(단검 Lv.1 시작 · 오브 · 체인 · 펄스)은 `levelup` 카드로 해금/강화(각 Lv.5), 패시브 2종(자석·신속 Lv.3)과 하트 회복 카드.
 - 레벨업 카드는 `1/2/3` 키 또는 탭, 카드가 떠 있는 동안은 시뮬레이션이 멈춥니다(`G.pick`).
 - 30초마다 엘리트(`⚠`)와 보스(`👑`)가 번갈아 등장하고, 보스 처치 시 골드 젬 16개 + **자석 피버 6초**.
-- 포털 계약: `api.addPlay()` · `api.setBest(score)` · `api.coins = Math.min(40, ...)`(라벨 `네온 뱀서라이크 점수`) · `destroy()` 로 rAF/리스너/ResizeObserver 해제 · `__qa` 훅 제공.
+- 포털 계약: `api.addPlay()` · `api.setBest(score)` · `api.addCoins(Math.min(40, ...))`(라벨 `네온 뱀서라이크 점수`) · `destroy()` 로 rAF/리스너/ResizeObserver 해제 · `__qa` 훅 제공.
 
 ## 새 게임 추가하기
 
