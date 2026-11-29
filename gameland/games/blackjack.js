@@ -485,7 +485,6 @@
     genre: 'board',
     accent: '#ff4d9d',
     badge: '보드·카드',
-    isNew: true,
     desc: '1,000칩으로 시작하는 하이롤러 21. HIT·STAND·DOUBLE·SPLIT에 연승 콤보 ×2.5, 5장 찰리까지 — 10라운드를 버텨라.',
     keywords: '블랙잭 blackjack 카지노 카드 21 하이롤러 베팅 칩 스플릿 더블 콤보 찰리',
     best: function (v) { return fmt(v) + '칩'; },

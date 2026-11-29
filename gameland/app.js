@@ -1,5 +1,5 @@
 /* ============================================================
-   🌟 재우의 게임랜드 (Jaeu GameLand) v1.8 — 포털 엔진
+   🌟 재우의 게임랜드 (Jaeu GameLand) v2.0 — 포털 엔진
    ------------------------------------------------------------
    • GameLand.register(gameDef) 로 게임을 계속 추가할 수 있는 모듈 구조
    • 저장(localStorage) · WebAudio · 파티클/화면흔들림 · 토스트 · 라우팅
@@ -8,7 +8,7 @@
   'use strict';
 
   var LS_KEY = 'jaeu.gameland.v1';
-  var VERSION = '1.9';
+  var VERSION = '2.0';
 
   /* ---------------- 저장 ---------------- */
   var DEFAULT_STATE = {
@@ -1198,13 +1198,17 @@
 
   function filteredGames() {
     var q = query.trim().toLowerCase();
-    return REG.filter(function (def) {
+    var list = REG.filter(function (def) {
       if (filter === 'fav' && !isFav(def.id)) return false;
       if (filter !== 'all' && filter !== 'fav' && def.genre !== filter) return false;
       if (!q) return true;
       var hay = (def.title + ' ' + def.desc + ' ' + def.keywords + ' ' + (GENRES[def.genre] || {}).label).toLowerCase();
       return hay.indexOf(q) >= 0;
     });
+    // v2.0 · 새 게임(NEW)을 그리드 맨 앞에 — 등록 순서는 그대로 유지
+    var news = list.filter(function (d) { return d.isNew; });
+    if (news.length) list = news.concat(list.filter(function (d) { return !d.isNew; }));
+    return list;
   }
 
   function renderGrid() {
@@ -1325,6 +1329,17 @@
 
   /* ---------------- 패치노트 ---------------- */
   var NOTES = '' +
+    '<h4>v2.0 — 🗡️ 네온 뱀서라이크: 웨이브 서바이벌 신작 🎉 (총 21종)</h4>' +
+    '<ul>' +
+    '<li>🗡️ <b>네온 뱀서라이크</b> — 화면 어디를 눌러도 그 자리에 <b>반투명 조이스틱</b>이 떠서 360도 이동, 무기는 <b>자동으로</b> 발사되는 웨이브 생존 액션</li>' +
+    '<li>⚔ <b>자동 공격 무기 4종</b> — 🗡️ 플라즈마 단검(기본) · 🛰️ 회전 위성 오브 · ⚡ 체인 라이트닝 · 〰️ 네온 펄스 파동을 레벨업으로 해금·강화(각 Lv.5)</li>' +
+    '<li>🧲 <b>패시브 2종</b> — 자석 범위 · 신속(이동+공격 속도), 그리고 하트 회복 카드까지</li>' +
+    '<li>💎 적이 떨어뜨리는 <b>경험치 젬</b>(시안 1 · 골드 5)을 먹으면 상단 EXP 게이지가 차고, <b>레벨업 순간 3장의 스킬 카드</b>가 떠요 — 탭하거나 <b>1·2·3</b> 키</li>' +
+    '<li>👑 <b>30초마다 엘리트/보스 웨이브</b> — 보스를 잡으면 <b>젬 대량 드롭 + 자석 피버</b>로 젬이 몰려옵니다</li>' +
+    '<li>🌌 <b>무한 스크롤 네온 그리드</b> 아레나(플레이어 추적 카메라) · 데미지 숫자 · 치명타 · 처치 파티클 · 피격 플래시 · 60fps 캔버스</li>' +
+    '<li>⏸ 폰용 <b>일시정지</b> 버튼 · 키보드 <b>WASD/방향키</b> · 게임오버에 <b>생존 시간·처치·점수</b>와 최고 기록·코인(최대 40)</li>' +
+    '<li>🏷 20종 돌파 기념의 <b>NEW</b> 배지를 블랙잭에서 내리고 새 뱀서라이크에만 표시</li>' +
+    '</ul>' +
     '<h4>v1.9 — 🏆 업적 12종 · 📋 일일 미션 · 🎨 네온 테마 상점 5종 🎉</h4>' +
     '<ul>' +
     '<li>🎨 <b>네온 테마 상점</b> — 🌌 네온 사이버(무료) · 🌸 네온 블라썸(50) · 💚 매트릭스 그린(80) · 👑 골드 로열(120) · 🌈 오로라 프리즘(200) 코인</li>' +
@@ -1500,7 +1515,7 @@
     });
 
     // 히어로 버튼
-    document.getElementById('glFeaturedPlay').addEventListener('click', function () { openGame('defense', true); });
+    document.getElementById('glFeaturedPlay').addEventListener('click', function () { openGame('vampire', true); });
     document.getElementById('glRandomBtn').addEventListener('click', function () {
       var pool = REG.filter(function (d) { return d.id !== (current && current.def.id); });
       if (!pool.length) pool = REG;

@@ -1,4 +1,4 @@
-# 🌟 재우의 게임랜드 (Jaeu GameLand) v1.9
+# 🌟 재우의 게임랜드 (Jaeu GameLand) v2.0
 
 네온 아케이드 미니게임 포털. `https://marvel090510-netizen.github.io/jaeu-jump-pro/gameland/`
 
@@ -34,11 +34,21 @@ gameland/
   games/grapple-run.js   ↗ 그래플 런 (와이어 진자 스윙 러너 · 드론/레이저 · 보스 박치기)
   games/flappy.js        🐦 네온 플래피 (탭 날갯짓 · PERFECT 콤보 · 별 조각 · 원작: 아리)
   games/blackjack.js     🃏 네온 블랙잭: 하이롤러 21 (1,000칩 · 10라운드 · HIT/STAND/DOUBLE/SPLIT · 콤보 ×2.5 · 5장 찰리)
+  games/vampire.js       🗡️ 네온 뱀서라이크: 웨이브 서바이벌 (조이스틱 · 자동 공격 무기 4종 · 패시브 2종 · 레벨업 카드 · 30초 보스 웨이브)
 ```
 
-> v1.6 에서 9종 → **15종**, v1.7 에서 **19종**, v1.8 에서 **20종**. v1.6·v1.7 의 10종은 외부 제작 모듈을
+> v1.6 에서 9종 → **15종**, v1.7 에서 **19종**, v1.8 에서 **20종**, v2.0 에서 **21종**. v1.6·v1.7 의 10종은 외부 제작 모듈을
 > 포털 규격으로 검수·보정해 붙인 것이고(v1.7 4종은 공용 채팅방의 **뮤즈** 오퍼스 3종 + **아리**의 플래피),
-> v1.8 의 **네온 블랙잭**은 20종 돌파 기념으로 직접 제작한 신작입니다.
+> v1.8 의 **네온 블랙잭**과 v2.0 의 **네온 뱀서라이크**는 직접 제작한 신작입니다.
+
+### 🗡️ 네온 뱀서라이크 메모 (v2.0)
+
+- 가상 좌표 `480×854` 고정 · `dpr = min(2, devicePixelRatio)` · 무대 크기에 맞춘 레터박스.
+- 조작: **화면 아무 곳이나 터치/드래그 → 그 자리에 반투명 조이스틱**(`pointerdown/move/up`, `setPointerCapture`), PC 는 **WASD/방향키**, 폰은 **⏸ 일시정지**.
+- 무기 4종(단검 Lv.1 시작 · 오브 · 체인 · 펄스)은 `levelup` 카드로 해금/강화(각 Lv.5), 패시브 2종(자석·신속 Lv.3)과 하트 회복 카드.
+- 레벨업 카드는 `1/2/3` 키 또는 탭, 카드가 떠 있는 동안은 시뮬레이션이 멈춥니다(`G.pick`).
+- 30초마다 엘리트(`⚠`)와 보스(`👑`)가 번갈아 등장하고, 보스 처치 시 골드 젬 16개 + **자석 피버 6초**.
+- 포털 계약: `api.addPlay()` · `api.setBest(score)` · `api.coins = Math.min(40, ...)`(라벨 `네온 뱀서라이크 점수`) · `destroy()` 로 rAF/리스너/ResizeObserver 해제 · `__qa` 훅 제공.
 
 ## 새 게임 추가하기
 
@@ -211,3 +221,4 @@ cd jaeu-jump-pro-site && python3 -m http.server 8000
 ```
 
 `GameLand._debug` 에 `openGame(id)`, `currentId()`, `inst()`, `openPanel(tab)`, `meta.*` 가 있어 자동 검증에 쓸 수 있습니다.
+게임별 `__qa` 훅은 `GameLand._debug.inst().__qa.*` 로 접근합니다. (예: `vampire` — `state()`, `start()`, `spawn(kind,x,y)`, `addXp(n)`, `levelUpNow()`, `choose(i)`, `bossNow()`, `forceOver()`)
