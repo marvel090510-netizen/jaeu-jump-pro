@@ -536,7 +536,7 @@
       shakeMag: 0, shakeT: 0, shakeDur: 1,
       flash: 0, redFlash: 0, goldFlash: 0,
       counters: 0, justs: 0, guards: 0, taken: 0, kos: 0,
-      zoom: 1, zoomTarget: 1, slowVeil: 0
+      zoom: 1, zoomTarget: 1, slowVeil: 0, frozen: false
     };
     var P = {
       hp: P_HP_MAX, sta: STA_MAX, guard: false, guardHeld: false,
@@ -2468,6 +2468,10 @@
       if (!isFinite(rdt) || rdt < 0) rdt = 0;
       if (rdt > 0.06) rdt = 0.06;
 
+      if (G.frozen) {
+        draw();
+        return;
+      }
       if (!G.paused) {
         if (G.hitStop > 0) {
           G.hitStop = Math.max(0, G.hitStop - rdt);
@@ -2560,6 +2564,7 @@
         setOppHp: function (v) { O.hp = clamp(v, 0, O.hpMax); },
         setPlayerHp: function (v) { P.hp = clamp(v, 0, P_HP_MAX); },
         setStun: function (v) { G.stun = clamp(v, 0, 1); },
+        freeze: function (v) { G.frozen = !!v; lastT = 0; },
         rush: function () { triggerRush(); },
         setRound: function (n) { startRound(clamp(n, 1, 99)); },
         ko: function () { O.hp = 1; punchOpponent(5, false, false); },
