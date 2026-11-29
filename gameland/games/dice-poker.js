@@ -286,7 +286,6 @@
         }
       },
       chord: function (tier) {
-        var roots = ['#', '#', 523, 587, 659];
         var root = tier >= 4 ? 784 : (tier >= 3 ? 659 : 523);
         var steps = tier >= 3 ? [0, 4, 7, 12, 16] : (tier >= 2 ? [0, 4, 7, 12] : [0, 4, 7]);
         for (var i = 0; i < steps.length; i++) {
@@ -665,7 +664,6 @@
       dealerThrows: 0,
       time: 0
     };
-    var model = {};
 
     /* ---------- 트레이 ---------- */
     function makeTray(id, simple) {
@@ -1561,7 +1559,6 @@
       el.startBest.textContent = bests.length ? bests.join(' · ') : '최고 기록 · 없음';
     }
 
-    var toastTimer = 0;
     function toast2(msg) {
       announce(msg, '');
     }
