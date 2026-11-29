@@ -8,10 +8,36 @@
   'use strict';
 
   var LS_KEY = 'jaeu.gameland.v1';
-  var VERSION = '1.8';
+  var VERSION = '1.9';
 
   /* ---------------- 저장 ---------------- */
-  var DEFAULT_STATE = { coins: 0, plays: 0, bests: {}, favs: [], sound: true, firstSeen: 0 };
+  var DEFAULT_STATE = {
+    coins: 0, plays: 0, bests: {}, favs: [], sound: true, firstSeen: 0,
+    earned: 0, played: [], records: 0,          // v1.9 누적 획득 · 플레이한 게임 · 기록 갱신
+    themes: ['cyber'], theme: 'cyber',           // v1.9 보유/장착 테마
+    achSeen: [], achClaimed: [],                 // v1.9 업적 달성 알림 · 보상 수령
+    daily: { date: '', plays: {}, coins: 0, records: 0, claimed: [] }   // v1.9 일일 미션
+  };
+
+  function strArr(v) {
+    return Array.isArray(v) ? v.filter(function (x) { return typeof x === 'string' && x; }) : [];
+  }
+
+  function normalizeDaily(d) {
+    var out = { date: '', plays: {}, coins: 0, records: 0, claimed: [] };
+    if (!d || typeof d !== 'object') return out;
+    out.date = typeof d.date === 'string' ? d.date : '';
+    if (d.plays && typeof d.plays === 'object') {
+      Object.keys(d.plays).forEach(function (k) {
+        var n = Number(d.plays[k]);
+        if (n > 0) out.plays[k] = n;
+      });
+    }
+    out.coins = Math.max(0, Number(d.coins) || 0);
+    out.records = Math.max(0, Number(d.records) || 0);
+    out.claimed = strArr(d.claimed);
+    return out;
+  }
 
   function loadState() {
     var s = null;
@@ -23,8 +49,25 @@
       bests: (s.bests && typeof s.bests === 'object') ? s.bests : {},
       favs: Array.isArray(s.favs) ? s.favs.filter(function (x) { return typeof x === 'string'; }) : [],
       sound: s.sound !== false,
-      firstSeen: Number(s.firstSeen) || Date.now()
+      firstSeen: Number(s.firstSeen) || Date.now(),
+      earned: Math.max(0, Number(s.earned) || Number(s.coins) || 0),
+      played: strArr(s.played),
+      records: Math.max(0, Number(s.records) || 0),
+      themes: strArr(s.themes),
+      theme: typeof s.theme === 'string' ? s.theme : 'cyber',
+      achSeen: strArr(s.achSeen),
+      achClaimed: strArr(s.achClaimed),
+      daily: normalizeDaily(s.daily)
     };
+    if (!out.themes.length) out.themes = ['cyber'];
+    if (out.themes.indexOf('cyber') < 0) out.themes.unshift('cyber');
+    if (out.themes.indexOf(out.theme) < 0) out.theme = 'cyber';
+    // v1.8 → v1.9 이전: 최고 기록이 있는 게임은 이미 플레이한 것으로 본다
+    if (!out.played.length && out.bests) {
+      Object.keys(out.bests).forEach(function (k) {
+        if (out.played.indexOf(k) < 0) out.played.push(k);
+      });
+    }
     return out;
   }
 
@@ -467,14 +510,21 @@
     n = Math.round(n || 0);
     if (!n) return;
     state.coins = Math.max(0, state.coins + n);
+    if (n > 0) state.earned = (state.earned || 0) + n;
     save(); syncStats(); coinPop();
+    if (n > 0) metaOnCoins(n);
     if (label !== false) {
       toast((n > 0 ? '+' : '') + U.num(n) + ' 코인' + (label ? ' · ' + label : ''), 'coin');
       if (n > 0) SFX.coin();
     }
   }
 
-  function addPlay() { state.plays += 1; save(); syncStats(); }
+  function addPlay(id) {
+    state.plays += 1;
+    if (typeof id === 'string' && id && state.played.indexOf(id) < 0) state.played.push(id);
+    save(); syncStats();
+    metaOnPlay(id);
+  }
 
   function getBest(id) {
     var v = state.bests[id];
@@ -486,8 +536,13 @@
     var cur = getBest(id);
     var better = def.bestBetter ? def.bestBetter(v, cur) : (v > cur);
     if (better) {
-      state.bests[id] = v; save();
+      state.bests[id] = v;
+      state.records = (state.records || 0) + 1;
+      var d = ensureDaily();
+      d.records = (d.records || 0) + 1;
+      save();
       renderGrid();
+      afterProgress();
       return true;
     }
     return false;
@@ -500,20 +555,563 @@
     save(); SFX.tap();
     renderGrid();
     toast(i >= 0 ? '즐겨찾기에서 뺐어요' : '★ 즐겨찾기에 추가했어요');
+    afterProgress();
   }
 
   /* ---------------- 토스트 ---------------- */
+  var toastTop = null;
   function toast(msg, kind) {
     if (!toastWrap) return;
+    var wrap = toastWrap;
+    if (kind === 'ach') {
+      if (!toastTop) {
+        toastTop = document.createElement('div');
+        toastTop.className = 'gl-toast-wrap is-top';
+        toastTop.setAttribute('aria-live', 'polite');
+        document.body.appendChild(toastTop);
+      }
+      wrap = toastTop;
+    }
     var el = document.createElement('div');
-    el.className = 'gl-toast' + (kind === 'coin' ? ' is-coin' : '');
+    el.className = 'gl-toast' + (kind === 'coin' ? ' is-coin' : '') + (kind === 'ach' ? ' is-ach' : '');
     el.textContent = msg;
-    toastWrap.appendChild(el);
-    while (toastWrap.children.length > 3) toastWrap.removeChild(toastWrap.firstChild);
+    wrap.appendChild(el);
+    while (wrap.children.length > 3) wrap.removeChild(wrap.firstChild);
     setTimeout(function () {
       el.classList.add('is-out');
       setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 320);
     }, 1700);
+  }
+
+  /* ============================================================
+     v1.9 · 메타 시스템 — 🎨 테마 상점 · 📋 일일 미션 · 🏆 업적
+     ------------------------------------------------------------
+     · 테마는 CSS 변수(--bg/--cyan/--card ...)를 갈아끼워 즉시 반영
+     · 미션·업적 진행은 api.addPlay / addCoins / setBest 훅에서 자동 카운트
+     ============================================================ */
+  var THEMES = [
+    {
+      id: 'cyber', name: '네온 사이버', short: '사이버', ico: '🌌', price: 0,
+      sw: 'linear-gradient(135deg,#060913,#0f2b46 52%,#3ee7ff 130%)',
+      vars: {
+        '--bg': '#060913', '--bg2': '#0a1022', '--bg3': '#05070f',
+        '--ink': '#eaf1ff', '--ink-dim': '#9aa8c7', '--ink-mute': '#6b7a9b',
+        '--cyan': '#3ee7ff', '--pink': '#ff56d1', '--magenta': '#ff56d1',
+        '--violet': '#9b6bff', '--mint': '#5affc8', '--gold': '#ffd166', '--rose': '#ff5f7e',
+        '--glow-a': 'rgba(62,231,255,.14)', '--glow-b': 'rgba(255,86,209,.13)', '--glow-c': 'rgba(155,107,255,.14)',
+        '--card': 'rgba(20,28,52,.78)', '--card-2': 'rgba(10,15,28,.9)',
+        '--panel': 'rgba(22,32,58,.72)', '--panel-2': 'rgba(12,18,34,.62)',
+        '--cta1': '#8ff0ff', '--cta2': '#3ee7ff', '--cta3': '#19c9e6', '--deep': '#04121a',
+        '--line': 'rgba(140,170,255,.16)', '--line-soft': 'rgba(140,170,255,.09)'
+      }
+    },
+    {
+      id: 'blossom', name: '네온 블라썸', short: '블라썸', ico: '🌸', price: 50,
+      sw: 'linear-gradient(135deg,#160a14,#4a1738 52%,#ff9ed2 130%)',
+      vars: {
+        '--bg': '#130912', '--bg2': '#1f0f1b', '--bg3': '#0c0509',
+        '--ink': '#fff0f8', '--ink-dim': '#d3a8c4', '--ink-mute': '#a87b97',
+        '--cyan': '#ff9ed2', '--pink': '#ff5fae', '--magenta': '#ff5fae',
+        '--violet': '#c48cff', '--mint': '#ffd1e8', '--gold': '#ffc46b', '--rose': '#ff5f7e',
+        '--glow-a': 'rgba(255,120,200,.17)', '--glow-b': 'rgba(255,150,120,.12)', '--glow-c': 'rgba(190,120,255,.16)',
+        '--card': 'rgba(56,24,44,.78)', '--card-2': 'rgba(26,11,22,.92)',
+        '--panel': 'rgba(62,26,48,.74)', '--panel-2': 'rgba(30,13,25,.66)',
+        '--cta1': '#ffd4ec', '--cta2': '#ff9ed2', '--cta3': '#ef6fb0', '--deep': '#2a0518',
+        '--line': 'rgba(255,150,210,.18)', '--line-soft': 'rgba(255,150,210,.1)'
+      }
+    },
+    {
+      id: 'matrix', name: '매트릭스 그린', short: '매트릭스', ico: '💚', price: 80,
+      sw: 'linear-gradient(135deg,#03110a,#0b3a23 52%,#5aff9b 130%)',
+      vars: {
+        '--bg': '#03110a', '--bg2': '#071d12', '--bg3': '#020a06',
+        '--ink': '#e9fff2', '--ink-dim': '#8fc7a8', '--ink-mute': '#5e8f74',
+        '--cyan': '#5aff9b', '--pink': '#b6ff5a', '--magenta': '#8dff5a',
+        '--violet': '#2fe68a', '--mint': '#5affc8', '--gold': '#c8ff66', '--rose': '#ff7a5a',
+        '--glow-a': 'rgba(90,255,155,.15)', '--glow-b': 'rgba(180,255,90,.1)', '--glow-c': 'rgba(40,220,140,.14)',
+        '--card': 'rgba(12,42,27,.8)', '--card-2': 'rgba(5,18,12,.92)',
+        '--panel': 'rgba(14,46,30,.74)', '--panel-2': 'rgba(6,20,13,.66)',
+        '--cta1': '#b6ffd0', '--cta2': '#5aff9b', '--cta3': '#2bd97c', '--deep': '#04170c',
+        '--line': 'rgba(120,255,180,.18)', '--line-soft': 'rgba(120,255,180,.1)'
+      }
+    },
+    {
+      id: 'royal', name: '골드 로열', short: '로열', ico: '👑', price: 120,
+      sw: 'linear-gradient(135deg,#120c03,#4a3410 52%,#ffd166 130%)',
+      vars: {
+        '--bg': '#120c03', '--bg2': '#1e1507', '--bg3': '#0a0702',
+        '--ink': '#fff8e6', '--ink-dim': '#d3b98a', '--ink-mute': '#a08a60',
+        '--cyan': '#ffd166', '--pink': '#ffb347', '--magenta': '#ffb347',
+        '--violet': '#ffe9a8', '--mint': '#ffe9a8', '--gold': '#ffd166', '--rose': '#ff9f5a',
+        '--glow-a': 'rgba(255,209,102,.16)', '--glow-b': 'rgba(255,170,70,.12)', '--glow-c': 'rgba(255,230,160,.12)',
+        '--card': 'rgba(48,36,11,.8)', '--card-2': 'rgba(25,18,4,.92)',
+        '--panel': 'rgba(54,40,13,.74)', '--panel-2': 'rgba(27,19,5,.66)',
+        '--cta1': '#fff0c4', '--cta2': '#ffd166', '--cta3': '#e6ae3c', '--deep': '#241503',
+        '--line': 'rgba(255,215,130,.2)', '--line-soft': 'rgba(255,215,130,.11)'
+      }
+    },
+    {
+      id: 'aurora', name: '오로라 프리즘', short: '오로라', ico: '🌈', price: 200,
+      sw: 'linear-gradient(135deg,#040a16,#123a52 38%,#5affc8 66%,#b06bff 100%)',
+      vars: {
+        '--bg': '#040a16', '--bg2': '#081426', '--bg3': '#03060f',
+        '--ink': '#eef7ff', '--ink-dim': '#9fb2d4', '--ink-mute': '#6d80a5',
+        '--cyan': '#7ff3ff', '--pink': '#b06bff', '--magenta': '#b06bff',
+        '--violet': '#5affc8', '--mint': '#5affc8', '--gold': '#ffd166', '--rose': '#ff7ad1',
+        '--glow-a': 'rgba(90,255,200,.15)', '--glow-b': 'rgba(155,107,255,.17)', '--glow-c': 'rgba(255,120,210,.14)',
+        '--card': 'rgba(18,34,60,.8)', '--card-2': 'rgba(8,14,28,.92)',
+        '--panel': 'rgba(20,38,66,.74)', '--panel-2': 'rgba(9,16,32,.66)',
+        '--cta1': '#c4fff0', '--cta2': '#7ff3ff', '--cta3': '#4fbfe8', '--deep': '#03131c',
+        '--line': 'rgba(140,220,255,.18)', '--line-soft': 'rgba(140,220,255,.1)'
+      }
+    }
+  ];
+  var THEME_MAP = {};
+  THEMES.forEach(function (t) {
+    t.accent = t.vars['--cyan'];
+    t.accent2 = t.vars['--pink'];
+    THEME_MAP[t.id] = t;
+  });
+
+  /* ---------------- 일일 미션 정의 ---------------- */
+  var MISSION_GROUPS = [
+    [
+      { id: 'play3', ico: '🎮', kind: 'play', target: 3, reward: 25, title: '아무 게임 3판 플레이', desc: '오늘 게임을 3판 즐겨 보세요' },
+      { id: 'play5', ico: '🎮', kind: 'play', target: 5, reward: 35, title: '아무 게임 5판 플레이', desc: '오늘 게임을 5판 즐겨 보세요' }
+    ],
+    [
+      { id: 'kind2', ico: '🗂', kind: 'distinct', target: 2, reward: 30, title: '서로 다른 게임 2종', desc: '오늘 다른 게임 2종을 골라 즐겨 보세요' },
+      { id: 'kind3', ico: '🗂', kind: 'distinct', target: 3, reward: 40, title: '서로 다른 게임 3종', desc: '오늘 다른 게임 3종을 골라 즐겨 보세요' }
+    ],
+    [
+      { id: 'coin30', ico: '🪙', kind: 'coins', target: 30, reward: 35, title: '오늘 코인 30개 모으기', desc: '게임을 마치면 코인이 쌓여요' },
+      { id: 'coin60', ico: '🪙', kind: 'coins', target: 60, reward: 45, title: '오늘 코인 60개 모으기', desc: '게임을 마치면 코인이 쌓여요' }
+    ]
+  ];
+
+  /* ---------------- 업적 12종 ---------------- */
+  var ACHS = [
+    { id: 'play1', ico: '🎮', title: '첫 발걸음', desc: '게임 1판 플레이', kind: 'plays', goal: 1, reward: 10 },
+    { id: 'play3', ico: '🎯', title: '몸풀기', desc: '게임 3판 플레이', kind: 'plays', goal: 3, reward: 15 },
+    { id: 'play10', ico: '🔥', title: '단골 플레이어', desc: '게임 10판 플레이', kind: 'plays', goal: 10, reward: 25 },
+    { id: 'play30', ico: '🏅', title: '게임랜드 시민', desc: '게임 30판 플레이', kind: 'plays', goal: 30, reward: 40 },
+    { id: 'kind3', ico: '🗺', title: '취향 탐색', desc: '서로 다른 게임 3종 플레이', kind: 'distinct', goal: 3, reward: 20 },
+    { id: 'kind7', ico: '🧭', title: '장르 여행자', desc: '서로 다른 게임 7종 플레이', kind: 'distinct', goal: 7, reward: 35 },
+    { id: 'kind15', ico: '🌐', title: '게임랜드 마스터', desc: '서로 다른 게임 15종 플레이', kind: 'distinct', goal: 15, reward: 60 },
+    { id: 'coin50', ico: '🪙', title: '주머니 씨앗', desc: '누적 코인 50개 모으기', kind: 'earned', goal: 50, reward: 15 },
+    { id: 'coin200', ico: '💰', title: '코인 수집가', desc: '누적 코인 200개 모으기', kind: 'earned', goal: 200, reward: 30 },
+    { id: 'coin500', ico: '🏦', title: '네온 부호', desc: '누적 코인 500개 모으기', kind: 'earned', goal: 500, reward: 60 },
+    { id: 'theme1', ico: '🎨', title: '첫 장식', desc: '테마 1개 구매', kind: 'themes', goal: 1, reward: 20 },
+    { id: 'fav3', ico: '★', title: '단골 손님', desc: '즐겨찾기 3개 등록', kind: 'favs', goal: 3, reward: 25 }
+  ];
+
+  /* ---------------- 날짜 · 진행도 ---------------- */
+  var WD_KO = ['일', '월', '화', '수', '목', '금', '토'];
+  function dayKey(dt) {
+    dt = dt || new Date();
+    var m = dt.getMonth() + 1, d = dt.getDate();
+    return dt.getFullYear() + '-' + (m < 10 ? '0' : '') + m + '-' + (d < 10 ? '0' : '') + d;
+  }
+  function fmtDayKo(key) {
+    var p = String(key).split('-');
+    var dt = new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2]));
+    if (isNaN(dt.getTime())) return key;
+    return (dt.getMonth() + 1) + '월 ' + dt.getDate() + '일 (' + WD_KO[dt.getDay()] + ')';
+  }
+  function ensureDaily() {
+    var k = dayKey();
+    if (!state.daily || typeof state.daily !== 'object') state.daily = normalizeDaily(null);
+    if (state.daily.date !== k) {
+      state.daily = normalizeDaily({ date: k });
+      save();
+    }
+    return state.daily;
+  }
+  function todayPlays() {
+    var d = ensureDaily(), t = 0;
+    Object.keys(d.plays).forEach(function (k) { if (k !== '_') t += d.plays[k]; });
+    return t;
+  }
+  function todayKinds() {
+    var d = ensureDaily();
+    return Object.keys(d.plays).filter(function (k) { return k !== '_' && d.plays[k] > 0; }).length;
+  }
+  function dailyMissions() {
+    return missionsFor(ensureDaily().date);
+  }
+  function missionsFor(date) {
+    var n = Math.floor(new Date(date + 'T00:00:00').getTime() / 86400000);
+    if (!isFinite(n)) n = 0;
+    var pick = [Math.abs(n) % 2, Math.floor(Math.abs(n) / 2) % 2, Math.floor(Math.abs(n) / 4) % 2];
+    return MISSION_GROUPS.map(function (g, i) { return g[pick[i]]; });
+  }
+  function missionProgress(m) {
+    if (m.kind === 'play') return todayPlays();
+    if (m.kind === 'distinct') return todayKinds();
+    if (m.kind === 'coins') return ensureDaily().coins || 0;
+    return 0;
+  }
+  function missionClaimed(id) { return ensureDaily().claimed.indexOf(id) >= 0; }
+  function missionReady(m) { return missionProgress(m) >= m.target && !missionClaimed(m.id); }
+
+  function achVal(kind) {
+    if (kind === 'plays') return state.plays;
+    if (kind === 'distinct') return state.played.length;
+    if (kind === 'earned') return state.earned || 0;
+    if (kind === 'themes') return Math.max(0, state.themes.length - 1);
+    if (kind === 'favs') return state.favs.length;
+    return 0;
+  }
+  function achDone(a) { return achVal(a.kind) >= a.goal; }
+  function achClaimed(a) { return state.achClaimed.indexOf(a.id) >= 0; }
+  function achById(id) {
+    for (var i = 0; i < ACHS.length; i++) if (ACHS[i].id === id) return ACHS[i];
+    return null;
+  }
+
+  /* ---------------- 테마 적용 ---------------- */
+  function applyTheme(id, persist) {
+    var t = THEME_MAP[id] || THEMES[0];
+    var root = document.documentElement;
+    Object.keys(t.vars).forEach(function (k) { root.style.setProperty(k, t.vars[k]); });
+    root.setAttribute('data-theme', t.id);
+    var meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute('content', t.vars['--bg']);
+    if (persist !== false && state.theme !== t.id) { state.theme = t.id; save(); }
+    updateHeroTools();
+  }
+  function ownsTheme(id) { return state.themes.indexOf(id) >= 0; }
+
+  /* ---------------- 진행 갱신 훅 ---------------- */
+  function metaOnCoins(n) {
+    var d = ensureDaily();
+    if (n > 0) d.coins = (d.coins || 0) + n;
+    save();
+    afterProgress();
+  }
+  function metaOnPlay(id) {
+    var d = ensureDaily();
+    var key = (typeof id === 'string' && id) ? id : '_';
+    d.plays[key] = (d.plays[key] || 0) + 1;
+    save();
+    afterProgress();
+  }
+  function checkAchievements() {
+    var neu = [];
+    ACHS.forEach(function (a) {
+      if (achDone(a) && state.achSeen.indexOf(a.id) < 0) {
+        state.achSeen.push(a.id);
+        neu.push(a);
+      }
+    });
+    if (!neu.length) return neu;
+    save();
+    var max = 2;
+    neu.slice(0, max).forEach(function (a, i) {
+      setTimeout(function () {
+        SFX.power();
+        toast('🏆 업적 달성 · ' + a.title, 'ach');
+      }, i * 430);
+    });
+    if (neu.length > max) {
+      setTimeout(function () {
+        toast('🏆 업적 ' + neu.length + '개 달성! 업적 탭에서 보상 받기', 'ach');
+      }, max * 430);
+    }
+    return neu;
+  }
+  function afterProgress() {
+    checkAchievements();
+    updateHeroTools();
+    if (panelOpen) renderPanel();
+  }
+
+  /* ---------------- 허브 도구 · 배지 ---------------- */
+  function setText(id, v) {
+    var e = document.getElementById(id);
+    if (e) e.textContent = v;
+  }
+  function setBadge(id, on) {
+    var e = document.getElementById(id);
+    if (e) e.hidden = !on;
+  }
+  function metaSummary() {
+    var list = dailyMissions();
+    var misDone = 0, misReady = 0;
+    list.forEach(function (m) {
+      if (missionProgress(m) >= m.target) misDone++;
+      if (missionReady(m)) misReady++;
+    });
+    var achGot = 0, achReady = 0;
+    ACHS.forEach(function (a) {
+      if (achDone(a)) achGot++;
+      if (achDone(a) && !achClaimed(a)) achReady++;
+    });
+    var affordable = false;
+    THEMES.forEach(function (t) {
+      if (!ownsTheme(t.id) && t.price > 0 && state.coins >= t.price) affordable = true;
+    });
+    return { misDone: misDone, misReady: misReady, misTotal: list.length, achGot: achGot, achReady: achReady, achTotal: ACHS.length, affordable: affordable };
+  }
+  function updateHeroTools() {
+    var s = metaSummary();    setText('glMisMini', s.misDone + '/' + s.misTotal);
+    setText('glAchMini', s.achGot + '/' + s.achTotal);
+    var t = THEME_MAP[state.theme] || THEMES[0];
+    setText('glShopMini', t.ico + ' ' + t.short);
+    setBadge('glMisBadge', s.misReady > 0);
+    setBadge('glTabMisBadge', s.misReady > 0);
+    setBadge('glAchBadge', s.achReady > 0);
+    setBadge('glTabAchBadge', s.achReady > 0);
+    setBadge('glShopBadge', s.affordable);
+  }
+
+  function initMeta() {
+    ensureDaily();
+    if (!THEME_MAP[state.theme]) state.theme = 'cyber';
+    applyTheme(state.theme, false);
+    checkAchievements();
+    updateHeroTools();
+  }
+
+  /* ---------------- 패널 ---------------- */
+  var panelEl = document.getElementById('glPanel');
+  var panelBody = document.getElementById('glPanelBody');
+  var panelTitle = document.getElementById('glPanelTitle');
+  var panelTabs = document.getElementById('glPanelTabs');
+  var panelCoinsVal = document.getElementById('glPanelCoinsVal');
+  var panelOpen = false;
+  var panelTab = 'ach';
+  var previewId = null;
+  var PANEL_TITLES = { mission: '📋 오늘의 미션', ach: '🏆 포털 업적', shop: '🎨 네온 테마 상점' };
+
+  function openPanel(tab) {
+    if (current) return;
+    panelTab = tab || 'ach';
+    panelOpen = true;
+    panelEl.hidden = false;
+    document.body.classList.add('gl-lock');
+    SFX.tap();
+    renderPanel();
+    var closeBtn = document.getElementById('glPanelClose');
+    if (closeBtn && closeBtn.focus) { try { closeBtn.focus({ preventScroll: true }); } catch (e) { } }
+  }
+  function closePanel() {
+    if (!panelOpen) return;
+    panelOpen = false;
+    panelEl.hidden = true;
+    document.body.classList.remove('gl-lock');
+    if (previewId) { previewId = null; applyTheme(state.theme, false); }
+    updateHeroTools();
+    SFX.click();
+  }
+  function esc(s) {
+    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+  function statCell(label, value) {
+    return '<div><small>' + esc(label) + '</small><b>' + esc(value) + '</b></div>';
+  }
+  function gaugeHTML(p, target) {
+    var pct = target > 0 ? Math.min(100, Math.round(p / target * 100)) : 0;
+    return '<div class="gl-gauge"><i style="width:' + pct + '%"></i></div>';
+  }
+
+  function renderPanel() {
+    if (!panelOpen) return;
+    panelTitle.textContent = PANEL_TITLES[panelTab] || '🏆 포털 업적';
+    panelCoinsVal.textContent = U.num(state.coins);
+    Array.prototype.forEach.call(panelTabs.children, function (b) {
+      if (!b.dataset || !b.dataset.tab) return;
+      var on = b.dataset.tab === panelTab;
+      b.classList.toggle('is-on', on);
+      b.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+    var top = panelBody.scrollTop;
+    if (panelTab === 'mission') panelBody.innerHTML = renderMissionHTML();
+    else if (panelTab === 'shop') panelBody.innerHTML = renderShopHTML();
+    else panelBody.innerHTML = renderAchHTML();
+    panelBody.scrollTop = top;
+  }
+
+  function renderMissionHTML() {
+    var d = ensureDaily();
+    var list = dailyMissions();
+    var done = 0, claimed = 0;
+    list.forEach(function (m) {
+      if (missionProgress(m) >= m.target) done++;
+      if (missionClaimed(m.id)) claimed++;
+    });
+    var html = '';
+    html += '<div class="gl-sec-head"><b>오늘의 미션 ' + done + '/' + list.length + ' 달성</b><span>' + esc(fmtDayKo(d.date)) + ' · 매일 갱신</span></div>';
+    html += '<div class="gl-stat-strip">' +
+      statCell('오늘 플레이', todayPlays() + '판') +
+      statCell('오늘 게임', todayKinds() + '종') +
+      statCell('오늘 코인', '+' + U.num(d.coins || 0)) +
+      statCell('보상 수령', claimed + '/' + list.length) +
+      '</div>';
+    list.forEach(function (m) {
+      var p = missionProgress(m);
+      var ok = p >= m.target;
+      var got = missionClaimed(m.id);
+      var cls = 'gl-row' + (got ? ' is-done' : (ok ? ' is-claim' : ''));
+      html += '<div class="' + cls + '">';
+      html += '<span class="gl-row-ico" aria-hidden="true">' + m.ico + '</span>';
+      html += '<div class="gl-row-main"><div class="gl-row-top"><b>' + esc(m.title) + '</b><em>+' + m.reward + ' 🪙</em></div>';
+      html += '<p>' + esc(m.desc) + '</p>' + gaugeHTML(p, m.target) + '</div>';
+      if (got) html += '<button class="gl-row-btn" type="button" disabled>완료 ✓</button>';
+      else if (ok) html += '<button class="gl-row-btn is-go" type="button" data-act="claim-mis" data-id="' + m.id + '">보상 받기</button>';
+      else html += '<button class="gl-row-btn" type="button" disabled>' + Math.min(p, m.target) + '/' + m.target + '</button>';
+      html += '</div>';
+    });
+    html += '<p class="gl-sec-note">📋 미션은 기기 날짜가 바뀌면 새로 열려요. 보상은 포털 코인으로 들어갑니다.</p>';
+    return html;
+  }
+
+  function renderAchHTML() {
+    var got = 0, claimed = 0;
+    ACHS.forEach(function (a) {
+      if (achDone(a)) got++;
+      if (achClaimed(a)) claimed++;
+    });
+    var html = '';
+    html += '<div class="gl-sec-head"><b>업적 ' + got + '/' + ACHS.length + ' 달성</b><span>보상 수령 ' + claimed + '개</span></div>';
+    html += '<div class="gl-stat-strip">' +
+      statCell('총 플레이', U.num(state.plays) + '판') +
+      statCell('플레이한 게임', state.played.length + '종') +
+      statCell('누적 코인', U.num(state.earned || 0)) +
+      statCell('기록 갱신', U.num(state.records || 0) + '회') +
+      '</div>';
+    ACHS.forEach(function (a) {
+      var v = achVal(a.kind);
+      var ok = v >= a.goal;
+      var got2 = achClaimed(a);
+      var cls = 'gl-row' + (got2 ? ' is-done' : (ok ? ' is-claim' : ''));
+      html += '<div class="' + cls + '">';
+      html += '<span class="gl-row-ico' + (ok ? '' : ' is-lock') + '" aria-hidden="true">' + a.ico + '</span>';
+      html += '<div class="gl-row-main"><div class="gl-row-top"><b>' + esc(a.title) + '</b><em>+' + a.reward + ' 🪙</em></div>';
+      html += '<p>' + esc(a.desc) + '</p>' + gaugeHTML(v, a.goal) + '</div>';
+      if (got2) html += '<button class="gl-row-btn" type="button" disabled>완료 ✓</button>';
+      else if (ok) html += '<button class="gl-row-btn is-go" type="button" data-act="claim-ach" data-id="' + a.id + '">받기</button>';
+      else html += '<button class="gl-row-btn" type="button" disabled>' + Math.min(v, a.goal) + '/' + a.goal + '</button>';
+      html += '</div>';
+    });
+    html += '<p class="gl-sec-note">🏆 달성하면 바로 알림이 뜨고, 업적 탭에서 코인 보상을 받을 수 있어요.</p>';
+    return html;
+  }
+
+  function renderShopHTML() {
+    var html = '';
+    html += '<div class="gl-shop-top"><span>테마를 사면 포털 전체 색이 바로 바뀌고 이 기기에 저장돼요.</span><b>🪙 ' + U.num(state.coins) + '</b></div>';
+    html += '<div class="gl-shop-grid">';
+    THEMES.forEach(function (t) {
+      var have = ownsTheme(t.id);
+      var on = state.theme === t.id;
+      var prev = previewId === t.id;
+      var canBuy = state.coins >= t.price;
+      var cls = 'gl-theme' + (on ? ' is-on' : '') + (prev ? ' is-preview' : '');
+      var tag;
+      if (on) tag = '<span class="gl-theme-tag is-on">장착 중</span>';
+      else if (prev) tag = '<span class="gl-theme-tag">미리보기 중</span>';
+      else if (have) tag = '<span class="gl-theme-tag">보유</span>';
+      else if (t.price === 0) tag = '<span class="gl-theme-tag is-free">무료</span>';
+      else tag = '<span class="gl-theme-tag">미보유</span>';
+      html += '<article class="' + cls + '" data-theme-card="' + t.id + '">';
+      html += '<div class="gl-theme-sw" style="background:' + t.sw + '"><i style="background:' + t.accent + '"></i><u style="background:' + t.accent2 + '"></u></div>';
+      html += '<div class="gl-theme-name"><span aria-hidden="true">' + t.ico + '</span><span>' + esc(t.name) + '</span></div>';
+      html += '<div class="gl-theme-meta">' + (have ? '' : '<b>🪙 ' + U.num(t.price) + '</b>') + tag + '</div>';
+      html += '<div class="gl-theme-btns">';
+      if (!have) html += '<button type="button" data-act="preview" data-id="' + t.id + '">' + (prev ? '미리보기 해제' : '미리보기') + '</button>';
+      if (have) html += '<button type="button" class="is-main" data-act="equip" data-id="' + t.id + '"' + (on ? ' disabled' : '') + '>' + (on ? '현재 테마' : '장착') + '</button>';
+      else html += '<button type="button" class="is-main" data-act="buy" data-id="' + t.id + '"' + (canBuy ? '' : ' disabled') + '>' + (canBuy ? '구매' : (t.price - state.coins) + ' 부족') + '</button>';
+      html += '</div></article>';
+    });
+    html += '</div>';
+    html += '<p class="gl-sec-note">🪙 코인은 게임을 마치면 쌓여요. 미리보기는 저장되지 않고, 창을 닫으면 원래 테마로 돌아갑니다.</p>';
+    return html;
+  }
+
+  /* ---------------- 구매 · 장착 · 미리보기 · 수령 ---------------- */
+  function previewTheme(id) {
+    var t = THEME_MAP[id];
+    if (!t) return;
+    if (previewId === id) { previewId = null; applyTheme(state.theme, false); }
+    else {
+      if (ownsTheme(id)) { previewId = null; applyTheme(id, false); }
+      else { previewId = id; applyTheme(id, false); }
+    }
+    SFX.tap();
+    renderPanel();
+  }
+  function buyTheme(id) {
+    var t = THEME_MAP[id];
+    if (!t) return;
+    if (ownsTheme(id)) { equipTheme(id); return; }
+    if (state.coins < t.price) {
+      SFX.invalid();
+      toast('🪙 코인이 ' + U.num(t.price - state.coins) + '개 부족해요');
+      return;
+    }
+    state.coins -= t.price;
+    if (state.coins < 0) state.coins = 0;
+    state.themes.push(id);
+    state.theme = id;
+    previewId = null;
+    save();
+    syncStats();
+    coinPop();
+    applyTheme(id, false);
+    SFX.win();
+    toast('🎨 ' + t.name + ' 테마 구매 완료!', 'coin');
+    checkAchievements();
+    updateHeroTools();
+    renderPanel();
+  }
+  function equipTheme(id) {
+    var t = THEME_MAP[id];
+    if (!t) return;
+    if (!ownsTheme(id)) { buyTheme(id); return; }
+    state.theme = id;
+    previewId = null;
+    save();
+    applyTheme(id, false);
+    SFX.power();
+    toast('🎨 ' + t.name + ' 테마 장착!');
+    updateHeroTools();
+    renderPanel();
+  }
+  function claimMission(id) {
+    var list = dailyMissions(), m = null;
+    for (var i = 0; i < list.length; i++) if (list[i].id === id) m = list[i];
+    if (!m) return;
+    var d = ensureDaily();
+    if (d.claimed.indexOf(id) >= 0 || missionProgress(m) < m.target) return;
+    d.claimed.push(id);
+    save();
+    addCoins(m.reward, false);
+    SFX.win();
+    toast('📋 미션 완료 · +' + m.reward + ' 코인', 'coin');
+    updateHeroTools();
+    renderPanel();
+  }
+  function claimAch(id) {
+    var a = achById(id);
+    if (!a || achClaimed(a) || !achDone(a)) return;
+    state.achClaimed.push(id);
+    save();
+    addCoins(a.reward, false);
+    SFX.coin();
+    toast('🏆 ' + a.title + ' 보상 +' + a.reward + ' 코인', 'ach');
+    updateHeroTools();
+    renderPanel();
+  }
+  function onPanelBodyClick(e) {
+    var b = e.target.closest ? e.target.closest('[data-act]') : null;
+    if (!b) return;
+    var act = b.dataset.act, id = b.dataset.id;
+    if (act === 'claim-mis') claimMission(id);
+    else if (act === 'claim-ach') claimAch(id);
+    else if (act === 'buy') buyTheme(id);
+    else if (act === 'equip') equipTheme(id);
+    else if (act === 'preview') previewTheme(id);
   }
 
   /* ---------------- 허브 카드 ---------------- */
@@ -659,7 +1257,7 @@
       U: U,
       toast: toast,
       addCoins: addCoins,
-      addPlay: addPlay,
+      addPlay: function () { addPlay(def.id); },
       getBest: function () { return getBest(def.id); },
       setBest: function (v) { return setBest(def.id, v); },
       bestLabel: function (v) { return def.best(v); },
@@ -677,6 +1275,7 @@
     var def = REG_MAP[id];
     if (!def) return;
     if (current && current.def.id === id) return;
+    if (panelOpen) closePanel();
     closeGame();
     SFX.unlock();
     SFX.tap();
@@ -726,6 +1325,16 @@
 
   /* ---------------- 패치노트 ---------------- */
   var NOTES = '' +
+    '<h4>v1.9 — 🏆 업적 12종 · 📋 일일 미션 · 🎨 네온 테마 상점 5종 🎉</h4>' +
+    '<ul>' +
+    '<li>🎨 <b>네온 테마 상점</b> — 🌌 네온 사이버(무료) · 🌸 네온 블라썸(50) · 💚 매트릭스 그린(80) · 👑 골드 로열(120) · 🌈 오로라 프리즘(200) 코인</li>' +
+    '<li>✨ 테마를 사면 <b>포털 전체 색</b>(배경·글로우·카드·버튼)이 그 자리에서 바뀌고 <b>이 기기에 저장</b>돼요. 구매 전에 <b>미리보기</b>로 먼저 입혀 볼 수 있어요</li>' +
+    '<li>📋 <b>일일 미션 3종</b> — 매일 날짜에 맞춰 새로 열리는 미션(판 수 · 서로 다른 게임 수 · 오늘 모은 코인). 달성하면 <b>[보상 받기]</b>로 코인 지급</li>' +
+    '<li>🏆 <b>포털 업적 12종</b> — 첫 판부터 3·10·30판, 서로 다른 게임 3·7·15종, 누적 코인 50·200·500, 테마 구매, 즐겨찾기 3개까지</li>' +
+    '<li>🎉 업적을 깨면 <b>상단 네온 알림</b>이 뜨고, 업적 탭에서 <b>진행도 게이지</b>와 <b>보상 수령</b>을 확인할 수 있어요</li>' +
+    '<li>🔴 미수령 보상이 있으면 히어로의 <b>📋·🏆·🎨 버튼에 뱃지 점</b>이 깜박여요</li>' +
+    '<li>🔧 기존 20종 게임은 한 줄도 건드리지 않고 <code>api.addPlay / addCoins / setBest</code> 훅으로만 카운트했어요</li>' +
+    '</ul>' +
     '<h4>v1.8 — 🃏 네온 블랙잭 합류 · 20종 돌파 🎉</h4>' +
     '<ul>' +
     '<li>🃏 <b>네온 블랙잭: 하이롤러 21</b> — 1,000칩으로 시작해 <b>10라운드</b>를 버티는 네온 카지노. 칩이 0이 되면 즉시 종료</li>' +
@@ -871,6 +1480,25 @@
     document.getElementById('glModalClose').addEventListener('click', closeNotes);
     modal.addEventListener('click', function (e) { if (e.target === modal) closeNotes(); });
 
+    // v1.9 메타 패널 (업적 · 일일 미션 · 테마 상점)
+    document.getElementById('glMissionBtn').addEventListener('click', function () { openPanel('mission'); });
+    document.getElementById('glAchBtn').addEventListener('click', function () { openPanel('ach'); });
+    document.getElementById('glShopBtn').addEventListener('click', function () { openPanel('shop'); });
+    document.getElementById('glPanelClose').addEventListener('click', closePanel);
+    panelEl.addEventListener('click', function (e) { if (e.target === panelEl) closePanel(); });
+    panelTabs.addEventListener('click', function (e) {
+      var b = e.target.closest ? e.target.closest('.gl-ptab') : null;
+      if (!b || !b.dataset.tab) return;
+      panelTab = b.dataset.tab;
+      SFX.tap();
+      renderPanel();
+    });
+    panelBody.addEventListener('click', onPanelBodyClick);
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && panelOpen) { closePanel(); return; }
+      if (e.key === 'Escape' && !modal.hidden) { closeNotes(); return; }
+    });
+
     // 히어로 버튼
     document.getElementById('glFeaturedPlay').addEventListener('click', function () { openGame('defense', true); });
     document.getElementById('glRandomBtn').addEventListener('click', function () {
@@ -902,6 +1530,7 @@
 
     syncSound();
     syncStats();
+    initMeta();
     hubReady = true;
     renderGrid();
     requestAnimationFrame(previewLoop);
@@ -939,6 +1568,14 @@
     setBest: setBest,
     openGame: openGame,
     genres: GENRES,
+    meta: {
+      themes: THEMES,
+      achievements: ACHS,
+      missions: dailyMissions,
+      applyTheme: applyTheme,
+      openPanel: openPanel,
+      closePanel: closePanel
+    },
     // 테스트용 훅
     _debug: {
       openGame: openGame,
@@ -946,7 +1583,34 @@
       renderGrid: renderGrid,
       isPlaying: function () { return !!current; },
       currentId: function () { return current ? current.def.id : null; },
-      inst: function () { return current ? current.inst : null; }
+      inst: function () { return current ? current.inst : null; },
+      openPanel: openPanel,
+      closePanel: closePanel,
+      panelOpen: function () { return panelOpen; },
+      panelTab: function () { return panelTab; },
+      setPanelTab: function (t) { panelTab = t; renderPanel(); },
+      meta: {
+        today: dayKey,
+        missions: dailyMissions,
+        missionsFor: missionsFor,
+        missionProgress: missionProgress,
+        missionReady: missionReady,
+        achVal: achVal,
+        achList: ACHS,
+        claimMission: claimMission,
+        claimAch: claimAch,
+        buyTheme: buyTheme,
+        equipTheme: equipTheme,
+        previewTheme: previewTheme,
+        previewing: function () { return previewId; },
+        summary: metaSummary,
+        resetDaily: function (date, plays, coins) {
+          state.daily = normalizeDaily({ date: date || dayKey(), plays: plays || {}, coins: coins || 0, records: 0, claimed: [] });
+          save(); afterProgress();
+        },
+        checkAchievements: checkAchievements,
+        refresh: function () { updateHeroTools(); if (panelOpen) renderPanel(); }
+      }
     }
   };
 

@@ -1,4 +1,4 @@
-# 🌟 재우의 게임랜드 (Jaeu GameLand) v1.8
+# 🌟 재우의 게임랜드 (Jaeu GameLand) v1.9
 
 네온 아케이드 미니게임 포털. `https://marvel090510-netizen.github.io/jaeu-jump-pro/gameland/`
 
@@ -10,8 +10,10 @@
 ```
 gameland/
   index.html        포털 셸 (헤더·히어로·필터·그리드·게임 무대·모달)
-  style.css         네온 다크 테마 + 공용 게임 UI 키트(.gm-*)
+  style.css         네온 다크 테마 + 테마 변수(--bg/--cyan/--card) + 공용 게임 UI 키트(.gm-*)
+                    + v1.9 메타 UI(업적·미션·상점 패널)
   app.js            포털 엔진 (저장·사운드·파티클·라우팅·GameLand.register)
+                    + v1.9 메타 시스템(THEMES 5종 · ACHS 12종 · 일일 미션 · 진행 훅)
   games/defense.js  🏰 네온 미니 디펜스 (7×11 그리드 타워 디펜스 · 3종 타워 · 10웨이브)
   games/rhythm.js   🎵 네온 비트 러시 (4레인 리듬·롱노트·신스 3곡)
   games/orbit.js    🪐 네온 오비트 (궤도 액션)
@@ -158,6 +160,49 @@ GameLand.register({
 - 검수에서 고친 것: 첫 사과가 ×1.25로 13점이 되던 배수 off-by-one, 모바일에서 일시정지 수단 없음(⏸ 버튼 추가), 시작과 동시에 뱀이 튀어나감(3·2·1 카운트다운), 결과창 '최대 콤보' 표기, 클리어 사유 문구, 패드 버튼 크기, 사과 섭취 화면 흔들림.
 - 검증 훅: `GameLand._debug.inst().__qa` 의 `state() / start() / step() / turn(dir) / setFood(c,r) / setGold(c,r) / skipGrace() / combo(n) / head() / forceOver()`.
 
+## 메타 시스템 참고 (v1.9)
+
+기존 20종 게임 파일은 **한 줄도 수정하지 않았습니다.** 포털 엔진이 게임에 넘겨 주는 훅에서만 카운트합니다.
+
+| 훅 | 포털에서 하는 일 |
+|---|---|
+| `api.addPlay()` | 총 플레이 +1 · `state.played` 에 게임 id 추가 · 오늘 미션 `plays[id]` +1 → 판 수/서로 다른 게임 수 미션 |
+| `api.addCoins(n, label)` | 보유 코인 + 누적 `earned` · 오늘 모은 코인 → 코인 미션 · 업적(누적 50/200/500) |
+| `api.setBest(v)` | 최고 기록 갱신 시 `state.records` · 오늘 기록 갱신 수 +1 (업적 탭 요약 지표) |
+| `toggleFav(id)` | 즐겨찾기 3개 업적 판정 |
+
+### 🎨 네온 테마 상점 (5종)
+
+| id | 이름 | 가격 | 대표 변수 |
+|---|---|---|---|
+| `cyber` | 🌌 네온 사이버 | 무료 | 기본값(`#060913` / `#3ee7ff`) |
+| `blossom` | 🌸 네온 블라썸 | 50 | `#130912` / `#ff9ed2` |
+| `matrix` | 💚 매트릭스 그린 | 80 | `#03110a` / `#5aff9b` |
+| `royal` | 👑 골드 로열 | 120 | `#120c03` / `#ffd166` |
+| `aurora` | 🌈 오로라 프리즘 | 200 | `#040a16` / `#7ff3ff` |
+
+- 테마는 `document.documentElement.style` 에 **CSS 커스텀 프로퍼티**를 바로 세팅합니다 — `--bg/--bg2/--bg3/--card/--panel/--cyan/--pink/--magenta/--violet/--mint/--gold/--line/--glow-a~c/--cta1~3/--deep`. `body`·헤더·히어로·카드·CTA·탭·패널이 모두 이 변수를 쓰므로 **즉시 전체 색이 바뀝니다.**
+- 저장: `state.themes`(보유) / `state.theme`(장착) · `localStorage` 키 `jaeu.gameland.v1` · `<meta name="theme-color">` 도 같이 갱신.
+- **미리보기**는 저장하지 않고 변수만 입혀 봅니다. 패널을 닫거나 다른 카드를 누르면 장착 테마로 되돌아갑니다.
+
+### 📋 일일 미션 (매일 3종)
+
+- 미션 풀은 3그룹 × 2종(판 수 3/5 · 서로 다른 게임 2/3종 · 오늘 코인 30/60)이고, **날짜(에포크 일수)로 결정**해 하루에 그룹마다 하나씩 3종이 열립니다. 8일 주기로 조합이 바뀝니다.
+- 진행도는 `state.daily = {date, plays:{id:count}, coins, records, claimed[]}` 에 쌓이고, `date` 가 오늘과 다르면 로드/훅 시점에 자동으로 새로 열립니다.
+- 보상 수령 시 코인 지급 + `sfx.win()`. 미션 코인도 '오늘 코인' 진행도에 포함됩니다.
+
+### 🏆 포털 업적 (12종)
+
+첫 판 / 3판 / 10판 / 30판 · 서로 다른 게임 3·7·15종 · 누적 코인 50·200·500 · 테마 1개 구매 · 즐겨찾기 3개 = 보상 10~60 코인.
+
+- 달성 즉시 `checkAchievements()` 가 새 업적을 감지해 상단 네온 토스트(`.gl-toast.is-ach`)로 알립니다(한 번에 3개 이상이면 2개 + 요약 1개).
+- 보상은 업적 탭에서 따로 수령(`state.achClaimed`), 달성 기록은 `state.achSeen`.
+
+### 허브 연동 · 검증 훅
+
+- 히어로의 `📋 일일 미션 · 🏆 업적 · 🎨 테마 상점` 버튼이 한 패널의 3탭을 엽니다. 미수령 보상/살 수 있는 테마가 있으면 **뱃지 점**이 깜박입니다.
+- 검증 훅: `GameLand._debug.openPanel(tab) / closePanel() / panelOpen() / setPanelTab(tab)` · `GameLand._debug.meta.{today(), missions(), missionsFor(date), missionProgress(m), claimMission(id), achVal(kind), achList, claimAch(id), buyTheme(id), equipTheme(id), previewTheme(id), summary(), resetDaily(date, plays, coins), checkAchievements(), refresh()}`.
+
 ## 로컬 확인
 
 ```bash
@@ -165,4 +210,4 @@ cd jaeu-jump-pro-site && python3 -m http.server 8000
 # http://127.0.0.1:8000/gameland/
 ```
 
-`GameLand._debug` 에 `openGame(id)`, `currentId()`, `inst()` 가 있어 자동 검증에 쓸 수 있습니다.
+`GameLand._debug` 에 `openGame(id)`, `currentId()`, `inst()`, `openPanel(tab)`, `meta.*` 가 있어 자동 검증에 쓸 수 있습니다.

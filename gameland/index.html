@@ -6,9 +6,9 @@
 <meta name="theme-color" content="#070a16">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="description" content="🌟 재우의 게임랜드 — 네온 아케이드 미니게임 포털 20종. 네온 블랙잭, 네온 블레이드, 그래플 런, 네온 플래피, 네온 스태커, 혜성 택배단, 네온 에어하키, 별빛 지뢰찾기, 터보 드리프트 대시, 네온 파이프 네트워크, 코스믹 메모리 매치, 네온 미니 디펜스, 네온 비트 러시, 네온 오비트, 도트 낚시, 네온 탄막 닷지, 네온 스네이크, 스피드 오목 Pro, 네온 브레이커, 네온 머지.">
+<meta name="description" content="🌟 재우의 게임랜드 v1.9 — 네온 아케이드 미니게임 포털 20종 + 업적 12종 · 일일 미션 · 네온 테마 상점 5종. 네온 블랙잭, 네온 블레이드, 그래플 런, 네온 플래피, 네온 스태커, 혜성 택배단, 네온 에어하키, 별빛 지뢰찾기, 터보 드리프트 대시, 네온 파이프 네트워크, 코스믹 메모리 매치, 네온 미니 디펜스, 네온 비트 러시, 네온 오비트, 도트 낚시, 네온 탄막 닷지, 네온 스네이크, 스피드 오목 Pro, 네온 브레이커, 네온 머지.">
 <title>🌟 재우의 게임랜드 · Jaeu GameLand</title>
-<link rel="stylesheet" href="style.css?v=1.8">
+<link rel="stylesheet" href="style.css?v=1.9">
 </head>
 <body>
 <div class="gl-app" id="glApp">
@@ -18,7 +18,7 @@
       <span class="gl-brand-star" aria-hidden="true">🌟</span>
       <span class="gl-brand-txt">
         <strong>재우의 게임랜드</strong>
-        <small>JAEU GAMELAND <i>v1.8</i></small>
+        <small>JAEU GAMELAND <i>v1.9</i></small>
       </span>
     </a>
     <div class="gl-top-actions">
@@ -32,7 +32,7 @@
         <span id="glSoundIco" aria-hidden="true">🔊</span>
       </button>
       <button class="gl-icon-btn gl-icon-btn-note" id="glNotesBtn" type="button" title="패치노트">
-        <span aria-hidden="true">📜</span><em>v1.8</em>
+        <span aria-hidden="true">📜</span><em>v1.9</em>
       </button>
     </div>
   </header>
@@ -40,12 +40,29 @@
   <section class="gl-hero" id="glHero">
     <div class="gl-hero-glow" aria-hidden="true"></div>
     <div class="gl-hero-copy">
-      <p class="gl-hero-kicker"><span class="gl-dot" aria-hidden="true"></span> NEON ARCADE PORTAL · v1.8 OPEN · 20 GAMES</p>
+      <p class="gl-hero-kicker"><span class="gl-dot" aria-hidden="true"></span> NEON ARCADE PORTAL · v1.9 OPEN · 20 GAMES</p>
       <h2>한 화면에서 즐기는 <span class="gl-neon">네온 미니게임</span></h2>
       <p class="gl-hero-sub">전략 디펜스 · 리듬 · 오비트 · 도트 낚시 · 탄막 닷지 · 스네이크 · 오목 · 브레이커 · 머지 · 혜성 택배단 · 에어하키 · 지뢰찾기 · 드리프트 · 파이프 · 메모리 · 네온 블레이드 · 그래플 런 · 플래피 · 스태커 + <b>네온 블랙잭</b>까지 20종. 60fps 연출과 실시간 신스 사운드의 고퀄 라인업.</p>
       <div class="gl-hero-btns">
         <button class="gl-cta" id="glFeaturedPlay" type="button"><span>🏰</span> 네온 미니 디펜스 바로 하기</button>
         <button class="gl-ghost" id="glRandomBtn" type="button">🎲 아무거나</button>
+      </div>
+      <div class="gl-hero-tools" id="glHeroTools">
+        <button class="gl-tool" id="glMissionBtn" type="button">
+          <span class="gl-tool-ico" aria-hidden="true">📋</span>
+          <span class="gl-tool-txt"><b>일일 미션</b><em id="glMisMini">0/3</em></span>
+          <i class="gl-badge" id="glMisBadge" aria-hidden="true" hidden></i>
+        </button>
+        <button class="gl-tool" id="glAchBtn" type="button">
+          <span class="gl-tool-ico" aria-hidden="true">🏆</span>
+          <span class="gl-tool-txt"><b>업적</b><em id="glAchMini">0/12</em></span>
+          <i class="gl-badge" id="glAchBadge" aria-hidden="true" hidden></i>
+        </button>
+        <button class="gl-tool" id="glShopBtn" type="button">
+          <span class="gl-tool-ico" aria-hidden="true">🎨</span>
+          <span class="gl-tool-txt"><b>테마 상점</b><em id="glShopMini">네온 사이버</em></span>
+          <i class="gl-badge" id="glShopBadge" aria-hidden="true" hidden></i>
+        </button>
       </div>
     </div>
     <div class="gl-hero-stats">
@@ -108,7 +125,24 @@
 
 <div class="gl-toast-wrap" id="glToastWrap" aria-live="polite"></div>
 
-<script src="app.js?v=1.8"></script>
+<!-- v1.9 메타 패널: 업적 · 일일 미션 · 테마 상점 -->
+<div class="gl-panel" id="glPanel" hidden>
+  <div class="gl-panel-card" role="dialog" aria-modal="true" aria-labelledby="glPanelTitle">
+    <div class="gl-panel-head">
+      <h3 id="glPanelTitle">🏆 업적</h3>
+      <div class="gl-panel-coins" id="glPanelCoins"><span aria-hidden="true">🪙</span><b id="glPanelCoinsVal">0</b></div>
+      <button class="gl-icon-btn gl-icon-btn-sm" id="glPanelClose" type="button" aria-label="닫기">✕</button>
+    </div>
+    <div class="gl-panel-tabs" id="glPanelTabs" role="tablist" aria-label="메타 메뉴">
+      <button class="gl-ptab" role="tab" aria-selected="false" data-tab="mission" type="button">📋 일일 미션<i class="gl-badge" id="glTabMisBadge" aria-hidden="true" hidden></i></button>
+      <button class="gl-ptab" role="tab" aria-selected="false" data-tab="ach" type="button">🏆 업적<i class="gl-badge" id="glTabAchBadge" aria-hidden="true" hidden></i></button>
+      <button class="gl-ptab" role="tab" aria-selected="false" data-tab="shop" type="button">🎨 상점</button>
+    </div>
+    <div class="gl-panel-body" id="glPanelBody"></div>
+  </div>
+</div>
+
+<script src="app.js?v=1.9"></script>
 <script src="games/defense.js?v=1.5"></script>
 <script src="games/rhythm.js?v=1.5"></script>
 <script src="games/orbit.js?v=1.5"></script>
