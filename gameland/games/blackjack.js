@@ -74,6 +74,21 @@
     return out;
   }
 
+  function parseCards(list) {
+    return (list || []).map(function (str) {
+      const s = String(str).slice(-1).toUpperCase();
+      const r = String(str).slice(0, -1).toUpperCase();
+      const si = s === 'S' ? 0 : s === 'H' ? 1 : s === 'D' ? 2 : 3;
+      let rv = 10;
+      if (r === 'A') rv = 1;
+      else if (r === 'J') rv = 11;
+      else if (r === 'Q') rv = 12;
+      else if (r === 'K') rv = 13;
+      else rv = parseInt(r, 10) || 10;
+      return { r: rv, s: si };
+    });
+  }
+
   function handValue(cards) {
     let total = 0;
     let aces = 0;
@@ -2159,18 +2174,11 @@
           setChips: function (n) { S.chips = n; updatePanel(); },
           setBet: function (n) { S.bet = n; updatePanel(); },
           shoe: function (list) {
-            S.shoe = list.map(function (str) {
-              const s = str.slice(-1).toUpperCase();
-              const r = str.slice(0, -1).toUpperCase();
-              const si = s === 'S' ? 0 : s === 'H' ? 1 : s === 'D' ? 2 : 3;
-              let rv = 10;
-              if (r === 'A') rv = 1;
-              else if (r === 'J') rv = 11;
-              else if (r === 'Q') rv = 12;
-              else if (r === 'K') rv = 13;
-              else rv = parseInt(r, 10);
-              return { r: rv, s: si };
-            });
+            S.shoe = parseCards(list);
+          },
+          stack: function (list) {
+            const cards = parseCards(list);
+            S.shoe = cards.concat(S.shoe);
           },
           tick: function (sec) {
             let left = sec == null ? 1 : sec;
