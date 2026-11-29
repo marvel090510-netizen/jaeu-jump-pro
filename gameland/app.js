@@ -8,7 +8,7 @@
   'use strict';
 
   var LS_KEY = 'jaeu.gameland.v1';
-  var VERSION = '2.2';
+  var VERSION = '2.3';
 
   /* ---------------- 저장 ---------------- */
   var DEFAULT_STATE = {
@@ -1329,6 +1329,17 @@
 
   /* ---------------- 패치노트 ---------------- */
   var NOTES = '' +
+    '<h4>v2.3 — ⚡ 네온 리액션 아레나: 반사신경 배틀 신작 🎉 (총 24종)</h4>' +
+    '<ul>' +
+    '<li>⚡ <b>네온 리액션 아레나</b> — <b>5라운드 반사신경 배틀</b>. 붉은 대기 화면이 시안으로 번쩍이는 순간 <b>0.001초 단위</b>로 터치하는 순발력 아케이드</li>' +
+    '<li>🚦 <b>고/노고 트랩</b> — 핑크·노랑 <b>페이크를 참아내고</b> 진짜 <b>에메랄드 GO!</b> 신호에만 반응. 6개 신호 중 3개가 함정</li>' +
+    '<li>🎯 <b>3×3 멀티 타겟 러시</b> — 무작위로 켜지는 네온 노드를 <b>8연속</b> 빠르게 타격(1~9 키도 지원) · ◎ <b>수축 링 퍼펙트</b> — 줄어드는 링이 타겟과 겹치는 순간 탭해 <b>PERFECT / GREAT / GOOD</b> 판정</li>' +
+    '<li>🔥 <b>피니시 하이퍼 연타</b> — 3초간 콤보 연타로 배수 <b>×1.0 → ×5.0</b> 폭발, 마지막 보너스 점수까지</li>' +
+    '<li>🎬 60fps 캔버스 <b>펄스 파동 · 충격파 · 파티클 대폭발 · 화면 흔들림</b> · 대기 심박음 · GO 차임 · 부정출발 버저 · 히트/퍼펙트 차임까지 WebAudio 합성(포털 🔇 연동)</li>' +
+    '<li>📊 라운드마다 <b>ms 반응속도 · 정확도 · 실시간 등급(S+/S/A/B/C) · 콤보 배수</b>, 최종 <b>종합 점수 & 평균 반응속도</b> 결과 카드 · 최고 기록·통산 전적 저장</li>' +
+    '<li>⚔ <b>VS 네온 AI 라이벌</b> — 라운드마다 ms로 맞붙어 <b>5판 승부</b> · 🎯 솔로 5라운드 아레나(종합 점수 도전)</li>' +
+    '<li>⌨️ 화면 아무 곳이나 <b>TAP</b> · <b>Space / Enter</b> · 타겟은 <b>1~9</b> · 모바일 390×844에서 스크롤 없이 한 화면 · 🏷 NEW 배지는 다이스 포커에서 새 아레나로 이동</li>' +
+    '</ul>' +
     '<h4>v2.2 — 🎲 네온 다이스 포커: 야추 콤보 신작 🎉 (총 23종)</h4>' +
     '<ul>' +
     '<li>🎲 <b>네온 다이스 포커: 야추 콤보</b> — 주사위 5개를 굴려 <b>12족보</b>를 채우는 주사위 전략. 첫 굴림 + <b>리롤 3회</b>, 원하는 주사위만 <b>HOLD</b></li>' +
@@ -1537,7 +1548,7 @@
     });
 
     // 히어로 버튼
-    document.getElementById('glFeaturedPlay').addEventListener('click', function () { openGame('dice-poker', true); });
+    document.getElementById('glFeaturedPlay').addEventListener('click', function () { openGame('reaction', true); });
     document.getElementById('glRandomBtn').addEventListener('click', function () {
       var pool = REG.filter(function (d) { return d.id !== (current && current.def.id); });
       if (!pool.length) pool = REG;

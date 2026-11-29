@@ -1867,7 +1867,6 @@
     accent: '#ffd166',
     desc: '주사위 5개 · 리롤 3회 · 12족보 야추. 딜러와 6라운드 대결 또는 솔로 하이 스코어.',
     keywords: '주사위 다이스 포커 야추 yahtzee dice poker 보드 전략 주사위굴리기 족보 스트레이트 풀하우스 포카드 AI 대전 솔로',
-    isNew: true,
     best: function (v) { return v + '점'; },
     bestBetter: function (v, cur) { return v > cur; },
     preview: preview,
