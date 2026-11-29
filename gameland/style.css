@@ -1169,3 +1169,108 @@ b,strong{font-weight:800}
 }
 .vp-ready-card .gm-result-sub{word-break:keep-all}
 .vp-ready-card{width:min(430px,96%)}
+
+/* ============================================================
+   네온 오델로 Pro (v2.1)
+   ============================================================ */
+.ot-wrap{
+  flex:1;min-height:0;width:100%;display:flex;flex-direction:column;gap:7px;
+  padding:8px clamp(8px,2vw,18px) 10px;overflow:hidden;
+}
+.ot-hud{
+  display:flex;align-items:center;gap:10px;padding:6px 11px;flex:0 0 auto;
+  border-radius:13px;
+}
+.ot-team{display:flex;align-items:center;gap:5px;min-width:60px;font-variant-numeric:tabular-nums}
+.ot-team b{font-size:17px;letter-spacing:-.03em}
+.ot-team small{font-size:9.5px;color:var(--ink-mute);letter-spacing:.04em}
+.ot-team.is-pink{justify-content:flex-end}
+.ot-chip{width:13px;height:13px;border-radius:50%;flex:0 0 auto;display:inline-block}
+.ot-team.is-cyan .ot-chip{background:radial-gradient(circle at 34% 30%,#e6ffff,#5ce9ff 58%,#0a6f95);box-shadow:0 0 10px rgba(62,231,255,.85)}
+.ot-team.is-pink .ot-chip{background:radial-gradient(circle at 34% 30%,#fff2fd,#ff6ad9 58%,#7a1659);box-shadow:0 0 10px rgba(255,86,209,.85)}
+.ot-gauge{
+  position:relative;flex:1 1 auto;height:9px;border-radius:999px;overflow:hidden;
+  display:flex;background:rgba(255,255,255,.05);
+  border:1px solid rgba(120,180,255,.18);box-shadow:inset 0 1px 3px rgba(0,0,0,.45);
+}
+.ot-gauge-cyan{height:100%;background:linear-gradient(90deg,#0c6d92,#3fd8ff 70%,#a9f4ff);transition:width .38s cubic-bezier(.2,.8,.3,1);box-shadow:0 0 12px rgba(62,231,255,.6)}
+.ot-gauge-pink{height:100%;background:linear-gradient(90deg,#ff8ce1,#e13fae 40%,#8d1a68);transition:width .38s cubic-bezier(.2,.8,.3,1);box-shadow:0 0 12px rgba(255,86,209,.55)}
+.ot-gauge-mid{position:absolute;left:50%;top:0;bottom:0;width:1px;background:rgba(255,255,255,.42);pointer-events:none}
+.ot-turnline{display:flex;align-items:center;justify-content:space-between;gap:8px;flex:0 0 auto;padding:0 3px;min-height:19px}
+.ot-turn{display:inline-flex;align-items:center;gap:6px;font-size:12px;white-space:nowrap}
+.ot-turn-dot{width:8px;height:8px;border-radius:50%;background:#5ce9ff;box-shadow:0 0 9px rgba(62,231,255,.9);animation:otPulse 1.5s ease-in-out infinite}
+.ot-turn.is-pink .ot-turn-dot{background:#ff6ad9;box-shadow:0 0 9px rgba(255,86,209,.9)}
+@keyframes otPulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.5;transform:scale(.82)}}
+.ot-turn b{font-size:12px;letter-spacing:-.01em}
+.ot-turn em{font-style:normal;font-size:10px;color:var(--ink-mute)}
+.ot-pills{display:inline-flex;gap:5px;min-width:0}
+.ot-pills .gm-pill{font-size:9.5px;padding:2px 7px;background:rgba(6,10,20,.6);backdrop-filter:blur(6px)}
+.ot-main{flex:1 1 auto;min-height:0;display:grid;grid-template-columns:auto 278px;justify-content:center;gap:12px}
+.ot-board-box{position:relative;min-width:0;min-height:0;display:flex;align-items:center;justify-content:center;width:100%;height:100%}
+.ot-canvas{
+  display:block;border-radius:16px;touch-action:manipulation;user-select:none;
+  max-width:100%;max-height:100%;
+  box-shadow:0 26px 64px -32px #000,0 0 0 1px rgba(120,180,255,.2),0 0 46px -16px rgba(155,107,255,.55);
+}
+.ot-panel{display:flex;flex-direction:column;gap:7px;min-width:0;min-height:0;overflow-y:auto;padding-right:2px;justify-content:center}
+.ot-panel>*{flex:0 0 auto}
+.ot-set{display:flex;flex-direction:column;gap:5px}
+.ot-set-row{display:flex;align-items:center;gap:7px;justify-content:space-between}
+.ot-set-row>span{flex:0 0 auto;font-size:9.5px;letter-spacing:.02em;color:var(--ink-mute);min-width:32px;white-space:nowrap}
+.ot-set-row .gm-seg{flex:1 1 auto;display:flex;min-width:0}
+.ot-set-row .gm-seg .gm-btn{flex:1 1 0;padding:6px 3px;font-size:10.5px;min-width:0}
+.ot-set-row.is-off{opacity:.4;pointer-events:none}
+.ot-actions{gap:6px;flex-wrap:nowrap}
+.ot-actions .gm-btn{flex:1 1 0;padding:9px 4px;font-size:11.5px}
+.ot-status{margin:0;font-size:10.5px;line-height:1.5;color:var(--ink-dim);min-height:2.5em;word-break:keep-all}
+.ot-status.is-pop{animation:otStatusPop .3s ease both}
+@keyframes otStatusPop{from{opacity:.25;transform:translateY(3px)}to{opacity:1;transform:none}}
+.ot-banner{
+  position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) scale(.94);z-index:6;
+  display:flex;flex-direction:column;align-items:center;gap:1px;text-align:center;
+  padding:9px 18px;border-radius:14px;pointer-events:none;opacity:0;max-width:88%;
+  background:linear-gradient(180deg,rgba(30,24,10,.9),rgba(12,10,4,.94));
+  backdrop-filter:blur(7px);
+  border:1px solid rgba(255,226,122,.55);
+  box-shadow:0 18px 40px -18px #000,0 0 26px -6px rgba(255,209,102,.45);
+  transition:opacity .2s ease,transform .24s cubic-bezier(.2,1.3,.4,1);
+}
+.ot-banner[hidden]{display:none}
+.ot-banner.is-on{opacity:1;transform:translate(-50%,-50%) scale(1)}
+.ot-banner b{font-size:12.5px;color:#ffe9a3;letter-spacing:-.01em}
+.ot-banner span{font-size:10px;color:#d8c68f}
+.ot-result-note{margin:-4px 0 12px;font-size:10.5px;color:#ffd98a}
+.ot-result .gm-overlay-card{width:min(400px,94%)}
+
+@media (max-width:860px){
+  .ot-main{grid-template-columns:1fr;grid-template-rows:auto auto;align-content:center;gap:10px}
+  .ot-board-box{aspect-ratio:1/1;width:100%;height:auto;max-height:100%}
+  .ot-panel{
+    display:grid;grid-template-columns:minmax(0,1fr);gap:6px;
+    max-width:720px;margin:0 auto;width:100%;overflow:visible;justify-content:initial;
+  }
+  .ot-set{display:grid;grid-template-columns:1fr 1fr;gap:5px 10px}
+  .ot-status{min-height:0}
+  .ot-team{min-width:52px}
+}
+@media (max-width:480px){
+  .ot-wrap{padding:6px 7px 8px;gap:5px}
+  .ot-hud{padding:5px 9px;gap:8px;border-radius:12px}
+  .ot-team{min-width:44px;gap:4px}
+  .ot-team b{font-size:15.5px}
+  .ot-team small{font-size:9px}
+  .ot-chip{width:11px;height:11px}
+  .ot-turn{font-size:11.5px}
+  .ot-pills .gm-pill{font-size:9px;padding:2px 6px}
+  .ot-set-row>span{font-size:9px;min-width:28px}
+  .ot-set-row .gm-seg .gm-btn{padding:6px 2px;font-size:10px}
+  .ot-actions .gm-btn{padding:9px 2px;font-size:11px}
+  .ot-status{font-size:10px}
+  .ot-canvas{border-radius:13px}
+}
+@media (max-height:520px) and (min-width:640px){
+  .ot-wrap{padding:5px 10px}
+  .ot-hud{padding:4px 9px}
+  .ot-panel{justify-content:flex-start}
+  .ot-status{display:none}
+}

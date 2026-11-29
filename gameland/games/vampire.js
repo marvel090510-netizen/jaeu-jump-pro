@@ -1946,7 +1946,6 @@
     genre: 'action',
     accent: '#ff56d1',
     badge: '액션·로그라이트',
-    isNew: true,
     desc: '웨이브 서바이벌. 도망치면 무기가 자동으로 쏴요. 젬으로 레벨업 카드를 골라 무기를 키우고 30초 보스 웨이브를 버텨라.',
     keywords: '뱀서라이크 뱀파이어 서바이벌 vampire survivors 로그라이트 생존 웨이브 조이스틱 자동공격 레벨업 카드 무기 보스 젬',
     best: function (v) { return U.num(v) + '점'; },
