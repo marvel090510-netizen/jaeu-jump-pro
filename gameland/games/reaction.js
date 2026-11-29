@@ -1875,7 +1875,6 @@
     accent: '#3ee7ff',
     desc: '시안 플래시 · GO 트랩 · 3×3 타겟 러시 · 링 퍼펙트 · 하이퍼 연타 5라운드. AI 라이벌과 ms 대결.',
     keywords: '리액션 반응속도 반사신경 순발력 스피드 테스트 reaction reflex speed 탭 연타 ai 대결 아레나 네온 미니게임',
-    isNew: true,
     best: function (v) { return U.num(v) + '점'; },
     bestBetter: function (v, cur) { return v > cur; },
     preview: preview,

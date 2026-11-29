@@ -8,7 +8,7 @@
   'use strict';
 
   var LS_KEY = 'jaeu.gameland.v1';
-  var VERSION = '2.3';
+  var VERSION = '2.4';
 
   /* ---------------- 저장 ---------------- */
   var DEFAULT_STATE = {
@@ -1329,6 +1329,18 @@
 
   /* ---------------- 패치노트 ---------------- */
   var NOTES = '' +
+    '<h4>v2.4 — 🚀 네온 궤도 슈터: 360° 코어 디펜스 신작 🎉 (총 25종)</h4>' +
+    '<ul>' +
+    '<li>🚀 <b>네온 궤도 슈터</b> — 중앙 <b>에너지 코어</b>를 지키며 <b>360° 궤도</b>를 도는 네온 전투기 슈팅 디펜스. 궤도에 붙어 돌면서 <b>자동 연사</b>, 적이 어디서 오든 그쪽으로 돌아 사격</li>' +
+    '<li>👆 <b>◀ 회전 / ▶ 회전 / ⚡ EMP / 🔄 방향전환·대시</b> 하단 버튼 + 화면 <b>드래그</b> + <b>조준 방향 탭</b>(누르고 있으면 계속 회전) · PC는 <b>A/D · ←/→</b></li>' +
+    '<li>🛸 <b>적 4종 + 보스</b> — 부서지는 <b>소행성</b>, 둘로 갈라지는 <b>네온 큐브</b>, 코어로 <b>돌진하는 스피더</b>(붉은 텔레그래프), 궤도 밖에서 <b>저격하는 드론</b></li>' +
+    '<li>👑 <b>매 3웨이브 거대 궤도 보스</b> — HP 바 + 회전 탄막(원형 폭발 · 3점사) · HP 55% 이하 <b>OVERDRIVE</b>로 탄막 강화 + 소행성 소환</li>' +
+    '<li>💠 적이 떨어뜨리는 <b>에너지 오브</b> → 레벨업마다 <b>3선 택 강화 카드</b> — 🔱트윈 샷 · 🚀호밍 미사일 · 🛰️궤도 위성 포탑 · 🔺피어싱 레이저 · ⚡연사 · 💠EMP 코일 · 🌀추진기 · 💖코어 실드 회복</li>' +
+    '<li>⚡ <b>EMP 충격파</b> — 게이지가 차면 Space/버튼으로 발동, 화면 전체 탄막 소거 + 전방위 피해 + 0.9초 스턴 · 🔄 <b>대시</b>는 방향을 뒤집고 0.42초 무적으로 궤도를 순간 가속</li>' +
+    '<li>🎬 60fps 캔버스 <b>별빛 궤도 패럴랙스 · 탄도 트레일 · 폭발 파티클 · 히트 스톱 · 화면 흔들림 · 코어 피격 플래시 · EMP 충격파 링</b> + 레이저 연사·폭발·레벨업 차임·보스 경고·EMP까지 WebAudio 합성(포털 🔇 연동)</li>' +
+    '<li>📊 상단 <b>점수·웨이브·코어 10칸·LV/XP</b>, <b>콤보 배수 ×3.0</b>까지, 보스 HP 바 · 결과 카드에 점수·도달 웨이브·최고 기록 · 코인 최대 40 · 통산 전적 저장</li>' +
+    '<li>🏷 25종 돌파 기념의 <b>NEW</b> 배지를 리액션 아레나에서 내리고 새 궤도 슈터에만 표시 · 허브 CTA도 궤도 슈터로 교체</li>' +
+    '</ul>' +
     '<h4>v2.3 — ⚡ 네온 리액션 아레나: 반사신경 배틀 신작 🎉 (총 24종)</h4>' +
     '<ul>' +
     '<li>⚡ <b>네온 리액션 아레나</b> — <b>5라운드 반사신경 배틀</b>. 붉은 대기 화면이 시안으로 번쩍이는 순간 <b>0.001초 단위</b>로 터치하는 순발력 아케이드</li>' +
@@ -1548,7 +1560,7 @@
     });
 
     // 히어로 버튼
-    document.getElementById('glFeaturedPlay').addEventListener('click', function () { openGame('reaction', true); });
+    document.getElementById('glFeaturedPlay').addEventListener('click', function () { openGame('orbital-shooter', true); });
     document.getElementById('glRandomBtn').addEventListener('click', function () {
       var pool = REG.filter(function (d) { return d.id !== (current && current.def.id); });
       if (!pool.length) pool = REG;
