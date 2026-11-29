@@ -437,7 +437,6 @@
     genre: 'action',
     accent: '#b46bff',
     badge: '액션·스윙',
-    isNew: true,
     desc: '꾹 눌러 와이어를 걸고, 떼서 날아올라라! 진자 운동으로 가속하며 드론과 레이저를 피하고, 3스테이지마다 나타나는 보스를 몸통 박치기로 쓰러뜨리자.',
     keywords: '그래플 와이어 러너 진자 스윙 네온 보스 러시 grapple swing runner 액션 아케이드 오퍼스',
     best: (v) => v + '점',

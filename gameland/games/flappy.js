@@ -668,7 +668,6 @@
     icon: '🐦',
     genre: 'action',
     accent: '#ffd23f',
-    isNew: true,
     desc: '탭할 때마다 한 번 날갯짓! 기둥 틈의 한가운데를 지나면 PERFECT 콤보, 별 조각은 보너스. 갈수록 빨라지는 네온 플래피.',
     keywords: '플래피 새 flappy bird 탭 기둥 날기 콤보 퍼펙트 아케이드 네온',
     best: function (v) { return U.num(v) + '점'; },

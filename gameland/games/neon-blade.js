@@ -385,7 +385,6 @@
     genre: 'action',
     accent: '#22e6ff',
     badge: '액션·슬래시',
-    isNew: true,
     desc: '날아오르는 네온 코어를 스와이프로 베어라! 폭탄은 피하고, 콤보를 이어 FEVER를 터뜨리고, 3웨이브마다 나타나는 보스를 쓰러뜨리자.',
     keywords: '슬래시 스와이프 베기 네온 콤보 보스 피버 웨이브 blade slice 액션 아케이드 오퍼스',
     best: (v) => v + '점',

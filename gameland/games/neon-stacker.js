@@ -445,7 +445,6 @@
     genre: 'puzzle',
     accent: '#ffe066',
     badge: '퍼즐·타이밍',
-    isNew: true,
     desc: '움직이는 네온 블록을 타이밍에 맞춰 쌓아 올려라! 퍼펙트를 이어가면 블록이 다시 넓어지고, 3스테이지마다 골드 보너스 라운드가 열린다.',
     keywords: '스태커 타워 쌓기 타이밍 퍼펙트 콤보 네온 stack tower 아케이드 오퍼스',
     best: (v) => v + '점',
