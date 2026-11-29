@@ -583,7 +583,7 @@
       };
 
       const CSS = [
-        '#bjWrap{position:relative;width:100%;height:100%;display:flex;flex-direction:column;background:#07030f;overflow:hidden;touch-action:manipulation;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;font-family:Pretendard,system-ui,-apple-system,sans-serif}',
+        '#bjWrap{position:relative;width:100%;max-width:680px;margin:0 auto;height:100%;display:flex;flex-direction:column;background:#07030f;overflow:hidden;touch-action:manipulation;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;font-family:Pretendard,system-ui,-apple-system,sans-serif}',
         '#bjWrap .bj-cv{position:relative;flex:1 1 auto;min-height:0;display:flex;align-items:center;justify-content:center;overflow:hidden}',
         '#bjWrap canvas{display:block;touch-action:manipulation}',
         '#bjWrap .bj-panel{flex:0 0 auto;display:flex;flex-direction:column;gap:6px;min-height:130px;padding:8px 10px calc(8px + env(safe-area-inset-bottom,0px));background:linear-gradient(180deg,#0f0722,#06030e);border-top:1px solid rgba(255,209,102,.22);box-shadow:0 -14px 34px rgba(0,0,0,.6)}',
