@@ -1639,37 +1639,49 @@
       ctx.restore();
     }
 
-    function drawGlove(x, y, r, rot, c1, c2, alpha, laces) {
+    function drawGlove(x, y, r, rot, c1, c2, alpha, laces, inner) {
       ctx.save();
       ctx.globalAlpha = alpha == null ? 1 : alpha;
       ctx.translate(x, y);
       ctx.rotate(rot || 0);
 
       // 커프(손목)
-      ctx.fillStyle = '#0d1626';
+      ctx.fillStyle = '#0b1422';
       ctx.beginPath();
-      ctx.moveTo(-r * 0.6, r * 0.5);
-      ctx.lineTo(r * 0.6, r * 0.5);
-      ctx.lineTo(r * 0.82, r * 1.5);
-      ctx.lineTo(-r * 0.82, r * 1.5);
+      ctx.moveTo(-r * 0.52, r * 0.62);
+      ctx.lineTo(r * 0.52, r * 0.62);
+      ctx.lineTo(r * 0.68, r * 1.7);
+      ctx.lineTo(-r * 0.68, r * 1.7);
       ctx.closePath();
       ctx.fill();
-      ctx.strokeStyle = hexA(c2, 0.55);
+      ctx.strokeStyle = hexA(c2, 0.5);
       ctx.lineWidth = 1.6;
       ctx.stroke();
-      ctx.fillStyle = hexA(c1, 0.8);
-      ctx.fillRect(-r * 0.7, r * 0.56, r * 1.4, r * 0.15);
+      // 손목 밴드 + 끈
+      ctx.fillStyle = hexA(c1, 0.85);
+      ctx.fillRect(-r * 0.56, r * 0.68, r * 1.12, r * 0.13);
+      if (laces) {
+        ctx.strokeStyle = hexA(c2, 0.35);
+        ctx.lineWidth = 1;
+        for (var li = 0; li < 3; li++) {
+          ctx.beginPath();
+          ctx.moveTo(-r * 0.3, r * (0.95 + li * 0.16));
+          ctx.lineTo(r * 0.3, r * (0.9 + li * 0.16));
+          ctx.stroke();
+        }
+      }
 
-      // 엄지 (옆으로 튀어나온 부분)
-      var tg = ctx.createLinearGradient(-r, -r * 0.2, -r * 0.1, r * 0.7);
-      tg.addColorStop(0, mix(c1, '#05090f', 0.66));
-      tg.addColorStop(1, mix(c1, '#05090f', 0.88));
+      // 엄지 (안쪽으로 튀어나온 부분)
+      var th = (inner || 1) * 0.66;
+      var tg = ctx.createLinearGradient(th * r, -r * 0.2, th * r * 0.2, r * 0.7);
+      tg.addColorStop(0, mix(c1, '#05090f', 0.58));
+      tg.addColorStop(1, mix(c1, '#05090f', 0.9));
       ctx.fillStyle = tg;
       ctx.beginPath();
-      ctx.ellipse(-r * 0.68, r * 0.2, r * 0.33, r * 0.47, -0.32, 0, TAU);
+      ctx.ellipse(th * r, r * 0.16, r * 0.34, r * 0.5, (inner || 1) * 0.3, 0, TAU);
       ctx.fill();
-      ctx.strokeStyle = hexA(c2, 0.8);
-      ctx.lineWidth = 1.7;
+      ctx.strokeStyle = hexA(c2, 0.85);
+      ctx.lineWidth = 1.8;
       ctx.stroke();
 
       // 주먹 본체
@@ -1688,11 +1700,17 @@
       ctx.fill();
 
       // 너클 라인
-      ctx.strokeStyle = hexA(c2, 0.35);
-      ctx.lineWidth = 1.4;
+      ctx.strokeStyle = hexA(c2, 0.45);
+      ctx.lineWidth = 1.6;
       ctx.beginPath();
-      ctx.moveTo(-r * 0.5, -r * 0.42);
-      ctx.quadraticCurveTo(0, -r * 0.58, r * 0.52, -r * 0.4);
+      ctx.moveTo(-r * 0.56, -r * 0.3);
+      ctx.quadraticCurveTo(0, -r * 0.52, r * 0.58, -r * 0.26);
+      ctx.stroke();
+      ctx.strokeStyle = hexA(c2, 0.2);
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.5, r * 0.16);
+      ctx.quadraticCurveTo(0, r * 0.03, r * 0.52, r * 0.2);
       ctx.stroke();
       // 하이라이트
       ctx.strokeStyle = 'rgba(220,250,255,.16)';
@@ -1712,17 +1730,6 @@
       ctx.quadraticCurveTo(r * 0.96, r * 0.62, r * 0.3, r * 0.92);
       ctx.stroke();
       ctx.shadowBlur = 0;
-      // 끈
-      if (laces) {
-        ctx.strokeStyle = hexA(c2, 0.45);
-        ctx.lineWidth = 1.1;
-        for (var i = 0; i < 3; i++) {
-          ctx.beginPath();
-          ctx.moveTo(-r * 0.34, r * (0.02 + i * 0.17));
-          ctx.lineTo(r * 0.3, r * (-0.04 + i * 0.17));
-          ctx.stroke();
-        }
-      }
       ctx.restore();
     }
 
@@ -1756,7 +1763,7 @@
       var lx = 104 - lean * 34, rx = 376 - lean * 34;
       var ly = baseY, ry = baseY;
       var lr = 52, rr = 52;
-      var lrot = -0.2, rrot = 0.2;
+      var lrot = 0.16, rrot = -0.16;
       if (guardLerp > 0.01) {
         lx = lerp(lx, 198, guardLerp);
         rx = lerp(rx, 282, guardLerp);
@@ -1764,8 +1771,8 @@
         ry = lerp(ry, baseY - 96, guardLerp);
         lr = lerp(lr, 43, guardLerp);
         rr = lerp(rr, 43, guardLerp);
-        lrot = lerp(lrot, 0.28, guardLerp);
-        rrot = lerp(rrot, -0.28, guardLerp);
+        lrot = lerp(lrot, -0.1, guardLerp);
+        rrot = lerp(rrot, 0.1, guardLerp);
       }
       // 펀치 애니메이션
       var k = P.punchT > 0 ? clamp(1 - P.punchT / 0.28, 0, 1) : -1;
@@ -1817,8 +1824,8 @@
         drawForearm(lx, ly + lr * 0.55, 42 + lx * 0.18, VH + 60, 30 * (1 - out * 0.7), 44, pc);
         drawForearm(rx, ry + rr * 0.55, 438 - (480 - rx) * 0.18, VH + 60, 30 * (1 - out * 0.7), 44, pc);
       }
-      drawGlove(lx, ly, lr, lrot, pc, pc2, 1, out < 0.5);
-      drawGlove(rx, ry, rr, rrot, pc, pc2, 1, out < 0.5);
+      drawGlove(lx, ly, lr, lrot, pc, pc2, 1, out < 0.5, 1);
+      drawGlove(rx, ry, rr, rrot, pc, pc2, 1, out < 0.5, -1);
 
       // 카운터 찬스: 글러브에 황금 오라
       if (G.counterT > 0 || G.rushT > 0) {
