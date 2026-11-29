@@ -1646,7 +1646,6 @@
     accent: '#c9a7ff',
     desc: 'AI 3단계 알파-베타 · 3D 네온 플립 · 2인 로컬. 코너를 잡아라, 8×8 뒤집기 전략.',
     keywords: '오델로 리버시 othello reversi 보드 전략 AI 대전 뒤집기 8x8 코너 무르기 힌트',
-    isNew: true,
     best: function (v) { return v + '점'; },
     bestBetter: function (v, cur) { return v > cur; },
     preview: preview,

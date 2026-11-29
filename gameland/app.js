@@ -8,7 +8,7 @@
   'use strict';
 
   var LS_KEY = 'jaeu.gameland.v1';
-  var VERSION = '2.1';
+  var VERSION = '2.2';
 
   /* ---------------- 저장 ---------------- */
   var DEFAULT_STATE = {
@@ -1329,6 +1329,17 @@
 
   /* ---------------- 패치노트 ---------------- */
   var NOTES = '' +
+    '<h4>v2.2 — 🎲 네온 다이스 포커: 야추 콤보 신작 🎉 (총 23종)</h4>' +
+    '<ul>' +
+    '<li>🎲 <b>네온 다이스 포커: 야추 콤보</b> — 주사위 5개를 굴려 <b>12족보</b>를 채우는 주사위 전략. 첫 굴림 + <b>리롤 3회</b>, 원하는 주사위만 <b>HOLD</b></li>' +
+    '<li>⚔ <b>VS 네온 딜러 6라운드</b> — 나와 딜러가 번갈아 한 손씩 굴려 각자 빈 칸에 기록하고 합계로 승부 · 🎯 <b>솔로 하이 스코어 12라운드</b>(12족보 전부 채우기)</li>' +
+    '<li>🎬 <b>60fps 캔버스 물리 굴림</b> — 주사위가 회전·바운스하며 네온 트레이를 튀고, HOLD 하면 <b>금빛 자석 레일</b>로 끌려 올라가 잠금 테두리가 켜져요</li>' +
+    '<li>📊 <b>족보 미리보기</b> — 지금 주사위로 각 칸에 몇 점이 들어가는지 실시간 표시 + <b>추천 최고 점수 칸</b>이 은은하게 깜박입니다</li>' +
+    '<li>🔥 높은 족보엔 <b>네온 파티클 대폭발 + 화면 흔들림 + COMBO 배지 + 보너스 칩</b> — 야추 50점엔 팡파르까지</li>' +
+    '<li>🎁 상단 6족보 합계 <b>63점</b>을 넘기면 <b>+35 보너스</b> · 풀하우스 25 · S.스트레이트 30 · L.스트레이트 40 · 포카드 · <b>네온 야추 50</b></li>' +
+    '<li>⌨️ <b>Space</b> 굴리기 · <b>1~5</b> 주사위 홀드 · <b>Enter</b> 확정 · 모바일은 탭 한 번에 굴리고 두 번 눌러 확정</li>' +
+    '<li>🏷 22종 돌파 기념의 <b>NEW</b> 배지를 오델로에서 내리고 새 다이스 포커에만 표시</li>' +
+    '</ul>' +
     '<h4>v2.1 — ♟️ 네온 오델로 Pro: AI 전략 보드 신작 🎉 (총 22종)</h4>' +
     '<ul>' +
     '<li>♟️ <b>네온 오델로 Pro</b> — 8×8 네온 사이버 보드에서 돌을 뒤집는 <b>전략 보드</b>. 시안(선공) 대 핑크-퍼플(후공)</li>' +
@@ -1526,7 +1537,7 @@
     });
 
     // 히어로 버튼
-    document.getElementById('glFeaturedPlay').addEventListener('click', function () { openGame('vampire', true); });
+    document.getElementById('glFeaturedPlay').addEventListener('click', function () { openGame('dice-poker', true); });
     document.getElementById('glRandomBtn').addEventListener('click', function () {
       var pool = REG.filter(function (d) { return d.id !== (current && current.def.id); });
       if (!pool.length) pool = REG;
