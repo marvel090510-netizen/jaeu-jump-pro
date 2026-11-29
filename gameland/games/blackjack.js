@@ -775,8 +775,8 @@
             x: x, y: y,
             vx: Math.cos(a) * sp,
             vy: Math.sin(a) * sp - rand(0, speed * 0.25),
-            life: rand(0.35, 0.95),
-            max: 0.95,
+            life: 0,
+            max: rand(0.5, 0.98),
             size: rand(size * 0.5, size * 1.4),
             color: colors[Math.floor(Math.random() * colors.length)],
             grav: grav == null ? 520 : grav,
@@ -2192,6 +2192,9 @@
             render();
           },
           forceOver: function () { gameOver('테스트 종료'); },
+          fx: function () {
+            return { particles: S.particles.length, rings: S.rings.length, floaters: S.floaters.length, shake: Math.round(S.shake * 10) / 10, flash: Math.round(S.flash * 100) / 100, announce: S.announce ? S.announce.text : null };
+          },
           clear: function () { clearBet(); },
           texts: function () {
             return Array.prototype.map.call(panel.querySelectorAll('button'), function (b) {
