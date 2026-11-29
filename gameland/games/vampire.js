@@ -492,7 +492,7 @@
       G.spawnT -= dt;
       if (G.spawnT > 0) return;
       G.spawnT = Math.max(0.46, 1.22 - G.t * 0.006);
-      var n = 2 + Math.floor(G.t / 38);
+      var n = 3 + Math.floor(G.t / 40);
       for (var i = 0; i < n; i++) spawnEnemy(pickKind());
     }
 
