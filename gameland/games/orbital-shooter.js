@@ -2371,7 +2371,7 @@
     accent: '#5affc8',
     desc: '코어를 지키며 360° 궤도를 도는 슈팅 디펜스. 자동 연사로 소행성·분열 큐브·돌진 스피더·저격 드론을 막고 3웨이브마다 궤도 보스를 격파하세요.',
     keywords: '슈팅 슈터 사격 궤도 orbital 360 코어 디펜스 디펜스 타워디펜스 우주 shooter auto 연사 emp 레벨업 보스 네온 미니게임',
-    isNew: true,
+    isNew: false,
     best: function (v) { return U.num(v) + '점'; },
     bestBetter: function (v, cur) { return v > cur; },
     preview: preview,

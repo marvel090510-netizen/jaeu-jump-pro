@@ -8,7 +8,7 @@
   'use strict';
 
   var LS_KEY = 'jaeu.gameland.v1';
-  var VERSION = '2.4';
+  var VERSION = '2.5';
 
   /* ---------------- 저장 ---------------- */
   var DEFAULT_STATE = {
@@ -1329,6 +1329,17 @@
 
   /* ---------------- 패치노트 ---------------- */
   var NOTES = '' +
+    '<h4>v2.5 — 🥊 네온 카운터 복싱: 펀치 &amp; 위빙 신작 🎉 (총 26종)</h4>' +
+    '<ul>' +
+    '<li>🥊 <b>네온 카운터 복싱</b> — 1인칭 <b>네온 링 아레나</b>에서 상대 복서와 맞붙는 <b>카운터 파이팅</b>. 라운드마다 색·체력·패턴이 진화하고 <b>3라운드마다 챔피언 보스</b>(골드 챔피언 → 크림슨 타이탄 → 바이올렛 오버로드)</li>' +
+    '<li>👀 <b>공격 4종 텔레그래프</b> — <b>왼손 잽</b>(◀▶ 아무 쪽 회피) · <b>오른손 훅</b>(예고 화살표 방향 회피) · <b>어퍼컷</b>(🛡 가드) · <b>가드 브레이크</b>(가드 금지, 회피 필수). 붉은/노란 경고 실루엣 + 예고음 + <b>금색 JUST 구간이 있는 타이머 링</b></li>' +
+    '<li>⚡ <b>저스트 회피·가드 → 슬로우 모션 + 황금 카운터 링</b> — 0.95초 안에 펀치를 꽂으면 <b>2.5배 크리티컬</b> + 스턴 대량 누적. 스턴 게이지가 차면 <b>⚡ RUSH 피니시 타임</b>(3초 연타 콤보 폭발)</li>' +
+    '<li>👆 모바일 하단 대형 패드 <b>◀ 좌회피 · 🛡 가드 · ▶ 우회피 · 🥊 펀치 · ⚡ 카운터 어퍼</b> + 화면 <b>좌우 스와이프 회피</b>·<b>탭 펀치</b> · PC는 <b>A/← · D/→ · S/↓ · J/Z/Space · K/X · P/Esc</b></li>' +
+    '<li>🎬 60fps 캔버스 — 링 원근 그리드 · 스포트라이트 · 관중 보케 · 글러브 잔상 · 스파크 파티클 · <b>히트 스톱·화면 흔들림</b> · KO 슬로우 연출 · 피격 플래시</li>' +
+    '<li>🔊 WebAudio 합성음: 묵직한 타격 · 훅 바람소리 · 가드 클랭 · 저스트 타임워프 · 스턴 차임 · <b>링 벨</b> · <b>KO 팡파르</b> (포털 🔇 연동)</li>' +
+    '<li>📊 라운드·점수·상대 HP바·콤보·<b>STUN 게이지</b>·HP·스태미나, 결과 카드에 점수·도달 라운드·최고 기록·카운터/JUST 수·코인 최대 40</li>' +
+    '<li>🏷 26종 돌파 기념의 <b>NEW</b> 배지를 궤도 슈터에서 내리고 새 카운터 복싱에만 표시 · 허브 CTA도 복싱으로 교체</li>' +
+    '</ul>' +
     '<h4>v2.4 — 🚀 네온 궤도 슈터: 360° 코어 디펜스 신작 🎉 (총 25종)</h4>' +
     '<ul>' +
     '<li>🚀 <b>네온 궤도 슈터</b> — 중앙 <b>에너지 코어</b>를 지키며 <b>360° 궤도</b>를 도는 네온 전투기 슈팅 디펜스. 궤도에 붙어 돌면서 <b>자동 연사</b>, 적이 어디서 오든 그쪽으로 돌아 사격</li>' +
@@ -1560,7 +1571,7 @@
     });
 
     // 히어로 버튼
-    document.getElementById('glFeaturedPlay').addEventListener('click', function () { openGame('orbital-shooter', true); });
+    document.getElementById('glFeaturedPlay').addEventListener('click', function () { openGame('boxing', true); });
     document.getElementById('glRandomBtn').addEventListener('click', function () {
       var pool = REG.filter(function (d) { return d.id !== (current && current.def.id); });
       if (!pool.length) pool = REG;
