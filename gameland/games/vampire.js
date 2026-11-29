@@ -269,7 +269,7 @@
       magnetUntil: -1, invUntil: 0, hitTint: 0,
       spawnT: 0.9, hudT: 0, wepsSig: ''
     };
-    var P = { x: 0, y: 0, vx: 0, vy: 0, r: 13, sp: 196, aim: -Math.PI / 2, trail: [] };
+    var P = { x: 0, y: 0, vx: 0, vy: 0, kx: 0, ky: 0, r: 13, sp: 196, aim: -Math.PI / 2, trail: [] };
     var cam = { x: -VW / 2, y: -VH / 2 };
 
     var W = {
@@ -392,7 +392,7 @@
       W.pulse = { lv: 0, cd: 1.8 };
       PS.magnet = 0; PS.haste = 0;
 
-      P.x = 0; P.y = 0; P.vx = 0; P.vy = 0; P.aim = -Math.PI / 2; P.trail.length = 0;
+      P.x = 0; P.y = 0; P.vx = 0; P.vy = 0; P.kx = 0; P.ky = 0; P.aim = -Math.PI / 2; P.trail.length = 0;
       cam.x = -VW / 2; cam.y = -VH / 2;
 
       joy.active = false; joy.id = null; joy.mag = 0;
@@ -427,7 +427,7 @@
       var px = x, py = y;
       if (px == null || py == null) {
         var a = Math.random() * TAU;
-        var rad = 520 + Math.random() * 130;
+        var rad = 440 + Math.random() * 110;   // 화면(480×854) 바로 밖에서 걸어 들어오게
         px = P.x + Math.cos(a) * rad;
         py = P.y + Math.sin(a) * rad;
       }
@@ -491,8 +491,8 @@
     function updateSpawning(dt) {
       G.spawnT -= dt;
       if (G.spawnT > 0) return;
-      G.spawnT = Math.max(0.5, 1.3 - G.t * 0.006);
-      var n = 2 + Math.floor(G.t / 42);
+      G.spawnT = Math.max(0.46, 1.22 - G.t * 0.006);
+      var n = 2 + Math.floor(G.t / 38);
       for (var i = 0; i < n; i++) spawnEnemy(pickKind());
     }
 
@@ -571,10 +571,15 @@
     }
 
     /* ---------------- 플레이어 ---------------- */
-    function hurt(n) {
+    function hurt(n, fromX, fromY) {
       if (G.phase !== 'run' || G.invUntil > G.t) return;
+      if (fromX != null && fromY != null) {
+        var kd = Math.sqrt((P.x - fromX) * (P.x - fromX) + (P.y - fromY) * (P.y - fromY)) || 1;
+        P.kx += (P.x - fromX) / kd * 260;
+        P.ky += (P.y - fromY) / kd * 260;
+      }
       G.hp -= (n || 1);
-      G.invUntil = G.t + 0.95;
+      G.invUntil = G.t + 1.15;
       G.hitTint = 1;
       shaker.add(13, 0.36);
       parts.burst(P.x, P.y, 18, { colors: ['#ff5f8a', '#ffffff', '#ffd166'], speedMin: 80, speedMax: 300, ttl: 0.6, size: 3, grav: 30 });
@@ -803,7 +808,13 @@
 
       P.sp = 196 * (1 + 0.1 * PS.haste);
       P.vx = mx * P.sp; P.vy = my * P.sp;
-      P.x += P.vx * dt; P.y += P.vy * dt;
+      P.x += (P.vx + P.kx) * dt; P.y += (P.vy + P.ky) * dt;
+      if (P.kx || P.ky) {
+        var kdec = Math.pow(0.02, dt);
+        P.kx *= kdec; P.ky *= kdec;
+        if (Math.abs(P.kx) < 3) P.kx = 0;
+        if (Math.abs(P.ky) < 3) P.ky = 0;
+      }
 
       if (ml > 0.1) P.aim = Math.atan2(my, mx);
       else {
@@ -904,7 +915,7 @@
           var push = (e.r + P.r - d);
           e.x -= (dx / d) * push * 0.6;
           e.y -= (dy / d) * push * 0.6;
-          hurt(1);
+          hurt(1, e.x, e.y);
         }
       }
     }
@@ -916,7 +927,7 @@
         if (b.life > b.ttl) { eb.splice(i, 1); continue; }
         if (dist(b.x, b.y, P.x, P.y) < b.r + P.r - 1) {
           eb.splice(i, 1);
-          hurt(1);
+          hurt(1, e.x, e.y);
         }
       }
     }
