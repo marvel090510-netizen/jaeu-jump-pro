@@ -505,7 +505,7 @@
       oy = (bh - VH * scale) / 2;
       // 하단 패드와 일시정지 버튼을 게임 화면 폭에 맞춥니다
       var fw = Math.round(VW * scale);
-      pad.style.width = fw + 'px';
+      pad.style.width = Math.max(fw, Math.min(cssW - 12, 320)) + 'px';
       pad.style.maxWidth = '100%';
       pad.style.marginLeft = 'auto';
       pad.style.marginRight = 'auto';
