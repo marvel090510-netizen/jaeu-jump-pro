@@ -384,6 +384,9 @@
       '#chTop .ch-wave{color:#9df0ff;border-color:rgba(62,231,255,.26)}',
       '#chTop .ch-combo{color:#ffb3e4;border-color:rgba(255,86,209,.3);opacity:0;transform:scale(.9);transition:opacity .15s,transform .15s}',
       '#chTop .ch-combo.is-on{opacity:1;transform:scale(1)}',
+      '#chTop .ch-feverpill{color:#ffd9f4;border-color:rgba(255,86,209,.7);background:rgba(60,10,50,.85);box-shadow:0 0 14px -2px rgba(255,86,209,.7);animation:chFevPulse .8s ease-in-out infinite}',
+      '#chTop .ch-feverpill[hidden]{display:none}',
+      '@keyframes chFevPulse{0%,100%{box-shadow:0 0 10px -4px rgba(255,86,209,.6)}50%{box-shadow:0 0 18px 0 rgba(255,86,209,.9)}}',
       '#chTop .ch-hearts{margin-left:auto;font-size:12px;letter-spacing:1px;color:#ff5c78;text-shadow:0 0 10px rgba(255,60,100,.7);white-space:nowrap}',
       '#chTop .ch-pause{width:28px;height:26px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:12px;color:#cfe7ff;background:rgba(255,255,255,.06);border:1px solid rgba(120,180,255,.22);cursor:pointer;font-family:' + FONT + '}',
       '#chTop .ch-pause.is-on{color:#ffd166;border-color:rgba(255,209,102,.6)}',
@@ -461,6 +464,7 @@
       '<div class="ch-pill ch-score"><span aria-hidden="true">🪙</span><b id="chScore">0</b></div>' +
       '<div class="ch-pill ch-wave">WAVE <b id="chWave">1</b></div>' +
       '<div class="ch-pill ch-combo" id="chComboPill"><span aria-hidden="true">🔥</span><b id="chCombo">0</b></div>' +
+      '<div class="ch-pill ch-feverpill" id="chFeverPill" hidden><span aria-hidden="true">⚡</span><b id="chFeverT">0.0</b>s</div>' +
       '<div class="ch-hearts" id="chHearts">❤❤❤</div>' +
       '<button class="ch-pause" id="chPauseBtn" type="button" aria-label="일시정지">⏸</button>';
     wrap.appendChild(top);
@@ -550,6 +554,8 @@
     var scoreEl = top.querySelector('#chScore');
     var waveEl = top.querySelector('#chWave');
     var comboPill = top.querySelector('#chComboPill');
+    var feverPill = top.querySelector('#chFeverPill');
+    var feverTEl = top.querySelector('#chFeverT');
     var comboEl = top.querySelector('#chCombo');
     var heartsEl = top.querySelector('#chHearts');
     var pauseBtn = top.querySelector('#chPauseBtn');
@@ -584,6 +590,12 @@
       var h = '';
       for (var i = 0; i < HEARTS; i++) h += i < G.hearts ? '❤' : '🤍';
       heartsEl.textContent = h;
+      syncFever();
+    }
+    function syncFever() {
+      var on = G.fever > 0;
+      if (feverPill.hidden === on) feverPill.hidden = !on;
+      if (on) feverTEl.textContent = G.fever.toFixed(1);
     }
     function popScore() {
       scoreEl.parentNode.style.transform = 'scale(1.14)';
@@ -1127,6 +1139,7 @@
       if (G.fever > 0) {
         G.fever -= dt;
         if (G.fever <= 0) endFever();
+        else syncFever();
       }
 
       // 애니메이션 보정
@@ -2246,14 +2259,7 @@
       fg.addColorStop(1, '#3ee7ff');
       ctx.fillStyle = fg;
       ctx.fill();
-      ctx.font = '900 10px ' + FONT;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.lineWidth = 3;
-      ctx.strokeStyle = 'rgba(30,4,26,.85)';
-      ctx.strokeText('NEON FEAST ×2.5 · ' + G.fever.toFixed(1) + 's', VW / 2, gy + 7);
-      ctx.fillStyle = '#fff3fb';
-      ctx.fillText('NEON FEAST ×2.5 · ' + G.fever.toFixed(1) + 's', VW / 2, gy + 7);
+      // 남은 시간은 상단 ⚡ 칩으로 표시
     }
 
     function drawBanner() {
