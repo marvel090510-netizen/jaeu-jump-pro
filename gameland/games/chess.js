@@ -2753,7 +2753,14 @@
       } catch (err) { }
     }
     function onStartBtn(e) { e.preventDefault(); SND.ui(); startGame(); }
-    function onStartBack(e) { e.preventDefault(); elStart.hidden = true; G.paused = false; updateHud(); draw(); }
+    function onStartBack(e) {
+      e.preventDefault();
+      elStart.hidden = true;
+      G.paused = false;
+      updateHud();
+      draw();
+      if (G.pos && !G.over && G.mode === 'ai' && G.pos.turn === G.aiColor && !G.thinking) scheduleAI();
+    }
     function onResume(e) { e.preventDefault(); SND.ui(); setPaused(false); }
     function onPauseNew(e) { e.preventDefault(); SND.ui(); showStart(true); }
     function onPauseSet(e) { e.preventDefault(); SND.ui(); showStart(true); }
