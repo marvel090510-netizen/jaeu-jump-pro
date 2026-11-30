@@ -8,7 +8,7 @@
   'use strict';
 
   var LS_KEY = 'jaeu.gameland.v1';
-  var VERSION = '3.4';
+  var VERSION = '3.5';
 
   /* ---------------- 저장 ---------------- */
   var DEFAULT_STATE = {
@@ -1329,6 +1329,14 @@
 
   /* ---------------- 패치노트 ---------------- */
   var NOTES = '' +
+    '<h4>v3.5 — 🏀 네온 스트릿 농구 신작 + v3.3·v3.4 버그 7건 패치 🎉 (총 38종)</h4>' +
+    '<ul>' +
+    '<li>🏀 <b>네온 스트릿 농구: 아케이드 슈터</b> — 사이드뷰 2.5D 네온 농구 슛 챌린지. 37종을 넘어 <b>38종 돌파</b>! 드래그로 포물선을 조준하거나 짧게 탭해 <b>원터치 타이밍 게이지</b>로 슛</li>' +
+    '<li>🎯 백보드·림 물리 충돌과 그물 흔들림 · 림에 안 닿고 들어가면 <b>SWISH ×2</b> · 3연속 적중부터 <b>🔥 ON FIRE ×2</b>(불꽃 궤적)</li>' +
+    '<li>🌊 <b>웨이브 진행</b> — 골대가 좌우로 움직이고 <b>바람</b>이 불며 <b>황금 공 ×2</b>가 등장. 60초 타임어택 + 마지막 10초 <b>클러치 버저비터</b>(×2)</li>' +
+    '<li>🔧 <b>v3.3·v3.4 버그 7건 일괄 패치</b> — 볼링 10프레임 핀 중복 합산(7+2=16점·7+0 스페어 처리) 수정 · 볼링 투구 후 전환 타이머 일시정지 가드 · 볼링 메뉴/결과 화면에 <b>허브로</b> 버튼 · 초성 퀴즈 일시정지 중 다음 문제 넘어감 · 블록 드롭 <b>Shift+S</b> 겹침 · 핀볼 동적 서브스텝(프레임 드랍 관통) · 핀볼 일시정지 중 볼 발사</li>' +
+    '<li>🏷 38종 돌파 기념 <b>NEW</b> 배지를 네온 블록 드롭에서 네온 스트릿 농구로 이동 · 허브 CTA도 농구로 교체</li>' +
+    '</ul>' +
     '<h4>v3.4 — 🧱 네온 블록 드롭 신작 🎉 (총 37종)</h4>' +
     '<ul>' +
     '<li>🧱 <b>네온 블록 드롭</b> — 7종 블록 · 고스트 · 홀드 · 콤보/T-스핀 · 레벨업 속도. 36종을 넘어 <b>37종 돌파</b>! 보드를 탭하면 회전 · 좌우로 끌면 이동 · 아래로 빠르게 쓸면 하드 드롭</li>' +
@@ -1673,7 +1681,7 @@
     });
 
     // 히어로 버튼
-    document.getElementById('glFeaturedPlay').addEventListener('click', function () { openGame('block-drop', true); });
+    document.getElementById('glFeaturedPlay').addEventListener('click', function () { openGame('basketball', true); });
     document.getElementById('glRandomBtn').addEventListener('click', function () {
       var pool = REG.filter(function (d) { return d.id !== (current && current.def.id); });
       if (!pool.length) pool = REG;

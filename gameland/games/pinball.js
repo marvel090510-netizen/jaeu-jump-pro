@@ -296,6 +296,11 @@
     }
 
     function launchBall() {
+      // v3.5: 일시정지 중에는 볼을 발사하지 않고 200ms 뒤 재시도
+      if (G.paused) {
+        launchTimer = setTimeout(function () { launchTimer = 0; launchBall(); }, 200);
+        return;
+      }
       if (G.phase !== 'run') return;
       if (balls.length > 0) return; // 이미 플레이 중이면 발사 안 함
       if (G.ballsLeft <= 0) return;
@@ -447,8 +452,9 @@
       }
       for (var si = 0; si < 2; si++) if (slingFlash[si] > 0) slingFlash[si] -= dt;
 
-      // 볼 물리 (서브스텝 3회로 안정화)
-      var sub = 3, sdt = dt / sub;
+      // 볼 물리 (프레임 드랍 시에도 관통하지 않도록 동적 서브스텝 — 목표 6ms)
+      var sub = U.clamp(Math.ceil(dt / 0.006), 3, 16);
+      var sdt = dt / sub;
       for (var s = 0; s < sub; s++) stepBalls(sdt);
 
       // 힌트 페이드
@@ -946,6 +952,7 @@
           };
         },
         start: startGame,
+        step: function (dt) { update(dt || 0.016); },
         pressL: function (d) { pressFlipper('L', d !== false); },
         pressR: function (d) { pressFlipper('R', d !== false); },
         launch: launchBall,

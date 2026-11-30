@@ -350,6 +350,8 @@
     }
 
     function nextQuestion() {
+      // v3.5: 일시정지 중에는 다음 문제·결과창으로 넘어가지 않는다 (200ms 뒤 재확인)
+      if (G.paused) { nextTimer = window.setTimeout(nextQuestion, 200); return; }
       if (G.phase !== 'run') return;
       G.qIndex += 1;
       if (G.qIndex >= Q_PER_GAME) { gameOver(); return; }

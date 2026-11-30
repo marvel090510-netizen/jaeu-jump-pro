@@ -287,8 +287,10 @@
     var startActions = make('div', { className: 'nb-actions' });
     var startBtn = make('button', { className: 'nb-button', type: 'button', text: '게임 시작' });
     var helpBtn = make('button', { className: 'nb-button alt', type: 'button', text: '조작 안내' });
+    var startHubBtn = make('button', { className: 'nb-button alt', type: 'button', text: '허브로' });
     startActions.appendChild(startBtn);
     startActions.appendChild(helpBtn);
+    startActions.appendChild(startHubBtn);
     startPanel.appendChild(startActions);
     startPanel.appendChild(make('p', { className: 'nb-hint', text: 'PC: 마우스 드래그 · 모바일: 터치 드래그 · Space: 발사' }));
     startOverlay.appendChild(startPanel);
@@ -298,7 +300,11 @@
       make('p', { text: '레인의 네온이 잠시 멈췄습니다. 준비되면 계속 플레이하세요.' })
     ]);
     var resumeBtn = make('button', { className: 'nb-button', type: 'button', text: '계속하기' });
-    pausePanel.appendChild(resumeBtn);
+    var pauseHubBtn = make('button', { className: 'nb-button alt', type: 'button', text: '허브로' });
+    var pauseActions = make('div', { className: 'nb-actions' });
+    pauseActions.appendChild(resumeBtn);
+    pauseActions.appendChild(pauseHubBtn);
+    pausePanel.appendChild(pauseActions);
     pauseOverlay.appendChild(pausePanel);
     var resultOverlay = make('div', { className: 'nb-overlay nb-hidden' });
     var resultPanel = make('div', { className: 'nb-panel nb-scorecard' });
@@ -367,6 +373,14 @@
       clearTimeout(id);
       var idx = timers.indexOf(id);
       if (idx >= 0) timers.splice(idx, 1);
+    }
+
+    // v3.5: 일시정지 중에는 투구 후 전환 타이머를 멈춰 두고 200ms 뒤 재확인한다.
+    // (일시정지 상태로 다음 투구·프레임이 진행되던 버그)
+    function holdWhilePaused(fn) {
+      if (!paused) return false;
+      later(function retry() { if (!holdWhilePaused(fn)) fn(); }, 200);
+      return true;
     }
 
     function resize() {
@@ -908,6 +922,12 @@
       burst(width / 2, lane.pinY, strike ? GOLD : ACCENT, strike ? 34 : 12, strike ? 1.3 : .45);
       later(function () {
         if (!alive || phase === 'done') return; // 종료 후에는 다음 투구로 부활하지 않음
+        if (holdWhilePaused(afterRoll)) return; // 일시정지 중이면 200ms 뒤 재시도
+        afterRoll();
+      }, strike ? 1050 : 850);
+
+      function afterRoll() {
+        if (!alive || phase === 'done') return;
         if (isTen) {
           finishTenth(strike, spare);
         } else if (strike || second || spare) {
@@ -915,19 +935,25 @@
         } else {
           prepareSecondRoll();
         }
-      }, strike ? 1050 : 850);
+      }
     }
 
     function prepareSecondRoll() {
       setPhase('between');
       later(function () {
         if (!alive || phase === 'done') return; // 종료 후에는 다음 투구로 부활하지 않음
+        if (holdWhilePaused(nextRoll)) return; // 일시정지 중이면 200ms 뒤 재시도
+        nextRoll();
+      }, 430);
+
+      function nextRoll() {
+        if (!alive || phase === 'done') return;
         var standing = pins.filter(function (p) { return !p.down; });
         if (!standing.length) { finishFrame(); return; }
         pins = standing;
         setPhase('aim');
         resetBall();
-      }, 430);
+      }
     }
 
     function finishFrame() {
@@ -943,8 +969,11 @@
 
     function finishTenth(strike, spare) {
       // 10프레임은 기본 2구 + (스트라이크/스페어 시) 보너스 1구.
+      // v3.5: 새 랙을 만들지 않는 경로에서는 쓰러진 핀을 반드시 치워야
+      //       다음 투구의 쓰러진 핀 수가 누적되지 않는다(예: 7+2=9, 7+0=7, X+7+2=19).
       if (frameRolls.length === 1) {
         if (strike) createPins(); // 첫 투구 스트라이크 → 보너스용 새 랙
+        else pins = pins.filter(function (p) { return !p.down; }); // 2구째는 남은 핀 그대로
         resetBall();
         setPhase('aim');
         updateFrameHud();
@@ -954,6 +983,7 @@
         if (frameRolls[0] === PIN_COUNT) {
           // 첫 투구 스트라이크 → 3구째 (2구째도 스트라이크면 새 랙, 아니면 남은 핀 그대로)
           if (frameRolls[1] === PIN_COUNT) createPins();
+          else pins = pins.filter(function (p) { return !p.down; });
           resetBall();
           setPhase('aim');
           updateFrameHud();
@@ -983,7 +1013,7 @@
         } else {
           var second = rolls[i + 1];
           if (second == null) break;
-          score += first + second + (first + second >= 10 ? 0 : 0);
+          score += first + second;
           if (first + second >= 10) score += rolls[i + 2] || 0;
           i += 2;
         }
@@ -1077,10 +1107,13 @@
       var actions = make('div', { className: 'nb-actions' });
       var again = make('button', { className: 'nb-button', type: 'button', text: '다시 플레이' });
       var close = make('button', { className: 'nb-button alt', type: 'button', text: '메뉴로' });
+      var hub = make('button', { className: 'nb-button alt', type: 'button', text: '허브로' });
       actions.appendChild(again);
       actions.appendChild(close);
+      actions.appendChild(hub);
       resultPanel.appendChild(actions);
       on(again, 'click', startGame);
+      on(hub, 'click', function () { try { if (api && api.back) api.back(); } catch (e) {} });
       on(close, 'click', function () {
         resultOverlay.classList.add('nb-hidden');
         startOverlay.classList.remove('nb-hidden');
@@ -1387,6 +1420,8 @@
 
     on(startBtn, 'click', startGame);
     on(helpBtn, 'click', handleHelp);
+    on(startHubBtn, 'click', function () { try { if (api && api.back) api.back(); } catch (e) {} });
+    on(pauseHubBtn, 'click', function () { try { if (api && api.back) api.back(); } catch (e) {} });
     on(resumeBtn, 'click', togglePause);
     on(pauseBtn, 'click', togglePause);
     on(resetBtn, 'click', startGame);
@@ -1439,6 +1474,38 @@
         },
         start: startGame,
         launch: function (power, curve) { launch(power == null ? 0.72 : power, curve || 0); },
+        // v3.5 검증용: 프레임·핀을 직접 세팅해 10프레임 룰을 시뮬레이션한다
+        scoreFor: function (list) {
+          var keep = rolls;
+          rolls = (list || []).slice();
+          var s = calculateScore();
+          rolls = keep;
+          return s;
+        },
+        setFrame: function (n) {
+          frame = n;
+          frameRolls = [];
+          rolls = [];
+          totalScore = 0;
+          resolving = false;
+          createPins();
+          resetBall();
+          setPhase('aim');
+          updateFrameHud();
+        },
+        setRolls: function (list) {
+          rolls = (list || []).slice();
+          frameRolls = [];
+          totalScore = calculateScore();
+          updateFrameHud();
+        },
+        knock: function (n) {
+          var standing = pins.filter(function (p) { return !p.down; });
+          for (var i = 0; i < n && i < standing.length; i++) { standing[i].down = true; standing[i].fallen = 1; }
+          resolving = true;
+          setPhase('roll');
+          resolveRoll();
+        },
         tick: function (dt) {
           dt = dt || 0.016;
           if (phase === 'roll') { updateBall(dt); updatePins(dt); }

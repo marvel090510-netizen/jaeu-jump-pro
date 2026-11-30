@@ -176,7 +176,6 @@
     title: '네온 블록 드롭',
     icon: '🧱',
     genre: 'puzzle',
-    isNew: true,
     accent: '#c58fff',
     desc: '7종 블록 · 고스트 · 홀드 · 콤보/T-스핀 · 레벨업 속도 · 스와이프 조작',
     keywords: '블록 드롭 테트리스 낙하 퍼즐 줄 삭제 콤보 티스핀 홀드 네온 말동무의 친구',
@@ -524,7 +523,7 @@
         if (k === 'ArrowUp' || k === 'w' || k === 'W' || k === 'x' || k === 'X') { e.preventDefault(); if (!e.repeat) act('rotate'); }
         else if (k === 'z' || k === 'Z') { if (!e.repeat) act('rotateCcw'); }
         else if (k === ' ') { e.preventDefault(); if (mode === 'ready' || (mode === 'over' && overT > 0.5)) newGame(); else if (mode === 'pause') mode = 'play'; else if (!e.repeat) act('drop'); }
-        else if (k === 'c' || k === 'C' || k === 'Shift') { if (!e.repeat) act('hold'); }
+        else if (k === 'c' || k === 'C') { if (!e.repeat) act('hold'); }
         else if (k === 'Enter') { if (mode === 'ready' || (mode === 'over' && overT > 0.5)) newGame(); }
         else if (k === 'p' || k === 'P' || k === 'Escape') { if (mode === 'play') mode = 'pause'; else if (mode === 'pause') mode = 'play'; }
       }
