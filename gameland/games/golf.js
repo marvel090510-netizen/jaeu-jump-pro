@@ -2120,7 +2120,7 @@
 
     return {
       destroy: destroy,
-      pause: function (on) { setPaused(!!on); },
+      pause: function (on) { setPaused(on === undefined ? true : !!on); },
       resize: function () { layout(); },
       __qa: {
         state: function () {
