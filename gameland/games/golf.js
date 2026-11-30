@@ -2347,7 +2347,7 @@
     accent: '#5affc8',
     desc: '드래그 슬링샷으로 9홀 네온 코스를 공략하는 60fps 미니 골프. 반사 1회 궤적 미리보기 · 움직이는 범퍼 · 감속 늪 · 부스트 패드 · 워프 포탈 · 레이저 게이트 · S자 미로 · PAR 27 스코어카드.',
     keywords: '골프 golf 미니골프 퍼팅 putt 스포츠 코스 홀인원 에이스 버디 이글 파 스코어카드 네온 필드',
-    isNew: true,
+    isNew: false,
     best: function (v) { return U.num(v) + '점'; },
     bestBetter: function (v, cur) { return v > cur; },
     preview: preview,

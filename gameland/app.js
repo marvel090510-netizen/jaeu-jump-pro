@@ -8,7 +8,7 @@
   'use strict';
 
   var LS_KEY = 'jaeu.gameland.v1';
-  var VERSION = '3.1';
+  var VERSION = '3.2';
 
   /* ---------------- 저장 ---------------- */
   var DEFAULT_STATE = {
@@ -1329,6 +1329,20 @@
 
   /* ---------------- 패치노트 ---------------- */
   var NOTES = '' +
+    '<h4>v3.2 — 🏸 네온 스매시 배드민턴: 셔틀콕 랠리 신작 🎉 (총 32종)</h4>' +
+    '<ul>' +
+    '<li>🏸 <b>네온 스매시 배드민턴</b> — 사이드뷰 <b>60fps 네온 배드민턴</b>. 31종을 넘어 <b>32종 돌파</b>!</li>' +
+    '<li>🤖 <b>VS AI 3단계</b> — 루키(느긋한 상대) · 프로(빈틈을 노림) · 마스터(코트를 지배). 반응 속도·이동 속도·타구 정확도·스매시 빈도가 단계별로 달라져요</li>' +
+    '<li>👥 <b>2인 로컬 대전</b> — 한 화면에서 시안 vs 마젠타. <b>11점 3판 2선승제</b> 또는 <b>빠른 7점 단판</b> 선택</li>' +
+    '<li>🪶 <b>셔틀콕 공기저항 물리</b> — 빠른 초속으로 출발해 <b>급격히 감속하는 포물선</b>. 무거운 드라이브와 높이 뜨는 하이클리어가 완전히 다르게 날아가요</li>' +
+    '<li>☁➤🔥 <b>3종 타격</b> — 하이클리어(깊게) · 드라이브(낮고 빠르게) · 점프 스매시(공중에서 내려꽂기). 접촉 지점과 각도를 실시간 역산해 <b>목표 지점으로 정확히</b> 보냅니다</li>' +
+    '<li>🔥 <b>SMASH 게이지 → 네온 라이트닝</b> — 랠리를 주고받으며 게이지가 차고, 가득 찬 뒤 공중 스매시를 맞히면 <b>슬로모 + 카메라 셰이크 + 코트 폭발</b> 라이트닝 스매시가 터져요</li>' +
+    '<li>🧵 <b>네트 걸림 & 코트 IN/OUT 판정</b> — 네트에 걸리면 팅 하고 흔들리며 내 코트로 떨어지고, 라인 밖으로 나가면 <b>아웃</b>. 바닥에 <b>IN/OUT 마크</b>가 남아요</li>' +
+    '<li>🎯 <b>랠리 카운터</b>(<b>12 RALLY!</b>) · 점수판 · <b>서브권 표시</b> · 세트 핍 · 포인트 배너 · 승리 콘페티</li>' +
+    '<li>👆 폰: 하단 <b>◀▶ 이동 · ⤒ 점프 · 하이클리어/드라이브/스매시</b> 버튼(+코트 드래그 이동) · ⌨️ PC: <b>A/D·W</b> 이동/점프, <b>J/Space·K·L</b> 스윙, 2P는 <b>←→↑ + 1/2/3</b>, <b>P/Esc</b> 일시정지(입력창 포커스 시 키 미가로챔)</li>' +
+    '<li>🔊 WebAudio 합성음: 라켓 탕! · 강스매시 쾅! · 라이트닝 벼락 · 네트 팅 · 아웃 휘슬 · 세트 팡파르 (포털 🔇 연동)</li>' +
+    '<li>🏷 32종 돌파 기념 <b>NEW</b> 배지를 네온 미니 골프에서 스매시 배드민턴으로 이동 · 허브 CTA도 배드민턴으로 교체</li>' +
+    '</ul>' +
     '<h4>v3.1 — ⛳ 네온 미니 골프: 9홀 네온 투어 신작 🎉 (총 31종 · 시즌 2 개막)</h4>' +
     '<ul>' +
     '<li>⛳ <b>네온 미니 골프</b> — 9개 <b>수제 네온 코스</b>를 공략하는 60fps 물리 미니 골프. 30종을 넘어 <b>31종 돌파</b>! 전체 <b>PAR 27</b></li>' +
@@ -1642,7 +1656,7 @@
     });
 
     // 히어로 버튼
-    document.getElementById('glFeaturedPlay').addEventListener('click', function () { openGame('golf', true); });
+    document.getElementById('glFeaturedPlay').addEventListener('click', function () { openGame('badminton', true); });
     document.getElementById('glRandomBtn').addEventListener('click', function () {
       var pool = REG.filter(function (d) { return d.id !== (current && current.def.id); });
       if (!pool.length) pool = REG;
