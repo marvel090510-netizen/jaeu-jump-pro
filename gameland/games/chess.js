@@ -3020,7 +3020,7 @@
     accent: '#9ad8ff',
     desc: '8×8 네온 글래스 보드에서 AI 3단계(입문·중급·마스터)와 겨루는 풀 룰 체스. 캐슬링·앙파상·프로모션·체크메이트·3회 동형까지 정식 규칙, 블리츠 3분(+2초)·래피드 5분·무제한, 힌트·무르기·기보·잡은 기물.',
     keywords: '체스 chess 체스판 보드 전략 AI 대전 블리츠 스피드 캐슬링 앙파상 프로모션 체크메이트 무르기 힌트 기보',
-    isNew: true,
+    isNew: false,
     best: function (v) { return U.num(v) + '점'; },
     bestBetter: function (v, cur) { return v > cur; },
     preview: preview,

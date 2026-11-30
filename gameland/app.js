@@ -8,7 +8,7 @@
   'use strict';
 
   var LS_KEY = 'jaeu.gameland.v1';
-  var VERSION = '2.7';
+  var VERSION = '2.8';
 
   /* ---------------- 저장 ---------------- */
   var DEFAULT_STATE = {
@@ -1329,6 +1329,19 @@
 
   /* ---------------- 패치노트 ---------------- */
   var NOTES = '' +
+    '<h4>v2.8 — 🏹 네온 양궁 마스터: 윈드 스나이프 신작 🎉 (총 29종)</h4>' +
+    '<ul>' +
+    '<li>🏹 <b>네온 양궁 마스터</b> — 원근감 있는 <b>네온 사격장</b>에서 바람을 읽고 쏘는 양궁. 거리는 라운드마다 <b>15m → 30m → 50m → 70m</b>로 멀어집니다</li>' +
+    '<li>🌬️ <b>실시간 바람 벡터</b> — 수평·수직 바람이 화살을 밀고, 상단 <b>풍속계</b>(<code>WIND ◀ 3.4 m/s</code>)와 바람 입자로 세기·방향을 읽어 반대로 겨냥</li>' +
+    '<li>🎯 <b>슬링샷 조준</b> — 화면 아무 곳이나 끌어 조준 + <b>파워 게이지</b> 충전, 손을 떼면 발사. 실시간 <b>탄도 점선 가이드</b>는 초반 라운드에 길고 고난도 라운드에 짧아집니다</li>' +
+    '<li>🫁 <b>호흡 흔들림</b> — 오래 당길수록 조준선이 흔들려요. <b>🎯 FOCUS</b>(F)를 누르면 <b>2초간 흔들림 정지 + 확대 줌</b>, 쿨다운 6초</li>' +
+    '<li>🎯 <b>과녁 진화</b> — 기본 10점 과녁 · 상하/좌우 <b>이동 과녁</b> · <b>회전 방패</b> 과녁 · <b>황금 사과/네온 드론</b> 보너스 · 매 3라운드 <b>보스 과녁</b>(코어 3연속 명중)</li>' +
+    '<li>✨ <b>X-RING BULLSEYE</b> — 정중앙 명중 시 황금 스파크 + <b>슬로우모션</b> + 콤보 <b>×1.5~×4</b> + <b>화살 1발 회수</b>. 목표 점수 달성 시 다음 라운드 + <b>화살 3발</b></li>' +
+    '<li>👆 모바일·태블릿·PC — 드래그 조준·발사, 키보드 <b>Space 발사 · ←→↑↓ 각도 · F 포커스 · P/Esc 일시정지</b>(입력창 포커스 시 키 미가로챔)</li>' +
+    '<li>🎬 60fps 캔버스 — 원근 네온 레인 · 풍향 입자 · 활시위 텐션 · 화살 네온 궤적 · 명중 잔진동 · 링 플래시 · 화면 흔들림</li>' +
+    '<li>🔊 WebAudio 합성음: 활 당김 삐걱 · 슈웅 발사 · 과녁 퍽 · 불스아이 차임 · 방패 챙 · 바람 앰비언트 (포털 🔇 연동)</li>' +
+    '<li>📊 점수·코인(최대 40) 지급 · 🏷 29종 돌파 기념 <b>NEW</b> 배지를 네온 스피드 체스에서 양궁으로 이동 · 허브 CTA도 양궁으로 교체</li>' +
+    '</ul>' +
     '<h4>v2.7 — ♟️ 네온 스피드 체스: 블리츠 AI 신작 🎉 (총 28종)</h4>' +
     '<ul>' +
     '<li>♟️ <b>네온 스피드 체스</b> — 8×8 <b>네온 글래스 보드</b>에서 AI와 겨루는 <b>풀 룰 체스</b>. 백은 시안·흑은 마젠타 네온으로 그린 커스텀 기물 6종</li>' +
@@ -1595,7 +1608,7 @@
     });
 
     // 히어로 버튼
-    document.getElementById('glFeaturedPlay').addEventListener('click', function () { openGame('chess', true); });
+    document.getElementById('glFeaturedPlay').addEventListener('click', function () { openGame('archery', true); });
     document.getElementById('glRandomBtn').addEventListener('click', function () {
       var pool = REG.filter(function (d) { return d.id !== (current && current.def.id); });
       if (!pool.length) pool = REG;
