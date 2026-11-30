@@ -410,7 +410,7 @@
       var side = Math.random() < 0.5 ? -1 : 1;
       return {
         kind: kind, R: R, x: 0, y: 1.55, ph: Math.random() * 6.28,
-        ampX: side * Math.min(G.dist * 0.016 + 1.4, (W * 0.29) / Math.max(1, scaleAt(G.dist))), ampY: U.rand(0.6, 1.5),
+        ampX: side * Math.min(G.dist * 0.018 + 1.5, (W * 0.33) / Math.max(1, scaleAt(G.dist))), ampY: U.rand(0.7, 1.35),
         sp: U.rand(0.7, 1.2), t: 0, alive: true, taken: 0
       };
     }
@@ -685,7 +685,7 @@
       G.stuck = [];
       G.parts = [];
       if (G.round > 1) { elPop.className = ''; G.popT = 0; }
-      var aim0 = solveAim(0.55, { coarse: true });
+      var aim0 = solveAim(G.power || 0.45, { coarse: true });
       if (aim0) { G.pitch = aim0.pitch; G.yaw = aim0.yaw; }
       G.arrow = null;
       G.slowmo = 0;
@@ -1195,7 +1195,7 @@
       if (B && B.alive) {
         B.t += dt;
         B.x = B.ampX + Math.sin(G.t * B.sp + B.ph) * 0.32;
-        B.y = 1.55 + Math.sin(G.t * B.sp * 1.6 + B.ph * 1.7) * B.ampY;
+        B.y = 2.32 + Math.sin(G.t * B.sp * 1.6 + B.ph * 1.7) * B.ampY * 0.42;
       }
 
       /* 화살 */
@@ -2071,6 +2071,21 @@
           if (on) { G.target.ampX0 = G.target.ampX; G.target.ampY0 = G.target.ampY; G.target.ampX = 0; G.target.ampY = 0; }
           else { G.target.ampX = G.target.ampX0 || 0; G.target.ampY = G.target.ampY0 || 0; }
           return { ampX: G.target.ampX, ampY: G.target.ampY };
+        },
+        guide: function () {
+          var a = aimAngles();
+          var maxZ = G.dist * guideFrac();
+          var sim = simulate(G.power, a.pitch, a.yaw, maxZ);
+          var last = sim.pts[sim.pts.length - 1];
+          var le = proj(last.x, last.y, last.z);
+          var tc = G.target ? proj(G.target.x, G.target.y, G.dist) : null;
+          return {
+            power: G.power, pitch: G.pitch, aimPitch: a.pitch, yaw: G.yaw, aimYaw: a.yaw,
+            maxZ: maxZ, last: { x: last.x, y: last.y, z: last.z },
+            end: { x: Math.round(le.x), y: Math.round(le.y) },
+            target: tc ? { x: Math.round(tc.x), y: Math.round(tc.y), s: tc.s } : null,
+            horizon: horizon, focal: focal, W: W, H: H, pts: sim.pts.length
+          };
         },
         skip: function (sec) { /* 테스트용 시간 건너뛰기(애니메이션) */ G.t += sec || 1; }
       }
