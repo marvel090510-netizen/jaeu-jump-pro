@@ -67,7 +67,7 @@
     '@keyframes pbBanner{0%{opacity:0;transform:scale(.7)}18%{opacity:1;transform:scale(1.06)}32%{transform:scale(1)}75%{opacity:1}100%{opacity:0;transform:scale(1)}}' +
     '.pb-hint{position:absolute;left:0;right:0;bottom:12px;text-align:center;font-size:11px;color:rgba(223,234,255,.75);pointer-events:none;z-index:3;transition:opacity .6s}' +
     '.pb-hint.is-fade{opacity:0}' +
-    '.pb-ready{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(3,5,12,.55);backdrop-filter:blur(2px);z-index:5;padding:14px}' +
+    '.pb-ready{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(3,5,12,.55);backdrop-filter:blur(2px);z-index:5;padding:14px}' + '.pb-ready[hidden]{display:none}' +
     '.pb-ready-card{width:min(92%,340px);text-align:center;background:linear-gradient(180deg,rgba(10,16,34,.96),rgba(6,8,20,.96));border:1px solid rgba(34,230,255,.35);border-radius:18px;padding:18px 16px 16px;box-shadow:0 18px 44px -18px #000}' +
     '.pb-ready-ico{font-size:34px;display:block;margin-bottom:6px}' +
     '.pb-ready-card h4{margin:0 0 8px;font-size:19px;color:#fff}' +
@@ -158,6 +158,9 @@
     var slingFlash = [0, 0];
     var rollLit = [false, false, false];
     var rollFlash = [0, 0, 0];
+    // v3.6: 테이블 전체 네온 라이트 쇼 · 범퍼 미션 멀티볼
+    var tablePulse = 0, tablePulseX = VW / 2, tablePulseY = 300, tablePulseCol = '#22e6ff';
+    var bumperHits = 0, bumperMission = 10, multiCount = 0;
 
     // 플리퍼: 각도 a, 목표 각도, 눌림 여부
     var flipL = { x: FLIP_LX, y: FLIP_Y, a: FLIP_REST, dir: 1, held: false };
@@ -277,6 +280,14 @@
       G.mult = 1 + Math.min(G.combo, MAX_COMBO_BONUS) * 0.1;
       G.comboT = 2.0; // 2초 안에 또 맞혀야 콤보 유지
       if (G.combo > 0 && G.combo % 5 === 0) api.sfx.combo(Math.min(8, G.combo));
+    }
+
+    // v3.6: 배수 구간 색 — ×1대 시안 → ×2대 마젠타 → ×3 금빛
+    function multColor(m) {
+      if (m >= 2.9) return '#ffd23f';
+      if (m >= 2.0) return '#ff4fd8';
+      if (m >= 1.5) return '#a97bff';
+      return '#22e6ff';
     }
 
     /* ---------------- 볼 ---------------- */
@@ -451,6 +462,7 @@
         if (rollFlash[fi] > 0) rollFlash[fi] -= dt;
       }
       for (var si = 0; si < 2; si++) if (slingFlash[si] > 0) slingFlash[si] -= dt;
+      if (tablePulse > 0) tablePulse = Math.max(0, tablePulse - dt * 2.6);
 
       // 볼 물리 (프레임 드랍 시에도 관통하지 않도록 동적 서브스텝 — 목표 6ms)
       var sub = U.clamp(Math.ceil(dt / 0.006), 3, 16);
@@ -504,12 +516,7 @@
         for (var bi = 0; bi < BUMPERS.length; bi++) {
           var bp = BUMPERS[bi];
           if (collideCircle(b, bp.x, bp.y, bp.r, 420, 100, null, (function (idx) {
-            return function () {
-              bumperFlash[idx] = 0.18;
-              shaker.add(2.5, 0.12);
-              particles.burst(bp.x, bp.y, 8, { colors: [bp.col, '#ffffff'], speedMin: 60, speedMax: 220, ttl: 0.35, size: 2.2, grav: 0, shape: 'spark' });
-              api.sfx.bounce();
-            };
+            return function () { onBumperHit(idx); };
           })(bi))) { /* 점수는 collideCircle 안에서 */ }
         }
         // 슬링샷
@@ -518,6 +525,10 @@
           if (collideCircle(b, sl.x, sl.y, sl.r, 380, 50, null, (function (idx) {
             return function () {
               slingFlash[idx] = 0.15;
+              tablePulse = Math.min(1, tablePulse + 0.34);
+              tablePulseX = sl.x; tablePulseY = sl.y; tablePulseCol = sl.col;
+              shaker.add(1.8, 0.1);
+              particles.ring(sl.x, sl.y, 4, 34, sl.col, 0.26, 2);
               api.sfx.stone();
             };
           })(si2))) { /* */ }
@@ -549,17 +560,32 @@
     function checkMultiball() {
       if (rollLit[0] && rollLit[1] && rollLit[2]) {
         rollLit = [false, false, false];
-        G.multi = true;
-        banner('✨ 멀티볼! ✨');
-        api.sfx.power();
-        particles.burst(VW / 2, 120, 24, { colors: ['#ffd23f', '#22e6ff', '#ff4fd8'], speedMin: 80, speedMax: 300, ttl: 0.7, size: 3, grav: 0, shape: 'spark' });
-        // 멀티볼: 볼 1개 추가 발사 (최대 3개까지)
-        if (balls.length < 3) {
-          spawnBall(U.rand(-140, 140));
-          float(VW / 2, 200, '볼 추가!', '#ffd23f', 14, 0.9);
-        } else {
-          addScore(500, VW / 2, 200, 'MULTIBALL BONUS');
-        }
+        fireMulti('rollover', '✨ 롤오버 멀티볼! ✨');
+      }
+    }
+
+    // v3.6: 범퍼 히트 미션으로도 2구 멀티볼 발동
+    function bumpMissionMulti() {
+      if (balls.length >= MAX_BALLS) { addScore(500, VW / 2, 260, 'MISSION BONUS'); return; }
+      fireMulti('bumper', '🎯 범퍼 미션 멀티볼!');
+    }
+
+    function fireMulti(src, label) {
+      G.multi = true;
+      multiCount++;
+      banner(label);
+      api.sfx.power();
+      api.sfx.fever();
+      tablePulse = 1; tablePulseX = VW / 2; tablePulseY = 300; tablePulseCol = '#ffd23f';
+      shaker.add(5, 0.24);
+      flash();
+      particles.burst(VW / 2, 150, 30, { colors: ['#ffd23f', '#22e6ff', '#ff4fd8'], speedMin: 100, speedMax: 340, ttl: 0.8, size: 3, grav: 0, shape: 'spark' });
+      if (balls.length < MAX_BALLS) {
+        var nb = spawnBall(U.rand(-180, 180));
+        nb.y = 140 + Math.random() * 40;
+        float(VW / 2, 220, '볼 추가!', '#ffd23f', 15, 1.0);
+      } else {
+        addScore(500, VW / 2, 220, 'MULTIBALL BONUS');
       }
     }
 
@@ -587,10 +613,12 @@
       drawBumpers();
       drawSlings();
       drawRollovers();
+      drawLightShow();
       drawFlippers();
       drawBalls();
       particles.draw(ctx);
       drawFloats();
+      drawMultMeter();
 
       ctx.setTransform(base, 0, 0, base, 0, 0);
     }
@@ -637,6 +665,86 @@
       ctx.textAlign = 'center';
       ctx.fillText('NEON', VW / 2, 416);
       ctx.fillText('PINBALL', VW / 2, 434);
+      ctx.restore();
+    }
+
+    // v3.6: 범퍼·슬링샷 타격 시 테이블 전체 네온 펄스
+    function drawLightShow() {
+      if (tablePulse <= 0.01) return;
+      ctx.save();
+      var a = tablePulse;
+      var rg = ctx.createRadialGradient(tablePulseX, tablePulseY, 8, tablePulseX, tablePulseY, 430);
+      rg.addColorStop(0, hexA(tablePulseCol, 0.42 * a));
+      rg.addColorStop(0.45, hexA(tablePulseCol, 0.14 * a));
+      rg.addColorStop(1, hexA(tablePulseCol, 0));
+      ctx.fillStyle = rg;
+      ctx.fillRect(WALL_L, WALL_T, WALL_R - WALL_L, 790 - WALL_T);
+      // 테이블 외곽 라인이 같이 빛난다
+      ctx.globalAlpha = 0.75 * a;
+      ctx.strokeStyle = tablePulseCol;
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(WALL_L, WALL_T); ctx.lineTo(WALL_R, WALL_T);
+      ctx.lineTo(WALL_R, 690); ctx.lineTo(FLIP_RX + 6, FLIP_Y + 4);
+      ctx.moveTo(WALL_L, 690);
+      ctx.lineTo(FLIP_LX - 6, FLIP_Y + 4);
+      ctx.moveTo(WALL_L, WALL_T); ctx.lineTo(WALL_L, 690);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // v3.6: 범퍼 타격 공통 처리 — 라이트 쇼 · 셰이크 · 미션 카운트
+    function onBumperHit(idx) {
+      var bp = BUMPERS[idx];
+      bumperFlash[idx] = 0.18;
+      tablePulse = Math.min(1, tablePulse + 0.6);
+      tablePulseX = bp.x; tablePulseY = bp.y; tablePulseCol = bp.col;
+      shaker.add(3.2, 0.14);
+      particles.burst(bp.x, bp.y, 10, { colors: [bp.col, '#ffffff'], speedMin: 70, speedMax: 250, ttl: 0.4, size: 2.4, grav: 0, shape: 'spark' });
+      particles.ring(bp.x, bp.y, 6, 46, bp.col, 0.34, 2);
+      api.sfx.bounce();
+      bumperHits++;
+      if (bumperHits % bumperMission === 0) bumpMissionMulti();
+    }
+
+    function hexA(hex, a) {
+      var h = hex.replace('#', '');
+      if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2];
+      var n = parseInt(h, 16);
+      return 'rgba(' + ((n >> 16) & 255) + ',' + ((n >> 8) & 255) + ',' + (n & 255) + ',' + a.toFixed(3) + ')';
+    }
+
+    // v3.6: 콤보 멀티플라이어 램프 (10칸) — 채울수록 색이 시안→마젠타→금빛
+    function drawMultMeter() {
+      var segs = 10, sx = 158, sy = 700, sw = 164, gap = 3;
+      var segW = (sw - gap * (segs - 1)) / segs;
+      var lit = Math.min(segs, G.combo);
+      var col = multColor(G.mult);
+      ctx.save();
+      ctx.fillStyle = 'rgba(4,8,20,.55)';
+      ctx.fillRect(sx - 6, sy - 7, sw + 12, 20);
+      for (var i = 0; i < segs; i++) {
+        var on = i < lit;
+        ctx.globalAlpha = on ? 0.95 : 0.22;
+        ctx.fillStyle = on ? col : 'rgba(180,210,255,.6)';
+        if (on) { ctx.shadowColor = col; ctx.shadowBlur = 8; }
+        ctx.fillRect(sx + i * (segW + gap), sy, segW, 6);
+        ctx.shadowBlur = 0;
+      }
+      ctx.globalAlpha = 1;
+      ctx.font = '900 11px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = col;
+      ctx.shadowColor = col; ctx.shadowBlur = 8;
+      ctx.fillText('×' + G.mult.toFixed(1), VW / 2, sy + 20);
+      ctx.shadowBlur = 0;
+      // 범퍼 미션 진행
+      if (G.phase === 'run') {
+        var prog = bumperHits % bumperMission;
+        ctx.font = '800 9px sans-serif';
+        ctx.fillStyle = 'rgba(223,234,255,.55)'; ctx.textAlign = 'right';
+        ctx.fillText('MULTI ' + prog + '/' + bumperMission, sx + sw, sy - 12);
+      }
       ctx.restore();
     }
 
@@ -725,15 +833,30 @@
     function drawBalls() {
       for (var i = 0; i < balls.length; i++) {
         var b = balls[i];
-        // 트레일
-        for (var t = 0; t < b.trail.length; t++) {
+        var sp = Math.sqrt(b.vx * b.vx + b.vy * b.vy);
+        var spd = U.clamp(sp / 950, 0, 1);
+        // v3.6: 속도 비례 네온 잔상 트레일 (빠를수록 길고 진하게)
+        var tn = b.trail.length;
+        if (tn > 1) {
+          ctx.save();
+          ctx.lineCap = 'round';
+          ctx.strokeStyle = 'rgba(157,243,255,' + (0.10 + spd * 0.32).toFixed(2) + ')';
+          ctx.lineWidth = BALL_R * (0.9 + spd * 1.1);
+          ctx.beginPath();
+          ctx.moveTo(b.trail[0].x, b.trail[0].y);
+          for (var ls = 1; ls < tn; ls++) ctx.lineTo(b.trail[ls].x, b.trail[ls].y);
+          ctx.stroke();
+          ctx.restore();
+        }
+        for (var t = 0; t < tn; t++) {
           var p = b.trail[t];
-          ctx.globalAlpha = (t / b.trail.length) * 0.3;
-          ctx.fillStyle = '#9df3ff';
-          ctx.beginPath(); ctx.arc(p.x, p.y, BALL_R * (0.4 + 0.5 * t / b.trail.length), 0, TAU); ctx.fill();
+          var f = t / tn;
+          ctx.globalAlpha = f * (0.14 + 0.42 * spd);
+          ctx.fillStyle = f > 0.7 ? '#ffffff' : '#9df3ff';
+          ctx.beginPath(); ctx.arc(p.x, p.y, BALL_R * (0.3 + 0.62 * f), 0, TAU); ctx.fill();
         }
         ctx.globalAlpha = 1;
-        softGlow(b.x, b.y, BALL_R * 2.2, '#9df3ff', 0.5);
+        softGlow(b.x, b.y, BALL_R * (2.2 + spd * 1.2), '#9df3ff', 0.5);
         var g = ctx.createRadialGradient(b.x - 3, b.y - 3, 1, b.x, b.y, BALL_R);
         g.addColorStop(0, '#ffffff');
         g.addColorStop(0.5, '#bfefff');
@@ -796,6 +919,7 @@
       particles.clear();
       shaker.t = 0; shaker.mag = 0;
       bumperFlash = [0, 0, 0]; slingFlash = [0, 0]; rollLit = [false, false, false]; rollFlash = [0, 0, 0];
+      tablePulse = 0; bumperHits = 0; multiCount = 0;
       G.score = 0; G.combo = 0; G.maxCombo = 0; G.mult = 1;
       G.ballsLeft = 3; G.ballsInPlay = 0; G.comboT = 0; G.t = 0; G.paused = false; G.multi = false;
       G.hintT = 6;
@@ -941,6 +1065,7 @@
           return {
             phase: G.phase, paused: G.paused, score: G.score,
             combo: G.combo, maxCombo: G.maxCombo, mult: G.mult,
+            tablePulse: +tablePulse.toFixed(2), bumperHits: bumperHits, multiCount: multiCount,
             ballsLeft: G.ballsLeft, ballsInPlay: G.ballsInPlay,
             balls: balls.map(function (b) { return { x: Math.round(b.x), y: Math.round(b.y), vx: Math.round(b.vx), vy: Math.round(b.vy) }; }),
             flipL: +flipL.a.toFixed(3), flipR: +flipR.a.toFixed(3),
@@ -948,6 +1073,7 @@
             coins: GL.state.coins, best: api.getBest(),
             size: { cssW: cssW, cssH: cssH, VW: VW, VH: VH, scale: scale },
             readyVisible: !elReady.hidden,
+            readyShown: getComputedStyle(elReady).display !== 'none',
             overlay: !!frameEl.querySelector('.gm-overlay')
           };
         },
@@ -962,7 +1088,7 @@
         },
         hitBumper: function (i) {
           var bp = BUMPERS[i || 0];
-          bumperFlash[i || 0] = 0.18;
+          onBumperHit(i || 0);
           addScore(100, bp.x, bp.y, null);
         },
         lightRolls: function () { rollLit = [true, true, true]; checkMultiball(); },

@@ -331,6 +331,10 @@
     var particles = [];
     var flashes = [];
     var shake = 0;
+    // v3.6: 슬로모션 · 전광판 배너 · 연속 스트라이크
+    var slowmo = 0;
+    var boardBanner = null;
+    var strikeStreak = 0;
     var audio = null;
     var audioNodes = [];
     var muted = false;
@@ -621,6 +625,60 @@
       toastTimer = later(function () { removeClass(toast, 'show'); }, 1250);
     }
 
+    // v3.6: 캔버스 네온 전광판 배너 (STRIKE / SPARE / TURKEY)
+    function showBanner(text, color, sub) {
+      boardBanner = { text: text, color: color || GOLD, sub: sub || '', t: 0, life: 1.7 };
+    }
+
+    function drawBanner(t) {
+      if (!boardBanner) return;
+      var bt = boardBanner.t / boardBanner.life;
+      if (bt >= 1) { boardBanner = null; return; }
+      var pop = bt < .12 ? .5 + (bt / .12) * .65 : (bt < .24 ? 1.15 - ((bt - .12) / .12) * .15 : 1);
+      var fade = bt < .76 ? 1 : Math.max(0, 1 - (bt - .76) / .24);
+      var cy = height * .34;
+      ctx.save();
+      ctx.globalAlpha = fade;
+      ctx.translate(width / 2, cy);
+      ctx.scale(pop, pop);
+      var pw = Math.min(width * .78, 420), ph = 86;
+      ctx.fillStyle = 'rgba(4,8,22,.72)';
+      ctx.strokeStyle = boardBanner.color;
+      ctx.lineWidth = 2;
+      ctx.shadowColor = boardBanner.color;
+      ctx.shadowBlur = 22;
+      roundedRect(ctx, -pw / 2, -ph / 2, pw, ph, 14);
+      ctx.fill();
+      ctx.stroke();
+      ctx.globalAlpha = fade * .18;
+      ctx.fillStyle = boardBanner.color;
+      for (var sl = -ph / 2 + 4; sl < ph / 2; sl += 6) ctx.fillRect(-pw / 2 + 3, sl, pw - 6, 1);
+      ctx.globalAlpha = fade;
+      var fs = Math.round(ph * .5);
+      ctx.font = '900 ' + fs + 'px ' + FONT;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+      ctx.lineWidth = 6; ctx.strokeStyle = 'rgba(3,6,16,.9)';
+      ctx.strokeText(boardBanner.text, 0, boardBanner.sub ? -10 : 0);
+      ctx.fillStyle = boardBanner.color;
+      ctx.shadowColor = boardBanner.color; ctx.shadowBlur = 26;
+      ctx.fillText(boardBanner.text, 0, boardBanner.sub ? -10 : 0);
+      var sh = ((t / 700) % 1) * (pw + 160) - pw / 2 - 80;
+      var grad = ctx.createLinearGradient(sh - 40, 0, sh + 40, 0);
+      grad.addColorStop(0, 'rgba(255,255,255,0)');
+      grad.addColorStop(.5, 'rgba(255,255,255,.55)');
+      grad.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(-pw / 2 + 3, -ph / 2 + 3, pw - 6, ph - 6);
+      if (boardBanner.sub) {
+        ctx.font = '800 14px ' + FONT;
+        ctx.fillStyle = 'rgba(255,255,255,.92)';
+        ctx.shadowBlur = 10;
+        ctx.fillText(boardBanner.sub, 0, ph / 2 - 16);
+      }
+      ctx.restore();
+    }
+
     function setPhase(next) {
       phase = next;
       if (next === 'aim') resolving = false; // 다음 투구 준비 시 해제 (한 투구당 resolveRoll 1회)
@@ -642,6 +700,9 @@
       paused = false;
       particles.length = 0;
       flashes.length = 0;
+      slowmo = 0;
+      boardBanner = null;
+      strikeStreak = 0;
       createPins();
       resetBall();
       setPhase('aim');
@@ -785,10 +846,26 @@
       b.vx *= .88;
       b.vy *= .965;
       burst(p.x, p.y, MAGENTA, 7, .45);
+      // v3.6: 핀 충돌 스파크 + 강타 시 슬로모션
+      sparkBurst(p.x, p.y, impact > height * .5 ? GOLD : '#d8f6ff', impact > height * .5 ? 10 : 5, impact * .55 + .4);
+      if (impact > height * .62) slowmo = Math.max(slowmo, .26);
       flash(p.x, p.y, MAGENTA, 26);
       shake = Math.min(12, shake + 2.5);
       sfx('pin');
       return true;
+    }
+
+    // v3.6: 네온 스파크 (선 모양 빠른 파티클)
+    function sparkBurst(x, y, color, count, power) {
+      for (var i = 0; i < count; i++) {
+        var a = Math.random() * TAU;
+        var v = (80 + Math.random() * 260) * clamp(power, .4, 2);
+        particles.push({
+          x: x, y: y, vx: Math.cos(a) * v, vy: Math.sin(a) * v,
+          life: .28 + Math.random() * .22, max: .5, color: color,
+          size: 1.6 + Math.random() * 1.8, gravity: 220, glow: 8, square: true
+        });
+      }
     }
 
     function chainCollisions() {
@@ -828,6 +905,12 @@
       var speed = Math.sqrt(ball.vx * ball.vx + ball.vy * ball.vy);
       if (speed < 2 && ball.y < lane.pinY) {
         ball.vy = -height * .18;
+      }
+      // v3.6: 핀 덱 뒤로 공이 빠져 화면 위로 날아가는 것을 막는다 (포켓에서 멈춤)
+      if (ball.y < lane.topY + 26) {
+        ball.y = lane.topY + 26;
+        ball.vy = Math.abs(ball.vy) * .08;
+        ball.vx *= .45;
       }
       ball.vx += ball.curve * width * .26 * dt * (Math.abs(ball.vy) / height);
       ball.vx *= Math.pow(.993, dt * 60);
@@ -909,14 +992,23 @@
       var strike = first && knocked === PIN_COUNT;
       var spare = second && frameRolls[0] < PIN_COUNT && frameRolls[0] + knocked >= PIN_COUNT;
       if (strike) {
-        showToast('STRIKE!', GOLD);
+        strikeStreak += 1;
+        if (strikeStreak >= 3) {
+          showBanner('TURKEY!', '#ffe06a', '3연속 스트라이크!');
+        } else {
+          showBanner('STRIKE!', GOLD, strikeStreak > 1 ? strikeStreak + '연속 스트라이크' : '');
+        }
         sfx('strike');
+        slowmo = Math.max(slowmo, .22);
       } else if (spare) {
-        showToast('SPARE!', GREEN);
+        strikeStreak = 0;
+        showBanner('SPARE!', GREEN, '다음 프레임 보너스');
         sfx('spare');
       } else if (knocked > 0) {
+        if (first) strikeStreak = 0;
         showToast('+' + knocked + ' PINS', ACCENT);
       } else {
+        if (first) strikeStreak = 0;
         sfx('miss');
       }
       burst(width / 2, lane.pinY, strike ? GOLD : ACCENT, strike ? 34 : 12, strike ? 1.3 : .45);
@@ -1144,6 +1236,29 @@
       }
     }
 
+    // v3.6: 오일 패턴 캐시 (기하가 바뀔 때만 좌표 계산 → 매 프레임 비용 최소)
+    var oilCache = null, oilKey = '';
+    function oilStrokes() {
+      var key = width + 'x' + height;
+      if (oilKey === key && oilCache) return oilCache;
+      oilKey = key;
+      var out = [];
+      var topY = lane.topY, bottomY = lane.foulY + height * .08;
+      for (var oi = 0; oi < 7; oi++) {
+        var on = (oi - 3) / 3;
+        var oyA = lerp(topY, bottomY, .14), oyB = lerp(topY, bottomY, .95);
+        var oxA = laneXAt(oyA, on * .52), oxB = laneXAt(oyB, on * .84);
+        out.push({
+          col: oi % 3 === 0 ? 'rgba(255,79,216,.13)' : (oi % 3 === 1 ? 'rgba(98,246,255,.12)' : 'rgba(196,168,255,.11)'),
+          lw: 5 + (oi % 3) * 5,
+          ax: oxA, ay: oyA, bx: oxB, by: oyB,
+          cx: (oxA + oxB) / 2 + (oi % 2 ? 10 : -10), cy: (oyA + oyB) / 2
+        });
+      }
+      oilCache = out;
+      return out;
+    }
+
     function drawLane(t) {
       var cx = width / 2;
       var topY = lane.topY;
@@ -1170,6 +1285,36 @@
       ctx.lineWidth = 2;
       ctx.stroke();
       ctx.clip();
+      // v3.6: 레인 네온 오일 패턴 — 정적 레이어는 한 번만 그려 캐시하고, 시머는 얇은 띠로(60fps)
+      var strokes = oilStrokes();
+      for (var si = 0; si < strokes.length; si++) {
+        var sk = strokes[si];
+        ctx.strokeStyle = sk.col;
+        ctx.lineWidth = sk.lw;
+        ctx.beginPath();
+        ctx.moveTo(sk.ax, sk.ay);
+        ctx.quadraticCurveTo(sk.cx, sk.cy, sk.bx, sk.by);
+        ctx.stroke();
+      }
+      ctx.strokeStyle = 'rgba(255,209,102,.22)';
+      ctx.lineWidth = 1.4;
+      var brkY = lerp(topY, bottomY, .58);
+      for (var cv = 0; cv < 3; cv++) {
+        var cw2 = laneWidthAt(brkY) * (.2 + cv * .1);
+        ctx.beginPath();
+        ctx.moveTo(width / 2 - cw2, brkY + cv * 9);
+        ctx.quadraticCurveTo(width / 2, brkY + cv * 9 - 12, width / 2 + cw2, brkY + cv * 9);
+        ctx.stroke();
+      }
+      var oilT = t / 1000;
+      for (var oi = 0; oi < 3; oi++) {
+        var shY = lerp(topY, bottomY, ((oilT * .09 + oi / 3) % 1));
+        var shW = laneWidthAt(shY);
+        ctx.globalAlpha = .07 + .05 * Math.sin(oilT * 2 + oi);
+        ctx.fillStyle = oi === 1 ? 'rgba(98,246,255,1)' : 'rgba(255,120,220,1)';
+        ctx.fillRect(width / 2 - shW * .44, shY, shW * .88, 2 + oi);
+        ctx.globalAlpha = 1;
+      }
       for (var i = 0; i < 12; i++) {
         var p = i / 12;
         var y = lerp(topY, bottomY, p);
@@ -1279,13 +1424,29 @@
 
     function drawBall(t) {
       if (phase === 'done' || phase === 'menu') return;
+      var spd = clamp(Math.sqrt(ball.vx * ball.vx + ball.vy * ball.vy) / (height * .95), 0, 1);
+      var spinCol = ball.spin > 0 ? '255,79,216' : (ball.spin < 0 ? '98,246,255' : '190,230,255');
+      // v3.6: 회전 스핀 트레일 — 커브 방향에 따라 색이 바뀌고 빠를수록 길고 진하다
       for (var i = 0; i < ball.trail.length; i++) {
         var tr = ball.trail[i];
-        var alpha = (i / ball.trail.length) * .25;
-        ctx.fillStyle = 'rgba(98,246,255,' + alpha + ')';
+        var k = i / ball.trail.length;
+        var alpha = k * (.14 + spd * .34);
+        ctx.fillStyle = 'rgba(' + spinCol + ',' + alpha.toFixed(3) + ')';
         ctx.beginPath();
-        ctx.arc(tr.x, tr.y, ball.r * (i / ball.trail.length) * .7, 0, TAU);
+        ctx.arc(tr.x, tr.y, ball.r * (0.14 + k * (0.5 + spd * 0.3)), 0, TAU);
         ctx.fill();
+      }
+      // 스핀 스월 링
+      if (phase === 'roll' && spd > .05) {
+        ctx.save();
+        ctx.globalAlpha = .35 + spd * .35;
+        ctx.strokeStyle = 'rgba(' + spinCol + ',.85)';
+        ctx.lineWidth = 2;
+        var swirl = t / 240 + (ball.spin || 0);
+        ctx.beginPath();
+        ctx.ellipse(ball.x, ball.y, ball.r * 1.9, ball.r * .8, swirl % TAU, 0, TAU);
+        ctx.stroke();
+        ctx.restore();
       }
       ctx.save();
       ctx.translate(ball.x, ball.y);
@@ -1391,8 +1552,12 @@
 
     function render(t) {
       if (!alive) return;
-      var dt = lastTs ? Math.min(.032, (t - lastTs) / 1000) : .016;
+      var dtRaw = lastTs ? Math.min(.032, (t - lastTs) / 1000) : .016;
       lastTs = t;
+      // v3.6: 핀 강타 순간 짧은 슬로모션 (연출용, 실제 시간은 dtRaw로 흐름)
+      if (slowmo > 0) slowmo = Math.max(0, slowmo - dtRaw);
+      var dt = dtRaw * (slowmo > 0 ? .34 : 1);
+      if (boardBanner) boardBanner.t += dtRaw;
       if (!paused && phase === 'roll') {
         shotClock += dt;
         updateBall(dt);
@@ -1410,6 +1575,16 @@
       drawBall(t);
       drawAim(t);
       drawParticles();
+      drawBanner(t);
+      // 슬로모션 비네트
+      if (slowmo > 0) {
+        var sv = slowmo / .26;
+        var vg = ctx.createRadialGradient(width / 2, height * .55, width * .2, width / 2, height * .55, width * .85);
+        vg.addColorStop(0, 'rgba(0,0,0,0)');
+        vg.addColorStop(1, 'rgba(10,20,48,' + (.45 * sv).toFixed(2) + ')');
+        ctx.fillStyle = vg;
+        ctx.fillRect(0, 0, width, height);
+      }
       ctx.restore();
       raf = requestAnimationFrame(render);
     }
@@ -1470,7 +1645,7 @@
       resize: resize,
       __qa: {
         state: function () {
-          return { phase: phase, frame: frame, rolls: rolls.slice(), frameRolls: frameRolls.slice(), score: totalScore, best: best, paused: paused, pinsDown: fallenCount(), ball: { x: Math.round(ball.x), y: Math.round(ball.y) } };
+          return { phase: phase, frame: frame, rolls: rolls.slice(), frameRolls: frameRolls.slice(), score: totalScore, best: best, paused: paused, pinsDown: fallenCount(), ball: { x: Math.round(ball.x), y: Math.round(ball.y) }, slowmo: +slowmo.toFixed(2), banner: boardBanner ? boardBanner.text : null, strikeStreak: strikeStreak, particles: particles.length };
         },
         start: startGame,
         launch: function (power, curve) { launch(power == null ? 0.72 : power, curve || 0); },
@@ -1512,6 +1687,7 @@
           updateParticles(dt);
         },
         forceOver: function () { if (phase !== 'done') finishGame(); },
+        banner: function (t, sub) { showBanner(t || 'STRIKE!', GOLD, sub || ''); },
         canvasBox: function () { var r = canvas.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; }
       }
     };
