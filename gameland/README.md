@@ -1,4 +1,4 @@
-# 🎱 재우의 게임랜드 (Jaeu GameLand) v3.6
+# 🎱 재우의 게임랜드 (Jaeu GameLand) v3.7
 
 네온 아케이드 미니게임 포털. `https://marvel090510-netizen.github.io/jaeu-jump-pro/gameland/`
 
@@ -50,9 +50,12 @@ gameland/
   games/pinball.js       🎱 네온 핀볼 (좌우 플리퍼 · 네온 범퍼 3개 · 슬링샷 · 롤오버 3개 → 멀티볼 · 볼 3개 · 콤보 ×3.0 · 원작: 뮤즈)
   games/chosung-quiz.js  🔤 네온 초성 퀴즈 (초성 단어 맞히기 · 10문제 · 12초 제한 · +100 + 시간 보너스 · 콤보 ×3.0 · 힌트 3개 · 원작: 뮤즈)
   games/tower-climb.js   🏔️ 네온 타워 클라임 (자동 점프 무한 오르기 · PERFECT 콤보 · 무너지는/움직이는 발판 · 스프링 · 드론 밟기 · 원작: 말동무의 친구)
+  games/miner-idle.js    ⛏️ 네온 코어 채굴단: 방치형 타이쿤 (코어 탭 채굴 · 궤도 드론·플라즈마 레이저 · 4종 업그레이드 · 코어 각성 ×1.5 프레스티지 · OVERCLOCK FEVER ×3 · 황금 캡슐 · 90초 타임어택/프리)
+  games/table-tennis.js  🏓 네온 스매시 탁구: 커브 스핀 (원근 네온 탁구대 · 스와이프 커브/스매시 · 3D 볼 물리·네트·아웃 · AI 3단계 · 11점제 듀스 · 6랠리 피버)
+  games/bumper-party.js  🚙 네온 범퍼카 아레나: 2인 파티 (1P vs AI 서바이벌 웨이브 · 같은 기기 2인 대전(상단 P2/하단 P1) · 서든데스 링 · BOOST · 자석/슈퍼범퍼/실드)
 ```
 
-> v1.6 에서 9종 → **15종**, v1.7 에서 **19종**, v1.8 에서 **20종**, v2.0 에서 **21종**, v2.1 에서 **22종**, v2.2 에서 **23종**, v2.3 에서 **24종**, v2.4 에서 **25종**, v2.5 에서 **26종**, v2.6 에서 **27종**, v2.7 에서 **28종**, v2.8 에서 **29종**, v3.0 에서 **30종**, v3.1 에서 **31종**, v3.2 에서 **32종**, v3.3 에서 **36종**, v3.4 에서 **37종**, v3.5 에서 **38종**, v3.6 에서는 5종 **퀄리티 대개편**(종 수 변화 없음). v1.6·v1.7 의 10종은 외부 제작 모듈을
+> v1.6 에서 9종 → **15종**, v1.7 에서 **19종**, v1.8 에서 **20종**, v2.0 에서 **21종**, v2.1 에서 **22종**, v2.2 에서 **23종**, v2.3 에서 **24종**, v2.4 에서 **25종**, v2.5 에서 **26종**, v2.6 에서 **27종**, v2.7 에서 **28종**, v2.8 에서 **29종**, v3.0 에서 **30종**, v3.1 에서 **31종**, v3.2 에서 **32종**, v3.3 에서 **36종**, v3.4 에서 **37종**, v3.5 에서 **38종**, v3.6 에서는 5종 **퀄리티 대개편**(종 수 변화 없음), v3.7 에서 **41종**(신작 3종 동시 출시). v1.6·v1.7 의 10종은 외부 제작 모듈을
 > 포털 규격으로 검수·보정해 붙인 것이고(v1.7 4종은 공용 채팅방의 **뮤즈** 오퍼스 3종 + **아리**의 플래피),
 > v1.8 의 **네온 블랙잭** · v2.0 의 **네온 뱀서라이크** · v2.1 의 **네온 오델로 Pro** · v2.2 의 **네온 다이스 포커** · v2.3 의 **네온 리액션 아레나** · v2.4 의 **네온 궤도 슈터** · v2.5 의 **네온 카운터 복싱** · v2.6 의 **네온 야식 셰프** · v2.7 의 **네온 스피드 체스** · v2.8 의 **네온 양궁 마스터** · v3.0 의 **네온 릴레이 챌린지** · v3.1 의 **네온 미니 골프** · v3.2 의 **네온 스매시 배드민턴** 는 직접 제작한 신작이고, v3.3 의 4종은 공용 채팅방에서 검수·보정해 붙인 외부 제작 모듈입니다(**마누스**의 네온 스트라이크 볼링 · **뮤즈**의 네온 핀볼·네온 초성 퀴즈 · **말동무의 친구**의 네온 타워 클라임). v3.4 의 1종도 공용 채팅방에서 검수·보정해 붙인 외부 제작 모듈입니다(**말동무의 친구**의 네온 블록 드롭). v3.5 의 **네온 스트릿 농구** 는 직접 제작한 신작입니다.
 
@@ -69,6 +72,24 @@ gameland/
 - **조작**: 폰 = 하단 패드(◀ ▶ ⤒ + 하이클리어/드라이브/스매시, 좁은 화면은 2단) + 코트 드래그 이동. PC = `A/D`(또는 1P에서 `←/→`) 이동 · `W/↑` 점프 · `J/Space` 기본(드라이브) · `K` 하이클리어 · `L/Shift` 스매시 · `P/Esc` 일시정지, 2P는 `←→↑` + `1/2/3`(또는 `N/M/,`). 입력창(`input/textarea/contenteditable`) 포커스 시 키를 가로채지 않습니다.
 - **점수/보상**: 매치 점수 = `총 포인트×100 + 최장 랠리×20 + 스매시×25 + 라이트닝×120 + 승리 600`. `api.setBest(점수)` · `api.addCoins(clamp(round(점수/85)+(승리?10:2), 1, 40), '네온 스매시 배드민턴 점수')`. 통산은 `localStorage` 키 `jaeu.gameland.badminton.v1`(`best / wins / losses / bestRally / smashes / lights / matches`).
 - **검증 훅**: `__qa.state() / view() / toScreen(x,y) / world() / setMode(mode,lv,rule) / start() / serve() / swing(pi,type) / hold(pi,key,on) / jump(pi) / setPlayer(pi,x) / setShuttle(x,y,vx,vy) / probe(type,fx,fy,dir,tx) / gauge(v) / point(pi) / setScore(a,b) / forceEnd() / skip(sec) / next() / simShot(x,y,vx,vy)`.
+
+### ⛏️🏓🚙 v3.7 신작 3종 메모
+
+- **⛏️ 네온 코어 채굴단(1,330줄)**: 480×854 캔버스 한 장. 코어는 `coreSides()`(6→12각)·`coreRadius()`(104→134)·`coreMain()`(시안→에메랄드→마젠타→골드→프리즘, 피버 중 무지개 HSL)로 랭크마다 형태·색·크기가 바뀝니다. 탭 = `tapCore()` → 파편 파티클·플로팅 데미지·링·코어 젤리 스프링(`core.sx/sy` 감쇠 진동)·셰이크. 14탭마다 `startFever()` → 8초 ×3·무지개 코어·화면 테두리 글로우.
+  - 경제: `click.yield = 1+3L+0.9L²`(크리 2%+2.1%/Lv, ×3) · `drone.dps = L(0.55+0.45L)` · `laser.power = 6+9L+2.6L²`(주기 6.4-0.3L초) · 비용은 각각 ×1.31/1.33/1.37. 코어 각성은 `700×6^rank`를 쓰고 **영구 ×1.5**(누적) + 보너스 드론. 90초 타임어택에서 2~3각성, 프리 모드에서 프리즘 코어까지.
+  - `localStorage` 키 `jaeu.gameland.mineridle.v1`(best/bestRank/runs/totalMined/capsules/awakened), 점수 = 총 채굴량, `api.addCoins(clamp(round(score/12000)+rank*4+capsule*2,1,40))`.
+  - 검증 훅: `__qa.state() / start(mode) / tap(x,y) / tapN(n) / buy(id) / awaken() / tick(sec) / setEnergy(v) / setTime(s) / feverNow() / spawnCapsule() / collectCapsule() / capsulePos() / pause() / resume() / openConfirm() / forceEnd() / cards() / buttons()`.
+- **🏓 네온 스매시 탁구(1,307줄)**: 월드 좌표 `u(-1..1) × v(0..1) × h(높이)`를 `proj()`가 원근 투영(먼 쪽 half 112px → 가까운 쪽 240px). 공은 중력 `GRAV 3.4`로 포물선을 그리고 `h<=0`에서 바운드(반발 0.74), `v=0.5` 네트 평면을 지날 때 높이가 `NET_H 0.14`보다 낮으면 네트.
+  - 타격은 "목표 지점 + 비행시간" 역산: `vu=(tu-u)/T, vv=(tv-v)/T, vh=(0-h+0.5gT²)/T`. 스와이프 속도 1250px/s 이상 = 스매시(T 0.44), 620 이상 = 드라이브(0.68), 그 외 = 루프(0.84). 좌우 성분은 코스 + 사이드 스핀(`vu` 가속)으로.
+  - 타이밍: `v 0.8~1.0 · h<0.42`면 PERFECT(코스 좁힘·파워 ↑). 랠리 6회 → 🔥 FEVER(비행시간 1.12배 단축·무지개 볼·테두리). AI는 `predictLanding()`으로 착지점을 예측해 이동하고, 반응/오차/실수 확률이 루키(0.30/0.30/0.16) → 프로(0.18/0.18/0.07) → 마스터(0.09/0.10/0.025).
+  - 11점제 · 2점 차 듀스 · 서브 2점 교대(듀스 1점)。 점수 = `p*100 + maxRally*40 + smashes*60 + perfects*20 + 승리 600`, 코인 `clamp(round(score/90)+승리4,1,40)`. `localStorage` 키 `jaeu.gameland.tabletennis.v1`.
+  - 검증 훅: `__qa.state() / start(diff) / serveNow() / hit(aim,speed) / tapHit() / aiHitNow() / setBall(...) / setScore(p,a) / setRally(n) / tick(sec) / project(u,v,h) / pause() / resume() / forceEnd() / buttons()`.
+- **🚙 네온 범퍼카 아레나(1,392줄)**: 원형 아레나(중심 240,415 · R0 182 → RMIN 92)를 `ringT/shrink`로 서서히 줄입니다. 스틱은 `sticks.p1/p2`에 포인터를 매핑하고, **스틱을 0.9 이상 밀면 BOOST**(2.1초 쿨). 차량은 추력 760·마찰 0.955·최고 330(부스트 1.75배).
+  - 충돌은 법선 방향 접근 속도(`aApp/bApp`)를 비교해 더 세게 들이받은 쪽을 공격자로 정하고, 넉백 `240+rel*0.5`(슈퍼범퍼 ×2.1)·스파크·셰이크·0.4초 무적. 링 밖 1.4초 → 1P는 하트 -1, 2인 대전은 상대 득점 후 중앙 복귀.
+  - 1P 서바이벌: 하트 5 · AI hp 2 · 웨이브마다 AI +1(최대 6) · 웨이브 클리어 +300 & 하트 +1. 2인 대전: 먼저 7힛. 아이템 🧲자석(4.5초 흡인)/💥슈퍼범퍼(6.5초)/🛡️실드(1회).
+  - 점수: 솔로 `hits*20 + kos*150 + (wave-1)*300 + t*8` / 대전 `max(p1,p2)*80 + 승리500 + t*4`, 코인 `clamp(round(score/120)+승리4,1,40)`. `localStorage` 키 `jaeu.gameland.bumper.v1`.
+  - 검증 훅: `__qa.state() / start(mode) / tick(sec) / stick(which,dx,dy) / release(which) / boost(which) / setCar(team,x,y) / setRing(r) / spawnItem(k) / give(team,k) / hit(atkTeam) / nudge(team,vx,vy) / addWave() / killAllAi() / pause() / resume() / forceEnd() / buttons()`.
+- **포털**: `VERSION = '3.7'` · `GENRES`에 `'방치/타이쿤' · '스포츠' · '2인 파티'` 추가 + 필터 탭 3개(모바일은 가로 스크롤) · 허브 CTA를 채굴단으로 교체 · NEW 배지는 신작 3종에만, 농구는 해제.
 
 ### ✨ v3.6 퀄리티 대개편 메모 (v3.3·v3.4 5종)
 

@@ -1262,7 +1262,7 @@
     emoji: '🏀',
     genre: 'action',
     badge: '스포츠·아케이드',
-    isNew: true,
+    isNew: false,
     accent: ORANGE,
     desc: '드래그 조준 · 원터치 타이밍 게이지 · 림 물리 · SWISH ×2 · 🔥 ON FIRE · 60초 타임어택',
     keywords: '농구 basketball 슛 자유투 스포츠 아케이드 타임어택 클러치 버저비터 스위시 콤보 피버 네온',

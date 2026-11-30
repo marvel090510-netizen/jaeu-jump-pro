@@ -8,7 +8,7 @@
   'use strict';
 
   var LS_KEY = 'jaeu.gameland.v1';
-  var VERSION = '3.6';
+  var VERSION = '3.7';
 
   /* ---------------- 저장 ---------------- */
   var DEFAULT_STATE = {
@@ -448,6 +448,9 @@
     action: { label: '액션·아케이드', color: '#3ee7ff' },
     puzzle: { label: '퍼즐·두뇌', color: '#c9a7ff' },
     speed: { label: '스피드', color: '#5affc8' },
+    '방치/타이쿤': { label: '방치·타이쿤', color: '#3ee7ff' },
+    '스포츠': { label: '스포츠', color: '#5affc8' },
+    '2인 파티': { label: '2인 파티', color: '#ff56d1' },
     etc: { label: '기타', color: '#9aa8c7' }
   };
 
@@ -1329,6 +1332,18 @@
 
   /* ---------------- 패치노트 ---------------- */
   var NOTES = '' +
+    '<h4>v3.7 — ⛏️ 네온 코어 채굴단 · 🏓 네온 스매시 탁구 · 🚙 네온 범퍼카 아레나 3종 동시 출시 🎉 (총 41종)</h4>' +
+    '<ul>' +
+    '<li>⛏️ <b>네온 코어 채굴단: 방치형 타이쿤</b> — 38종을 넘어 <b>41종</b>! 중앙 회전 네온 코어를 두드려 채굴하는 방치형 타이쿤. 코어가 <b>시안 → 에메랄드 → 마젠타 → 골드 → 프리즘</b>으로 진화</li>' +
+    '<li>⚡ 탭 채굴 = 광석 파편 · 데미지 숫자 · <b>코어 젤리 찌그러짐</b> · 화면 흔들림. <b>14연타 → OVERCLOCK FEVER</b>(8초 ×3·무지개 코어·테두리 글로우)</li>' +
+    '<li>🤖 4종 업그레이드 — <b>클릭 파워</b>(탭·크리티컬) · <b>오토 드론</b>(궤도 자동 채굴) · <b>플라즈마 레이저</b>(광맥 광역 폭발) · <b>코어 각성</b>(영구 ×1.5 프레스티지·외형 진화)</li>' +
+    '<li>🌟 <b>황금 캡슐</b>을 탭하면 보너스 에너지+코인 · <b>90초 타임어택 / 프리 모드</b> · 판 중 <b>🏁 정산</b> 확인 · 진행은 <code>localStorage</code> 저장</li>' +
+    '<li>🏓 <b>네온 스매시 탁구: 커브 스핀</b> — 원근 네온 탁구대. 손가락 <b>드래그 속도·방향</b>이 파워·커브가 되고 빠른 스와이프는 <b>스매시</b>. 가까울 때 치면 <b>PERFECT</b></li>' +
+    '<li>🎯 실제 <b>3D 볼 물리</b>(중력·바운드·네트·아웃) + 착지 지점 예고 링 + 스파크 · <b>AI 3단계</b>(루키·프로·마스터) · <b>11점제 듀스</b> · <b>6랠리 🔥 RALLY FEVER</b></li>' +
+    '<li>🚙 <b>네온 범퍼카 아레나: 2인 파티</b> — 원형 아레나에서 상대를 밀어내는 범퍼 액션. 외곽 <b>서든데스 링</b>이 서서히 줄어들고, 링 밖 1.4초는 하트 -1</li>' +
+    '<li>🛡️ <b>1P vs AI 서바이벌</b>(웨이브·하트 5) + <b>같은 기기 2인 대전</b>(상단 P2 · 하단 P1 듀얼 스틱 · 먼저 7힛). 스틱 끝까지 = <b>BOOST</b> · 충돌 넉백·스파크·셰이크 · 🧲자석 💥슈퍼범퍼 🛡️실드</li>' +
+    '<li>🧪 검증 — 1280×800 · 800×1280 · 390×844에서 3종 모두 시작·핵심 기믹·일시정지·정산·허브 복귀 실플레이, 콘솔/페이지 에러·404·가로 넘침 0건</li>' +
+    '</ul>' +
     '<h4>v3.6 — ✨ v3.3·v3.4 5종 퀄리티 대개편 (타워 클라임 · 초성 퀴즈 · 블록 드롭 · 핀볼 · 볼링) 🎉</h4>' +
     '<ul>' +
     '<li>🏔️ <b>네온 타워 클라임 대수술</b> — <b>고도별 3테마</b>(성층권 → 우주 → 네온 오로라) 다층 패럴랙스 배경 · <b>캐릭터 잔상 트레일</b> · 착지 먼지·충격파 링 · <b>PERFECT ×N 콤보</b>에 화면 테두리 네온 글로우 · <b>🚀 제트팩 · 🧲 자석 · 🛡️ 방어막</b> 신규 아이템 · 드론 <b>예고 레이저</b>와 3가지 패턴 · 레이어드 신스 사운드</li>' +
@@ -1690,7 +1705,7 @@
     });
 
     // 히어로 버튼
-    document.getElementById('glFeaturedPlay').addEventListener('click', function () { openGame('basketball', true); });
+    document.getElementById('glFeaturedPlay').addEventListener('click', function () { openGame('miner-idle', true); });
     document.getElementById('glRandomBtn').addEventListener('click', function () {
       var pool = REG.filter(function (d) { return d.id !== (current && current.def.id); });
       if (!pool.length) pool = REG;
