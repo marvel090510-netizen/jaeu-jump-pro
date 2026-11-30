@@ -2600,7 +2600,7 @@
     accent: '#ff56d1',
     desc: '예고를 읽고 흘린 뒤 카운터를 꽂는 1인칭 네온 복싱. 잽·훅·어퍼컷·가드 브레이크를 회피·가드로 받아내고 JUST 타이밍 슬로우 모션 카운터, 스턴을 채워 ⚡ RUSH 피니시. 3라운드마다 챔피언 보스.',
     keywords: '복싱 복서 권투 격투 펀치 카운터 boxing punch counter 회피 가드 잽 훅 어퍼컷 보스 라운드 네온 미니게임',
-    isNew: true,
+    isNew: false,
     best: function (v) { return U.num(v) + '점'; },
     bestBetter: function (v, cur) { return v > cur; },
     preview: preview,

@@ -8,7 +8,7 @@
   'use strict';
 
   var LS_KEY = 'jaeu.gameland.v1';
-  var VERSION = '2.5';
+  var VERSION = '2.6';
 
   /* ---------------- 저장 ---------------- */
   var DEFAULT_STATE = {
@@ -1329,6 +1329,18 @@
 
   /* ---------------- 패치노트 ---------------- */
   var NOTES = '' +
+    '<h4>v2.6 — 🍔 네온 야식 셰프: 스피드 오더 신작 🎉 (총 27종)</h4>' +
+    '<ul>' +
+    '<li>🍔 <b>네온 야식 셰프</b> — 야간 <b>네온 푸드트럭 키친</b>에서 최대 <b>3명 손님</b>의 야식 주문을 재료 6종으로 쌓아 서빙하는 <b>스피드 쿠킹 액션</b>. 웨이브마다 메뉴가 늘어납니다(치즈버거·핫도그 → 타코·야식 세트 → 더블버거·치즈 라면·치킨 박스 → 트리플 딜럭스)</li>' +
+    '<li>🥩 <b>패티 굽기 타이밍</b> — 패티는 1.6초 만에 타 버립니다. 노릇노릇 <b>골든 구간</b>에서 🥩를 한 번 더 누르면 <b>GOLDEN</b> 판정(콤보 + 접시 보너스), 놓치면 <b>탄 맛</b>으로 점수가 뚝</li>' +
+    '<li>⚡ <b>NEON FEAST 피버</b> — <b>5연속 퍼펙트 서빙</b> 시 8초간 모든 주문 점수 <b>×2.5</b> + <b>자동 골든 굽기</b> + <b>손님 인내심 정지</b>, 화면 테두리 네온과 게이지로 남은 시간 표시</li>' +
+    '<li>👑 <b>VIP 3단 풀코스</b> — 매 3웨이브마다 제한 시간과 높은 보상을 건 VIP 손님. 3코스를 모두 내면 <b>웨이브 비례 보너스</b></li>' +
+    '<li>👆 모바일 하단 <b>재료 6버튼 + 🗑️ 비우기 + 🛎️ 서빙!</b>(엄지 영역 큰 버튼) · 손님 카드 <b>직접 탭 서빙</b> · 스택 <b>아래로 스와이프 비우기</b> · PC는 <b>1~6 · Space/Enter · Backspace/C · P/Esc</b> (입력창 포커스 시 키 미가로챔)</li>' +
+    '<li>🎬 60fps 캔버스 — 야간 네온 스카이라인·어닝 전구·주문 레일 티켓·재료 탄젠트 낙하·그릴 스파크·김·서빙 네온 궤적·퍼펙트 플래시/화면 흔들림</li>' +
+    '<li>🔊 WebAudio 합성음: 그릴 치이익 · 재료 톡톡 · 골든 차임 · <b>서빙 벨 딩동</b> · 퍼펙트 아르페지오 · 피버 팡파르 (포털 🔇 연동)</li>' +
+    '<li>📊 점수·웨이브·콤보·❤ 3개 HUD, 결과 카드에 점수·서빙·퍼펙트·최고 콤보·도달 웨이브·코인(최대 40)</li>' +
+    '<li>🏷 27종 돌파 기념의 <b>NEW</b> 배지를 카운터 복싱에서 내리고 새 야식 셰프에만 표시 · 허브 CTA도 셰프로 교체</li>' +
+    '</ul>' +
     '<h4>v2.5 — 🥊 네온 카운터 복싱: 펀치 &amp; 위빙 신작 🎉 (총 26종)</h4>' +
     '<ul>' +
     '<li>🥊 <b>네온 카운터 복싱</b> — 1인칭 <b>네온 링 아레나</b>에서 상대 복서와 맞붙는 <b>카운터 파이팅</b>. 라운드마다 색·체력·패턴이 진화하고 <b>3라운드마다 챔피언 보스</b>(골드 챔피언 → 크림슨 타이탄 → 바이올렛 오버로드)</li>' +
@@ -1571,7 +1583,7 @@
     });
 
     // 히어로 버튼
-    document.getElementById('glFeaturedPlay').addEventListener('click', function () { openGame('boxing', true); });
+    document.getElementById('glFeaturedPlay').addEventListener('click', function () { openGame('chef', true); });
     document.getElementById('glRandomBtn').addEventListener('click', function () {
       var pool = REG.filter(function (d) { return d.id !== (current && current.def.id); });
       if (!pool.length) pool = REG;
