@@ -2226,7 +2226,7 @@
     accent: '#ffd166',
     desc: '원근 네온 사격장에서 바람을 읽고 쏘는 양궁. 드래그로 조준·파워 충전, FOCUS로 숨 참기, 이동·회전 방패 과녁과 3라운드 보스 코어, 불스아이 슬로우모션.',
     keywords: '양궁 archery 활 과녁 불스아이 바람 스나이프 저격 사격 명중 콤보 윈드 스나이퍼 보우',
-    isNew: true,
+    isNew: false,
     best: function (v) { return U.num(v) + '점'; },
     bestBetter: function (v, cur) { return v > cur; },
     preview: preview,

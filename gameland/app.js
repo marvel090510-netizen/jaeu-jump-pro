@@ -8,7 +8,7 @@
   'use strict';
 
   var LS_KEY = 'jaeu.gameland.v1';
-  var VERSION = '2.8';
+  var VERSION = '3.0';
 
   /* ---------------- 저장 ---------------- */
   var DEFAULT_STATE = {
@@ -1329,6 +1329,23 @@
 
   /* ---------------- 패치노트 ---------------- */
   var NOTES = '' +
+    '<h4>v3.0 — 👑 네온 릴레이 챌린지: 마스터 투어 신작 🎉 (총 30종 · 시즌 1 피날레)</h4>' +
+    '<ul>' +
+    '<li>👑 <b>네온 릴레이 챌린지: 마스터 투어</b> — 6종 <b>네온 마이크로 아레나</b> 중 3스테이지를 잇달아 돌파하는 <b>릴레이 메들리</b>. 29종을 넘어 <b>30종 돌파</b>!</li>' +
+    '<li>📅 <b>오늘의 데일리 릴레이</b> — 날짜 시드로 매일 고정된 3스테이지 조합에 도전하고 <b>데일리 최고 기록</b>을 저장. 🎲 <b>프리 릴레이 투어</b>는 매번 6종 중 랜덤 3스테이지</li>' +
+    '<li>⚡ <b>탄막 회피(DODGE)</b> — 360° 탄막·조준 레이저·회전 링을 드래그/방향키로 피해 목표 시간 생존. 스치면 <b>GRAZE</b> 보너스</li>' +
+    '<li>🎯 <b>스나이프 탭(SNIPE)</b> — 깜빡이며 이동하는 네온 타깃을 탭/클릭으로 격파. <b>황금 타깃 2배</b>, 폭탄 타깃은 건드리면 시간 손실</li>' +
+    '<li>🧱 <b>에너지 바운스(BOUNCE)</b> — 하단 패들을 드래그/←→로 움직여 네온 볼을 튕겨 상단 <b>코어 블록 10개</b> 격파</li>' +
+    '<li>🎵 <b>리듬 펄스(PULSE)</b> — 3레인으로 내려오는 노트를 <b>A·S·D / ←↓→</b> 또는 레인 탭으로 PERFECT/GREAT/GOOD 판정, 콤보 목표 달성</li>' +
+    '<li>🐍 <b>스파크 체인(CHAIN)</b> — 스와이프로 궤적을 조종해 빛나는 오브를 <b>번호 순서대로</b> 먹어 몸길이를 늘림. 벽·꼬리 충돌 주의</li>' +
+    '<li>👑 <b>파이널 코어(BOSS)</b> — 실드를 여닫는 네온 보스 코어. <b>황금 빈틈</b>에 맞춰 좌우로 이동하며 자동 연사로 코어 격파, 탄막은 피하기</li>' +
+    '<li>⏱ <b>릴레이 규칙</b> — 스테이지마다 제한 시간(16~22초)과 목표가 있고, 클리어하면 <b>+3초 타임 보너스</b>를 다음 스테이지로 이월. 피격·실수는 <b>시간 손실</b></li>' +
+    '<li>🔥 <b>릴레이 콤보 배수 ×1.0~×3.0</b> — 상단 <b>3단계 진행 트랙 HUD</b>(STAGE 1 → STAGE 2 → STAGE 3 👑) · 남은 시간 바 · 총점</li>' +
+    '<li>✨ <b>STAGE CLEAR! → 1.8초 배턴 터치 전환 연출</b>, 3스테이지 완주 시 <b>👑 GRAND CHAMPION 트로피 + 팡파르</b>와 색종이 폭죽</li>' +
+    '<li>👆 모바일·태블릿·PC — 드래그·탭·스와이프 + 키보드 <b>←↓→/A S D · Space · P/Esc 일시정지</b>(입력창 포커스 시 키 미가로챔)</li>' +
+    '<li>🎬 60fps 캔버스 6종 아레나 연출 — 탄막 트레일·레이저 경고선·타깃 링·바운스 잔상·레인 빔·스네이크 그라데이션·보스 실드 아크 + WebAudio 합성음(포털 🔇 연동)</li>' +
+    '<li>📊 점수에 따라 코인 최대 40 지급(<code>round(점수/90) + 클리어×5</code>) · 🏷 30종 돌파 기념 <b>NEW</b> 배지를 네온 양궁에서 릴레이로 이동 · 허브 CTA도 릴레이로 교체</li>' +
+    '</ul>' +
     '<h4>v2.8 — 🏹 네온 양궁 마스터: 윈드 스나이프 신작 🎉 (총 29종)</h4>' +
     '<ul>' +
     '<li>🏹 <b>네온 양궁 마스터</b> — 원근감 있는 <b>네온 사격장</b>에서 바람을 읽고 쏘는 양궁. 거리는 라운드마다 <b>15m → 30m → 50m → 70m</b>로 멀어집니다</li>' +
@@ -1608,7 +1625,7 @@
     });
 
     // 히어로 버튼
-    document.getElementById('glFeaturedPlay').addEventListener('click', function () { openGame('archery', true); });
+    document.getElementById('glFeaturedPlay').addEventListener('click', function () { openGame('relay', true); });
     document.getElementById('glRandomBtn').addEventListener('click', function () {
       var pool = REG.filter(function (d) { return d.id !== (current && current.def.id); });
       if (!pool.length) pool = REG;
