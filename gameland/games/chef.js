@@ -2644,7 +2644,7 @@
     accent: '#ff9d5c',
     desc: '야간 네온 푸드트럭에서 3명 손님의 야식 주문을 재료 6종으로 빠르게 쌓아 서빙하는 스피드 쿠킹 액션. 패티 골든 굽기 타이밍, 5연속 퍼펙트 → ⚡ NEON FEAST 피버(×2.5), 매 3웨이브 3단 풀코스 VIP.',
     keywords: '요리 셰프 쿠킹 햄버거 버거 패스트푸드 야식 주문 서빙 타이밍 chef cooking burger order serve speed 네온 미니게임',
-    isNew: true,
+    isNew: false,
     best: function (v) { return U.num(v) + '점'; },
     bestBetter: function (v, cur) { return v > cur; },
     preview: preview,

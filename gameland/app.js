@@ -8,7 +8,7 @@
   'use strict';
 
   var LS_KEY = 'jaeu.gameland.v1';
-  var VERSION = '2.6';
+  var VERSION = '2.7';
 
   /* ---------------- 저장 ---------------- */
   var DEFAULT_STATE = {
@@ -1329,6 +1329,18 @@
 
   /* ---------------- 패치노트 ---------------- */
   var NOTES = '' +
+    '<h4>v2.7 — ♟️ 네온 스피드 체스: 블리츠 AI 신작 🎉 (총 28종)</h4>' +
+    '<ul>' +
+    '<li>♟️ <b>네온 스피드 체스</b> — 8×8 <b>네온 글래스 보드</b>에서 AI와 겨루는 <b>풀 룰 체스</b>. 백은 시안·흑은 마젠타 네온으로 그린 커스텀 기물 6종</li>' +
+    '<li>📜 <b>정식 규칙 전부</b> — 캐슬링(킹/퀸사이드) · <b>앙파상</b> · 폰 프로모션(퀸/룩/비숍/나이트 선택 모달) · 체크/체크메이트/스테일메이트 · <b>3회 동형·50수·기물 부족</b> 무승부</li>' +
+    '<li>🤖 <b>AI 3단계</b> — 입문 / 중급 / <b>마스터</b>(알파-베타 + 기물 가치·위치 테이블 PST + 킬러 무브·캡처 정렬 + 퀵선스). <b>2인 로컬</b> 대전도 같은 화면에서</li>' +
+    '<li>⚡ <b>시간 제한</b> — 블리츠 <b>3분 +2초</b> 피셔 · 래피드 <b>5분</b> · ♾ 무제한. 남은 10초부터 초읽기 틱, 시간패 판정까지</li>' +
+    '<li>💡 <b>힌트</b>(최선 수 황금 화살표) · ↩ <b>무르기</b>(AI전 2수/2인전 1수) · <b>기보</b> · 잡은 기물 아이콘 + 점수 우위(<b>+3</b>) 표시</li>' +
+    '<li>👆 모바일·태블릿·PC 완벽 지원 — <b>탭-탭</b>과 <b>드래그 드롭</b> 모두. 키보드 <b>방향키+Space · H 힌트 · U 무르기 · P/Esc 일시정지</b>(입력창 포커스 시 키 미가로챔)</li>' +
+    '<li>🎬 60fps 캔버스 — 합법 수 네온 점·잡기 붉은 링·마지막 수 글로우·체크 킹 붉은 경고 펄스·캡처 스파크·체크메이트 황금 플래시</li>' +
+    '<li>🔊 WebAudio 합성음: 착수 · 캡처 타격 · 캐슬링 · 승격 아르페지오 · 체크 경고 · 승리 팡파르 (포털 🔇 연동)</li>' +
+    '<li>📊 점수·코인(최대 40) 지급 · 🏷 28종 돌파 기념 <b>NEW</b> 배지를 야식 셰프에서 체스로 이동 · 허브 CTA도 체스로 교체</li>' +
+    '</ul>' +
     '<h4>v2.6 — 🍔 네온 야식 셰프: 스피드 오더 신작 🎉 (총 27종)</h4>' +
     '<ul>' +
     '<li>🍔 <b>네온 야식 셰프</b> — 야간 <b>네온 푸드트럭 키친</b>에서 최대 <b>3명 손님</b>의 야식 주문을 재료 6종으로 쌓아 서빙하는 <b>스피드 쿠킹 액션</b>. 웨이브마다 메뉴가 늘어납니다(치즈버거·핫도그 → 타코·야식 세트 → 더블버거·치즈 라면·치킨 박스 → 트리플 딜럭스)</li>' +
@@ -1583,7 +1595,7 @@
     });
 
     // 히어로 버튼
-    document.getElementById('glFeaturedPlay').addEventListener('click', function () { openGame('chef', true); });
+    document.getElementById('glFeaturedPlay').addEventListener('click', function () { openGame('chess', true); });
     document.getElementById('glRandomBtn').addEventListener('click', function () {
       var pool = REG.filter(function (d) { return d.id !== (current && current.def.id); });
       if (!pool.length) pool = REG;
