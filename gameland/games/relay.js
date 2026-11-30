@@ -1145,7 +1145,7 @@
     function setup() {
       boss = {
         x: W / 2, y: HH * 0.3, r: Math.max(30, S * 0.125),
-        hp: 120, max: 120, gapA: Math.PI / 2, open: 0.55, rot: 0.6, bob: 0
+        hp: 140, max: 140, gapA: Math.PI / 2, open: 0.55, rot: 0.6, bob: 0
       };
       pl = { x: W / 2, y: HH * 0.86, r: Math.max(7, S * 0.02), hit: 0 };
       shots = []; bullets = []; hitFx = [];
@@ -1156,7 +1156,7 @@
     function shieldHalf() {
       /* 열렸다 닫혔다: 0.42rad ~ 1.02rad (반각 아님, 전체 폭) */
       var k = 0.5 + 0.5 * Math.sin(t * 1.35 + boss.rot);
-      return 0.13 + 0.30 * k;   /* 빈틈 반각(rad) */
+      return 0.16 + 0.28 * k;   /* 빈틈 반각(rad) */
     }
     function fire() {
       var ang = Math.atan2(boss.y - pl.y, boss.x - pl.x);
@@ -1199,7 +1199,7 @@
 
         /* 자동 연사 */
         fireT -= dt;
-        if (fireT <= 0) { fireT = 0.15; fire(); }
+        if (fireT <= 0) { fireT = 0.12; fire(); }
 
         /* 탄 */
         for (var i = shots.length - 1; i >= 0; i--) {
@@ -1213,7 +1213,7 @@
             var ang = Math.atan2(dy, dx);
             var diff = Math.abs(angDiff(ang, boss.gapA));
             if (diff < shieldHalf()) {
-              boss.hp -= 8;
+              boss.hp -= 6;
               coreFlash = 1;
               H.addScore(60, '', boss.x, boss.y + boss.r, '#ffd166');
               H.streakUp(0.9);
