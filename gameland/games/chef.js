@@ -2235,11 +2235,11 @@
       ctx.globalAlpha = 1;
 
       // 게이지
-      var gy = 292, gw = 400, gx = (VW - gw) / 2;
-      rr(ctx, gx, gy, gw, 12, 6);
+      var gy = 266, gw = 400, gx = (VW - gw) / 2;
+      rr(ctx, gx, gy, gw, 13, 6.5);
       ctx.fillStyle = 'rgba(10,6,20,.7)';
       ctx.fill();
-      rr(ctx, gx, gy, gw * k, 12, 6);
+      rr(ctx, gx, gy, gw * k, 13, 6.5);
       var fg = ctx.createLinearGradient(gx, 0, gx + gw, 0);
       fg.addColorStop(0, '#ff56d1');
       fg.addColorStop(0.5, '#ffd166');
@@ -2250,7 +2250,7 @@
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillStyle = '#ffd9f4';
-      ctx.fillText('⚡ NEON FEAST ×2.5 · ' + G.fever.toFixed(1) + 's', VW / 2, gy + 6);
+      ctx.fillText('NEON FEAST ×2.5 · ' + G.fever.toFixed(1) + 's', VW / 2, gy + 7);
     }
 
     function drawBanner() {
