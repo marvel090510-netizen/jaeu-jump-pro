@@ -609,7 +609,6 @@
     icon: '🔤',
     genre: 'puzzle',
     accent: '#c9a7ff',
-    isNew: true,
     desc: '두뇌 퀴즈. 초성만 보고 단어를 맞히는 10문제 스피드 퀴즈 — 12초 제한, 연속 정답 콤보 배수 최대 ×3.0, 힌트 3개.',
     keywords: '초성 퀴즈 단어 맞히기 두뇌 퍼즐 힌트 타이머 chosung quiz word brain puzzle',
     best: function (v) { return U.num(v) + '점'; },

@@ -14,7 +14,6 @@
     icon: '🏔️',
     genre: 'action',
     accent: '#7cf3ff',
-    isNew: true,
     desc: '자동 점프로 끝없이 오르는 네온 타워 · 무너지는 발판 · 스프링 · 드론 밟기',
     keywords: '타워 클라임 점프 오르기 두들점프 무한 발판 스프링 드론 네온 말동무의 친구',
     best: function (v) { return v + '점'; },

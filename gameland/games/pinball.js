@@ -1056,7 +1056,6 @@
     genre: 'action',
     badge: '아케이드',
     accent: '#22e6ff',
-    isNew: true,
     desc: '핀볼 아케이드. 좌우 터치로 플리퍼를 쳐서 네온 범퍼를 맞히고, 롤오버 3개를 켜면 멀티볼 — 콤보 배수 최대 ×3.0.',
     keywords: '핀볼 플리퍼 범퍼 아케이드 네온 공 멀티볼 pinball flipper bumper arcade neon',
     best: function (v) { return U.num(v) + '점'; },

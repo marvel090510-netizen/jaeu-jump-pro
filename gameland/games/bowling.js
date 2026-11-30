@@ -1457,7 +1457,6 @@
     icon: '🎳',
     genre: 'action',
     badge: '스포츠·아케이드',
-    isNew: true,
     accent: ACCENT,
     desc: '10프레임 정식 볼링 룰과 스트라이크·스페어 보너스, 드래그 파워·커브 스핀, 10핀 연쇄 물리 충돌을 즐기는 60fps 네온 볼링.',
     keywords: '볼링 bowling 스트라이크 스페어 핀 스포츠 아케이드 커브 스핀 네온',

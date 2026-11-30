@@ -8,7 +8,7 @@
   'use strict';
 
   var LS_KEY = 'jaeu.gameland.v1';
-  var VERSION = '3.3';
+  var VERSION = '3.4';
 
   /* ---------------- 저장 ---------------- */
   var DEFAULT_STATE = {
@@ -1329,6 +1329,13 @@
 
   /* ---------------- 패치노트 ---------------- */
   var NOTES = '' +
+    '<h4>v3.4 — 🧱 네온 블록 드롭 신작 🎉 (총 37종)</h4>' +
+    '<ul>' +
+    '<li>🧱 <b>네온 블록 드롭</b> — 7종 블록 · 고스트 · 홀드 · 콤보/T-스핀 · 레벨업 속도. 36종을 넘어 <b>37종 돌파</b>! 보드를 탭하면 회전 · 좌우로 끌면 이동 · 아래로 빠르게 쓸면 하드 드롭</li>' +
+    '<li>🎯 <b>실시간 캔버스 프리뷰</b> · 포털 최고 기록 · 코인 최대 40 지급 · 사운드 포털 🔇 연동</li>' +
+    '<li>👆 폰: 터치·드래그·스와이프 조작 + 화면 ⏸ 버튼 · ⌨️ PC: ←→ 이동 · ↑ 회전 · ↓ 소프트 드롭 · Space 하드 드롭 · C 홀드 · P/Esc 일시정지(입력창 포커스 시 키 미가로챔)</li>' +
+    '<li>🏷 37종 돌파 기념 <b>NEW</b> 배지를 새 4종에서 네온 블록 드롭으로 이동 · 허브 CTA도 네온 블록 드롭으로 교체</li>' +
+    '</ul>' +
     '<h4>v3.3 — 🎳 네온 스트라이크 볼링 · 🎱 네온 핀볼 · 🔤 네온 초성 퀴즈 · 🏔️ 네온 타워 클라임 4종 합류 🎉 (총 36종)</h4>' +
     '<ul>' +
     '<li>🎳 <b>네온 스트라이크 볼링</b> — 10프레임 정식 볼링. 32종을 넘어 <b>36종 돌파</b>! 드래그로 자리·파워·커브 스핀을 정해 스트라이크를 노려요</li>' +
@@ -1666,7 +1673,7 @@
     });
 
     // 히어로 버튼
-    document.getElementById('glFeaturedPlay').addEventListener('click', function () { openGame('pinball', true); });
+    document.getElementById('glFeaturedPlay').addEventListener('click', function () { openGame('block-drop', true); });
     document.getElementById('glRandomBtn').addEventListener('click', function () {
       var pool = REG.filter(function (d) { return d.id !== (current && current.def.id); });
       if (!pool.length) pool = REG;
