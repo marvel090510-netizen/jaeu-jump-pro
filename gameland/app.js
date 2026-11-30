@@ -8,7 +8,7 @@
   'use strict';
 
   var LS_KEY = 'jaeu.gameland.v1';
-  var VERSION = '3.2';
+  var VERSION = '3.3';
 
   /* ---------------- 저장 ---------------- */
   var DEFAULT_STATE = {
@@ -1329,6 +1329,16 @@
 
   /* ---------------- 패치노트 ---------------- */
   var NOTES = '' +
+    '<h4>v3.3 — 🎳 네온 스트라이크 볼링 · 🎱 네온 핀볼 · 🔤 네온 초성 퀴즈 · 🏔️ 네온 타워 클라임 4종 합류 🎉 (총 36종)</h4>' +
+    '<ul>' +
+    '<li>🎳 <b>네온 스트라이크 볼링</b> — 10프레임 정식 볼링. 32종을 넘어 <b>36종 돌파</b>! 드래그로 자리·파워·커브 스핀을 정해 스트라이크를 노려요</li>' +
+    '<li>🎱 <b>네온 핀볼</b> — 좌우 터치로 플리퍼를 쳐서 네온 범퍼를 맞히는 핀볼 아케이드. 롤오버 3개를 전부 켜면 <b>멀티볼</b>, 콤보 배수 최대 <b>×3.0</b></li>' +
+    '<li>🔤 <b>네온 초성 퀴즈</b> — 초성만 보고 단어를 맞히는 10문제 스피드 퀴즈. 12초 제한 · 정답 +100 + 시간 보너스 · 연속 정답 콤보 최대 <b>×3.0</b> · 힌트 3개</li>' +
+    '<li>🏔️ <b>네온 타워 클라임</b> — 자동 점프로 끝없이 오르는 네온 타워. 발판 가운데 착지하면 <b>PERFECT</b> 콤보 보너스 · 무너지는 발판 · 움직이는 발판 · 스프링 · 드론 밟기</li>' +
+    '<li>🎯 <b>4종 모두 실시간 캔버스 프리뷰</b> · 포털 최고 기록 · 코인 최대 40 지급 · 사운드 포털 🔇 연동</li>' +
+    '<li>👆 폰: 터치·드래그 조작 + 화면 ⏸ 버튼 · ⌨️ PC: 키보드 조작, <b>P/Esc</b> 일시정지(입력창 포커스 시 키 미가로챔)</li>' +
+    '<li>🏷 36종 돌파 기념 <b>NEW</b> 배지를 네온 스매시 배드민턴에서 새 4종으로 이동 · 허브 CTA도 네온 핀볼로 교체</li>' +
+    '</ul>' +
     '<h4>v3.2 — 🏸 네온 스매시 배드민턴: 셔틀콕 랠리 신작 🎉 (총 32종)</h4>' +
     '<ul>' +
     '<li>🏸 <b>네온 스매시 배드민턴</b> — 사이드뷰 <b>60fps 네온 배드민턴</b>. 31종을 넘어 <b>32종 돌파</b>!</li>' +
@@ -1656,7 +1666,7 @@
     });
 
     // 히어로 버튼
-    document.getElementById('glFeaturedPlay').addEventListener('click', function () { openGame('badminton', true); });
+    document.getElementById('glFeaturedPlay').addEventListener('click', function () { openGame('pinball', true); });
     document.getElementById('glRandomBtn').addEventListener('click', function () {
       var pool = REG.filter(function (d) { return d.id !== (current && current.def.id); });
       if (!pool.length) pool = REG;

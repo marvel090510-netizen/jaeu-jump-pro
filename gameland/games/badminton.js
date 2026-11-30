@@ -2412,7 +2412,6 @@
     accent: '#ff5fd0',
     desc: '60fps 사이드뷰 네온 배드민턴. VS AI 3단계(루키·프로·마스터) · 2인 로컬 · 11점 3판 2선승/7점 단판 · 셔틀콕 공기저항 물리 · 하이클리어/드라이브/점프 스매시 · SMASH 게이지 네온 라이트닝 · 네트 걸림과 코트 IN/OUT 판정.',
     keywords: '배드민턴 badminton 셔틀콕 스포츠 스매시 smash 랠리 rally 네트 2인 대전 AI 테니스 라켓',
-    isNew: true,
     best: function (v) { return U.num(v) + '점'; },
     bestBetter: function (v, cur) { return v > cur; },
     preview: preview,
