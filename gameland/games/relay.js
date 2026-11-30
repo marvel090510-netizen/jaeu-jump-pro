@@ -2341,7 +2341,7 @@
     accent: '#ffd166',
     desc: '6종 네온 아레나에서 3스테이지를 잇달아 돌파하는 릴레이. 탄막 회피·스나이프·바운스·리듬·체인·보스 코어를 오늘의 데일리(날짜 고정) 또는 프리 랜덤 투어로, 콤보 배수 ×3.0과 +3초 배턴 보너스.',
     keywords: '릴레이 relay 메들리 챌린지 데일리 데일리릴레이 투어 아레나 탄막 스나이프 바운스 리듬 체인 보스 코어 그랜드 챔피언 마스터',
-    isNew: true,
+    isNew: false,
     best: function (v) { return U.num(v) + '점'; },
     bestBetter: function (v, cur) { return v > cur; },
     preview: preview,

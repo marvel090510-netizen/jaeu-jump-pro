@@ -8,7 +8,7 @@
   'use strict';
 
   var LS_KEY = 'jaeu.gameland.v1';
-  var VERSION = '3.0';
+  var VERSION = '3.1';
 
   /* ---------------- 저장 ---------------- */
   var DEFAULT_STATE = {
@@ -1329,6 +1329,23 @@
 
   /* ---------------- 패치노트 ---------------- */
   var NOTES = '' +
+    '<h4>v3.1 — ⛳ 네온 미니 골프: 9홀 네온 투어 신작 🎉 (총 31종 · 시즌 2 개막)</h4>' +
+    '<ul>' +
+    '<li>⛳ <b>네온 미니 골프</b> — 9개 <b>수제 네온 코스</b>를 공략하는 60fps 물리 미니 골프. 30종을 넘어 <b>31종 돌파</b>! 전체 <b>PAR 27</b></li>' +
+    '<li>👆 <b>슬링샷 드래그 조준</b> — 공을 뒤로 당겼다 놓으면 <b>반대 방향</b>으로 퍼팅. 당긴 거리만큼 파워가 차고, 다시 원점으로 되돌리면 조준 취소</li>' +
+    '<li>🎯 <b>반사 1회 점선 궤적 미리보기</b> — 벽에 튕기는 지점까지 점선으로 예측. 반사 지점은 황금 링, 컵에 들어갈 각이면 민트 링으로 알려 줘요</li>' +
+    '<li>1️⃣ <b>직선 워밍업</b>(PAR 2) 직선 퍼팅 감각부터 · 2️⃣ <b>90° 뱅크 샷</b>(PAR 3) 벽을 타고 도는 두 번의 꺾임</li>' +
+    '<li>3️⃣ <b>움직이는 범퍼</b>(PAR 3) 좌우로 흔들리는 3개 범퍼 · 4️⃣ <b>감속 네온 늪</b>(PAR 3) 보라 벙커에 빠지면 공이 붙잡혀요</li>' +
+    '<li>5️⃣ <b>부스트 가속 패드</b>(PAR 2) 민트 화살표 패드에 올리면 확 가속 · 6️⃣ <b>듀얼 워프 포탈</b>(PAR 3) 소용돌이에 들어가면 위쪽으로 순간이동</li>' +
+    '<li>7️⃣ <b>개폐 레이저 게이트</b>(PAR 4) 빨간 빔이 꺼지는 타이밍에 통과 · 8️⃣ <b>S자 미로 핀볼 반사</b>(PAR 3) 세 개의 선반과 핀볼 범퍼</li>' +
+    '<li>9️⃣ <b>챔피언십 복합</b>(PAR 4) 레이저 · 움직이는 범퍼 · 벙커 · 좁은 게이트 총집합</li>' +
+    '<li>🧲 <b>자석 캡처 & 립아웃</b> — 느리게 지나가면 컵이 빨아들이고, 너무 빠르면 <b>LIP OUT</b>으로 튕겨 나가요</li>' +
+    '<li>🏅 <b>HOLE IN ONE / EAGLE / BIRDIE / PAR / BOGEY</b> 네온 배너 + 색종이 폭죽 + 깃발 들림 연출 · 코스마다 <b>💎 네온 젬 +50점</b></li>' +
+    '<li>📊 <b>9홀 스코어카드</b> — 홀별 PAR·타수·오버/언더·점수와 <b>총 타수 vs PAR 27</b>, 최고 기록(localStorage) 저장 · 점수에 따라 코인 최대 40 지급</li>' +
+    '<li>🔊 WebAudio 합성음: 퍼팅 톡 · 벽 팅 · 범퍼 팅 · 부스트 슝 · 워프 뾰롱 · 늪 스르륵 · 젬 딸랑 · 컵 인 팡파르 (포털 🔇 연동)</li>' +
+    '<li>⌨️ PC 키보드 <b>←→ 각도 · ↑↓ 파워 · Space 샷 · R 리셋 · P/Esc 일시정지</b>(입력창 포커스 시 키 미가로챔) · 드래그 퍼팅은 마우스·터치 모두</li>' +
+    '<li>🏷 31종 돌파 기념 <b>NEW</b> 배지를 네온 릴레이에서 미니 골프로 이동 · 허브 CTA도 골프로 교체</li>' +
+    '</ul>' +
     '<h4>v3.0 — 👑 네온 릴레이 챌린지: 마스터 투어 신작 🎉 (총 30종 · 시즌 1 피날레)</h4>' +
     '<ul>' +
     '<li>👑 <b>네온 릴레이 챌린지: 마스터 투어</b> — 6종 <b>네온 마이크로 아레나</b> 중 3스테이지를 잇달아 돌파하는 <b>릴레이 메들리</b>. 29종을 넘어 <b>30종 돌파</b>!</li>' +
@@ -1625,7 +1642,7 @@
     });
 
     // 히어로 버튼
-    document.getElementById('glFeaturedPlay').addEventListener('click', function () { openGame('relay', true); });
+    document.getElementById('glFeaturedPlay').addEventListener('click', function () { openGame('golf', true); });
     document.getElementById('glRandomBtn').addEventListener('click', function () {
       var pool = REG.filter(function (d) { return d.id !== (current && current.def.id); });
       if (!pool.length) pool = REG;
