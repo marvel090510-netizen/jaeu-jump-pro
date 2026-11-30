@@ -300,7 +300,6 @@
       waitT: 0, slowmo: 0, t: 0, shake: 0,
       bannerT: 0, hintT: 0, aimIntro: true, ended: false
     };
-    var storeUsed = false;
 
     var W = 390, H = 600, dpr = 1, horizon = 260, focal = 1200, zoomS = 1;
     var alive = true, raf = 0, lastTs = 0;
@@ -1104,7 +1103,6 @@
     elStartBtn.addEventListener('click', function () { startGame(); });
 
     /* -------- 키보드 -------- */
-    var HOLD_KEY = false;
     function typingTarget(e) {
       var t = e.target;
       if (!t) return false;
@@ -1969,17 +1967,24 @@
       opts = opts || {};
       var T = G.target;
       if (!T) return null;
+      var coarse = !!opts.coarse;
       var best = { d: 1e9, pitch: G.pitch, yaw: G.yaw, x: 0, y: 0 };
-      var coarse = !!(opts && opts.coarse);
-      var pMin = -0.02, pMax = 0.52, pStep = coarse ? 0.012 : 0.003;
-      var yMin = -0.05, yMax = 0.05, yStep = coarse ? 0.01 : 0.0025;
-      for (var yy = yMin; yy <= yMax + 1e-9; yy += yStep) {
-        for (var pp = pMin; pp <= pMax + 1e-9; pp += pStep) {
-          var sim = simulate(power, pp, yy, G.dist);
-          if (sim.z < G.dist - 0.4) continue;
-          var d = Math.sqrt(Math.pow(sim.x - T.x, 2) + Math.pow(sim.y - T.y, 2));
-          if (d < best.d) { best.d = d; best.pitch = pp; best.yaw = yy; best.x = sim.x; best.y = sim.y; }
+      function scan(pMin, pMax, pStep, yMin, yMax, yStep) {
+        for (var yy = yMin; yy <= yMax + 1e-9; yy += yStep) {
+          for (var pp = pMin; pp <= pMax + 1e-9; pp += pStep) {
+            var sim = simulate(power, pp, yy, G.dist);
+            if (sim.z < G.dist - 0.4) continue;
+            var d = Math.sqrt(Math.pow(sim.x - T.x, 2) + Math.pow(sim.y - T.y, 2));
+            if (d < best.d) { best.d = d; best.pitch = pp; best.yaw = yy; best.x = sim.x; best.y = sim.y; }
+          }
         }
+      }
+      scan(-0.02, 0.52, coarse ? 0.012 : 0.006, -0.05, 0.05, coarse ? 0.01 : 0.005);
+      if (!coarse) {
+        var p0 = best.pitch, y0 = best.yaw;
+        scan(p0 - 0.008, p0 + 0.008, 0.0012, y0 - 0.006, y0 + 0.006, 0.0015);
+        p0 = best.pitch; y0 = best.yaw;
+        scan(p0 - 0.0015, p0 + 0.0015, 0.00025, y0 - 0.0018, y0 + 0.0018, 0.0003);
       }
       return best;
     }
