@@ -2249,7 +2249,10 @@
       ctx.font = '900 10px ' + FONT;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillStyle = '#ffd9f4';
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = 'rgba(30,4,26,.85)';
+      ctx.strokeText('NEON FEAST ×2.5 · ' + G.fever.toFixed(1) + 's', VW / 2, gy + 7);
+      ctx.fillStyle = '#fff3fb';
       ctx.fillText('NEON FEAST ×2.5 · ' + G.fever.toFixed(1) + 's', VW / 2, gy + 7);
     }
 
@@ -2262,7 +2265,7 @@
       var col = G.bannerKind === 'fever' ? '#ff9de8' : (G.bannerKind === 'vip' ? '#ffd166' : '#9df0ff');
       ctx.save();
       ctx.globalAlpha = alpha;
-      ctx.translate(VW / 2, 300);
+      ctx.translate(VW / 2, 322);
       ctx.scale(sc, sc);
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
