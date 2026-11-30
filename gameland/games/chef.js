@@ -2568,6 +2568,7 @@
             stack: G.stack.map(function (s) { return { ing: s.ing, golden: s.golden, burnt: s.burnt, cook: Math.round(s.cook * 100) / 100 }; }),
             customers: cs, over: G.over, best: store.best, coin: G.coin,
             flipReady: flipCandidate() >= 0,
+            bannerT: Math.round(G.bannerT * 100) / 100, bannerTxt: G.bannerTxt, bannerDur: G.bannerDur,
             startOpen: !startEl.hidden, overVisible: !overEl.hidden, pauseVisible: !pauseVeil.hidden,
             geom: { w: CSSW, h: CSSH, scale: Math.round(SC * 1000) / 1000, ox: Math.round(OX), oy: Math.round(OY) },
             pads: Array.prototype.map.call(pad.querySelectorAll('button'), function (b) {
