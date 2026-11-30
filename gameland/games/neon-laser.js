@@ -1879,7 +1879,7 @@
     icon: '🔦',
     genre: 'puzzle',
     badge: '레이저 퍼즐',
-    isNew: true,
+    isNew: false,
     accent: '#7ef9ff',
     desc: '거울을 돌리고 프리즘을 옮겨 레이저로 모든 크리스탈을 밝혀라! 콤보로 FEVER, 5스테이지마다 보스 코어 등장.',
     keywords: '네온 레이저 반사 퍼즐 거울 프리즘 크리스탈 빛 퍼즐 타임어택 레이저 puzzle mirror prism',

@@ -2007,7 +2007,7 @@
     icon: '🎨',
     genre: 'action',
     badge: '영역 점령',
-    isNew: true,
+    isNew: false,
     accent: '#00f0ff',
     desc: '네온 커서로 선을 긋고 감싸서 땅을 차지! 라이벌 페인터의 꼬리를 끊고 보스를 쓰러뜨려 목표 점령률을 달성하세요.',
     keywords: '네온 땅따먹기 영역 점령 페이퍼리오 io territory paper paint 점령전',

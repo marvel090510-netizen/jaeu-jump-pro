@@ -8,7 +8,7 @@
   'use strict';
 
   var LS_KEY = 'jaeu.gameland.v1';
-  var VERSION = '3.8';
+  var VERSION = '3.9';
 
   /* ---------------- 저장 ---------------- */
   var DEFAULT_STATE = {
@@ -323,7 +323,10 @@
       build: function () {
         tone({ freq: 300, to: 620, dur: 0.11, type: 'square', gain: 0.07 });
         tone({ freq: 900, dur: 0.09, type: 'triangle', gain: 0.06, delay: 0.08 });
-      }
+      },
+      /* v3.9 · 외부 제작 모듈이 쓰는 이름 호환 별칭 (score·over) */
+      score: function () { api.coin(); },
+      over: function () { api.lose(); }
     };
     return api;
   })();
@@ -457,10 +460,35 @@
   var REG = [];
   var REG_MAP = {};
 
+  /* v3.9 — 외부 제작 모듈 자동 정규화
+     · 다른 AI가 만든 모듈은 name/accents/genre 표기가 제각각이라 그대로 두면
+       카드 제목이 비거나 장르 탭에서 사라진다. 등록 시점에 한 번 맞춰 준다. */
+  var GENRE_ALIAS = {
+    'sports': '스포츠', 'sport': '스포츠', '스포츠': '스포츠',
+    'action': 'action', 'arcade': 'action', '액션': 'action',
+    'shooter': 'action', '슈팅': 'action', '액션·아케이드': 'action',
+    '아케이드': 'action', '아케이드 · 원버튼': 'action', '아케이드·원버튼': 'action',
+    'puzzle': 'puzzle', '퍼즐': 'puzzle', '수집·전략': 'puzzle', '전략': 'puzzle',
+    'board': 'board', '보드': 'board', '보드·전략': 'board',
+    'speed': 'speed', '스피드': 'speed',
+    '방치/타이쿤': '방치/타이쿤', '방치': '방치/타이쿤', 'idle': '방치/타이쿤',
+    '2인 파티': '2인 파티', 'party': '2인 파티', '파티': '2인 파티'
+  };
+
+  function normGenre(g) {
+    var k = String(g || '').trim();
+    if (!k) return 'etc';
+    if (GENRES[k]) return k;
+    var hit = GENRE_ALIAS[k] || GENRE_ALIAS[k.toLowerCase()];
+    return hit && GENRES[hit] ? hit : 'etc';
+  }
+
   function register(def) {
     if (!def || !def.id) throw new Error('gameDef.id 가 필요합니다');
     if (REG_MAP[def.id]) { console.warn('[GameLand] 이미 등록된 게임:', def.id); return; }
-    def.genre = def.genre || 'etc';
+    def.title = def.title || def.name || def.id;
+    def.genre = normGenre(def.genre);
+    if (!def.accent && def.accents) def.accent = Array.isArray(def.accents) ? def.accents[0] : def.accents;
     def.accent = def.accent || (GENRES[def.genre] && GENRES[def.genre].color) || '#3ee7ff';
     def.keywords = def.keywords || '';
     def.best = def.best || function (v) { return U.num(v); };
@@ -1309,6 +1337,8 @@
   }
 
   function makeApi(def) {
+    /* v3.9 — 한 판 코인 상한 40을 포털에서도 강제 (게임이 빠뜨려도 경제가 안 틀어지게) */
+    var sessionCoins = 0;
     var api = {
       gameId: def.id,
       version: VERSION,
@@ -1317,17 +1347,27 @@
       fx: FX,
       U: U,
       toast: toast,
-      addCoins: addCoins,
+      addCoins: function (n, label) {
+        var room = 40 - sessionCoins;
+        var want = Math.round(n || 0);
+        if (want > 0 && room <= 0) return;
+        var give = want > 0 ? Math.min(want, room) : want;
+        if (want > 0) sessionCoins += give;
+        addCoins(give, label);
+      },
       addPlay: function () { addPlay(def.id); },
       getBest: function () { return getBest(def.id); },
       setBest: function (v) { return setBest(def.id, v); },
       bestLabel: function (v) { return def.best(v); },
       back: function () { location.hash = '#/'; },
+      exit: function () { location.hash = '#/'; },
+      close: function () { location.hash = '#/'; },
       setPauseHandler: function (fn) { pauseHandler = (typeof fn === 'function') ? fn : null; }
     };
     try {
-      Object.defineProperty(api, 'paused', { get: function () { return gamePaused; }, enumerable: true });
+      Object.defineProperty(api, 'paused',{ get: function () { return gamePaused; }, enumerable: true });
       Object.defineProperty(api, 'soundOn', { get: function () { return state.sound !== false; }, enumerable: true });
+      Object.defineProperty(api, 'best', { get: function () { return getBest(def.id); }, enumerable: true });
     } catch (e) { /* 구형 브라우저 */ }
     return api;
   }
@@ -1394,6 +1434,19 @@
 
   /* ---------------- 패치노트 ---------------- */
   var NOTES = '' +
+    '<h4>v3.9 — 🎾 대기 신작 7종 + 🏂 스노우보드 대개편 · 50종 → 57종!</h4>' +
+    '<ul>' +
+    '<li>🎾 <b>네온 테니스 그랜드슬램</b>(뮤즈) — 드래그로 이동·타이밍 스윙. 스매시·로브·드롭샷, 실제 15/30/40 듀스 스코어, 3게임 선취, 3연속 랠리 승리 → 🔥 FEVER</li>' +
+    '<li>🧩 <b>네온 육각 머지 퍼즐</b>(뮤즈) — 같은 육각 타일 3개를 맞붙여 상위 타일로. 연쇄 체인·폭탄·무지개 타일로 보드 비우기</li>' +
+    '<li>🛸 <b>네온 탄막 보스 러시</b>(뮤즈) — 보스 3연전의 부채꼴·나선·레이저 탄막을 피하고 반격. 그레이즈 콤보 ×3.0, FEVER에 대미지·점수 ×2</li>' +
+    '<li>🥌 <b>네온 컬링 마스터</b>(말동무의 친구) — 4엔드 컬링 v2. AI 3단계·2인 번갈아 대전, 스위핑·컬, 🎯버튼/💥테이크아웃 2연속 → 🔥 FEVER 2샷 + 하우스 충돌 슬로모션</li>' +
+    '<li>🏴‍☠️ <b>네온 해적선 대포 해전</b> — 드래그로 각도·파워, 바람·파도 보정, 화약통 크리티컬, 3연속 명중 FEVER. 웨이브·요새·크라켄 보스</li>' +
+    '<li>🧲 <b>극성 코어</b> — 떨어지는 오브의 극성을 내 코어와 맞춰 흡수하는 원버튼 아케이드. 탭으로 극성 반전, 콤보 → FEVER</li>' +
+    '<li>⚡ <b>네온 전력망</b> — 코어 발전소에서 송전선을 이어 도시 수요와 위기 이벤트를 해결하는 실시간 전략 퍼즐</li>' +
+    '<li>🏂 <b>스노우보드 대개편</b>(키링 원작) — 3코스 → <b>무한 스테이지</b>로. 웨이브·예티 보스·눈사태·아이템·스테이지별 난이도, 콤보 배수 ×5, FEVER ×2~3</li>' +
+    '<li>🏷 <b>NEW</b> 배지는 이번 7종에만 · 57종 돌파 기념 허브 문구·통계 갱신</li>' +
+    '<li>🧪 검증 — 1280×800 · 800×1280 · 390×844에서 8종 모두 시작·핵심 조작·일시정지·종료·허브 복귀 실플레이, 콘솔/페이지 에러·404·가로 넘침 0건</li>' +
+    '</ul>' +
     '<h4>v3.8 — 🎉 신작 9종 대거 합류 · 41종 → 50종 돌파! (하크 6 · 모아 · 키링 · 아리)</h4>' +
     '<ul>' +
     '<li>🚓 <b>네온 추격 드리프트</b>(하크) — 경찰을 따돌리는 탑다운 네온 추격 레이싱. 가장자리 드리프트로 콤보·FEVER 질주, 체크포인트·라이벌·니트로·실드·자석</li>' +

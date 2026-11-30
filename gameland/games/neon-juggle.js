@@ -1877,7 +1877,7 @@
     icon: '🤹',
     genre: 'action',
     badge: '물리 저글링',
-    isNew: true,
+    isNew: false,
     accent: '#ff2bd6',
     desc: '떨어지는 네온 공·곤봉·횃불을 탭으로 띄워라! 골든 존 PERFECT로 콤보를 쌓아 FEVER, 5스테이지마다 단장 보스.',
     keywords: '네온 서커스 저글링 저글링 공 던지기 서커스 물리 콤보 저글 juggling circus',

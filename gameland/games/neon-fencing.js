@@ -1962,7 +1962,7 @@
     icon: '🤺',
     genre: '스포츠',
     badge: '펜싱 대전',
-    isNew: true,
+    isNew: false,
     accent: '#2bf3ff',
     desc: '거리를 재고, 빨간 링이 닫힐 때 패리! 리포스트·플레슈로 AI 검객들을 꺾고 5경기마다 등장하는 챔피언에 도전하라.',
     keywords: '네온 펜싱 듀얼 검객 패리 런지 플레슈 대전 스포츠 fencing duel parry',

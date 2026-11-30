@@ -1964,7 +1964,7 @@
     icon: '🚂',
     genre: 'puzzle',
     badge: '철도 퍼즐',
-    isNew: true,
+    isNew: false,
     accent: '#00f0ff',
     desc: '분기점을 탭해 네온 열차를 같은 색 역으로! 급행·골든 열차와 러시아워를 콤보와 FEVER로 돌파하라.',
     keywords: '네온 선로 스위치 철도 라우팅 퍼즐 기차 열차 분기점 역 퍼즐 train railway switch',

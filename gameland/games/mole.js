@@ -848,7 +848,7 @@
     genre: 'speed',
     badge: '두더지 잡기',
     accent: '#ffb36b',
-    isNew: true,
+    isNew: false,
     desc: '구멍에서 올라온 두더지를 탭해서 잡아요. 콤보 배수 ×3.0, 황금 두더지 40점, 헬멧은 두 번! 폭탄을 치면 -4초. 45초 스피드 아케이드.',
     keywords: '두더지 whack a mole 망치 탭 반응속도 콤보 황금 폭탄 아케이드 네온',
     best: function (v) { return U.num(v) + '점'; },

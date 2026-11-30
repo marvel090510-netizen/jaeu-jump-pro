@@ -1321,7 +1321,7 @@
     emoji: '📦',
     genre: 'speed',
     badge: '물류 분류',
-    isNew: true,
+    isNew: false,
     accent: '#48f5ff',
     desc: '컨베이어 화물을 전자·생화·냉동 레인에 분류하세요. 8연속 분류로 FEVER TIME, 검수 드론 보스와 교대별 난이도 상승!',
     keywords: '네온 화물 분류소 컨베이어 물류 분류 속도 퍼즐 네온 cargo sorting conveyor parcel logistics',

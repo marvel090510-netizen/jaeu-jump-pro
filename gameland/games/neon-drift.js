@@ -1880,7 +1880,7 @@
     icon: '🚓',
     genre: 'action',
     badge: '경찰 추격 레이싱',
-    isNew: true,
+    isNew: false,
     accent: '#00f0ff',
     desc: '경찰을 따돌리며 네온 도심을 질주! 가장자리 드리프트로 콤보를 쌓고 체크포인트를 통과해 도주하세요. 니트로·실드·자석 아이템과 FEVER 질주.',
     keywords: '네온 추격 드리프트 경찰 추격전 레이싱 드리프트 자동차 질주 도주 카체이스 racing drift police chase',
