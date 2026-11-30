@@ -1325,7 +1325,7 @@
     emoji: '🏓',
     genre: '스포츠',
     badge: '스포츠',
-    isNew: true,
+    isNew: false,
     accent: '#3ee7ff',
     desc: '원근 네온 탁구대 · 스와이프 커브 스핀·스매시 · 바운드/네트 물리 · AI 3단계 · 11점제 듀스 · 랠리 피버',
     keywords: '탁구 핑퐁 스포츠 스매시 커브 스핀 AI 11점 듀스 랠리 피버 네온 table tennis pingpong',

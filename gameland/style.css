@@ -118,6 +118,8 @@ b,strong{font-weight:800}
 .gl-icon-btn-note em{font-style:normal;font-size:10.5px;color:var(--ink-dim);letter-spacing:.02em}
 .gl-icon-btn-sm{width:30px;height:30px;border-radius:9px;font-size:13px}
 .gl-icon-btn.is-off{opacity:.55}
+.gl-icon-btn[hidden]{display:none!important}
+.gl-icon-btn.is-on{background:rgba(255,209,102,.18);border-color:rgba(255,209,102,.6);box-shadow:0 0 12px rgba(255,209,102,.35)}
 
 /* ---------- 히어로 ---------- */
 .gl-hero{

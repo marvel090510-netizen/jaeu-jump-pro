@@ -1575,7 +1575,7 @@
     emoji: '⛏️',
     genre: '방치/타이쿤',
     badge: '방치·타이쿤',
-    isNew: true,
+    isNew: false,
     accent: '#3ee7ff',
     desc: '코어 탭 채굴 · 자동 드론·플라즈마 레이저 · 4종 업그레이드 · 코어 각성 ×1.5 · 황금 캡슐 · 90초/프리',
     keywords: '방치 타이쿤 채굴 코어 드론 레이저 업그레이드 각성 프레스티지 광산 미니게임 아이들 idle miner',

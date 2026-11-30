@@ -1435,7 +1435,7 @@
     emoji: '🚙',
     genre: '2인 파티',
     badge: '2인 파티',
-    isNew: true,
+    isNew: false,
     accent: '#ff56d1',
     desc: '1P vs AI 서바이벌 · 같은 기기 2인 대전(상단 P2/하단 P1 스틱) · 줄어드는 서든데스 링 · 부스터 · 자석/슈퍼범퍼/실드',
     keywords: '범퍼카 파티 2인 대전 서바이벌 아레나 부스터 넉백 자석 슈퍼범퍼 실드 링 네온 bumper party',

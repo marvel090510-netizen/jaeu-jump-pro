@@ -8,7 +8,7 @@
   'use strict';
 
   var LS_KEY = 'jaeu.gameland.v1';
-  var VERSION = '3.7';
+  var VERSION = '3.8';
 
   /* ---------------- 저장 ---------------- */
   var DEFAULT_STATE = {
@@ -1254,8 +1254,62 @@
   }
 
   /* ---------------- 게임 무대 ---------------- */
+  /* v3.8 — 게임 일시정지 규격
+     · api.paused  : 포털이 관리하는 현재 일시정지 상태(읽기 전용)
+     · api.setPauseHandler(fn) : 일시정지 토글을 게임이 직접 처리(있으면 포털 ⏸ 버튼이 이를 호출)
+     · 핸들러가 없고 inst.pause/resume 이 있으면 포털이 그것을 호출 */
+  var gamePaused = false;
+  var pauseHandler = null;
+
+  function pauseSupported() {
+    if (pauseHandler) return true;
+    return !!(current && current.inst && typeof current.inst.pause === 'function');
+  }
+
+  function syncPauseBtn() {
+    var btn = document.getElementById('glStagePauseBtn');
+    var ico = document.getElementById('glStagePauseIco');
+    if (btn) {
+      btn.setAttribute('aria-pressed', gamePaused ? 'true' : 'false');
+      btn.title = gamePaused ? '계속하기' : '일시정지';
+      btn.classList.toggle('is-on', !!gamePaused);
+    }
+    if (ico) ico.textContent = gamePaused ? '▶' : '⏸';
+  }
+
+  function resetPauseState() {
+    gamePaused = false;
+    pauseHandler = null;
+    var btn = document.getElementById('glStagePauseBtn');
+    if (btn) { btn.hidden = true; btn.classList.remove('is-on'); btn.setAttribute('aria-pressed', 'false'); }
+    syncPauseBtn();
+  }
+
+  function refreshPauseBtn() {
+    var btn = document.getElementById('glStagePauseBtn');
+    gamePaused = false;
+    if (btn) btn.hidden = !pauseSupported();
+    syncPauseBtn();
+  }
+
+  function setGamePaused(v) {
+    if (!current) return;
+    v = !!v;
+    if (gamePaused === v) { syncPauseBtn(); return; }
+    gamePaused = v;
+    syncPauseBtn();
+    var h = pauseHandler;
+    if (h) { try { h(v); } catch (e) { console.warn('[GameLand] pauseHandler', e); } return; }
+    var inst = current.inst;
+    if (!inst) return;
+    try {
+      if (v && typeof inst.pause === 'function') inst.pause();
+      else if (!v && typeof inst.resume === 'function') inst.resume();
+    } catch (e) { console.warn('[GameLand] pause', e); }
+  }
+
   function makeApi(def) {
-    return {
+    var api = {
       gameId: def.id,
       version: VERSION,
       el: stageBody,
@@ -1268,8 +1322,14 @@
       getBest: function () { return getBest(def.id); },
       setBest: function (v) { return setBest(def.id, v); },
       bestLabel: function (v) { return def.best(v); },
-      back: function () { location.hash = '#/'; }
+      back: function () { location.hash = '#/'; },
+      setPauseHandler: function (fn) { pauseHandler = (typeof fn === 'function') ? fn : null; }
     };
+    try {
+      Object.defineProperty(api, 'paused', { get: function () { return gamePaused; }, enumerable: true });
+      Object.defineProperty(api, 'soundOn', { get: function () { return state.sound !== false; }, enumerable: true });
+    } catch (e) { /* 구형 브라우저 */ }
+    return api;
   }
 
   function setStageTitle(def) {
@@ -1304,6 +1364,7 @@
       return;
     }
     current.inst = inst;
+    refreshPauseBtn();
     syncStats();
     if (location.hash !== '#/' + id) {
       routeLock = true;
@@ -1316,6 +1377,7 @@
     if (!current) return;
     try { if (current.inst && typeof current.inst.destroy === 'function') current.inst.destroy(); } catch (e) { console.warn(e); }
     current = null;
+    resetPauseState();
     stage.hidden = true;
     stageBody.textContent = '';
     app.classList.remove('is-hidden');
@@ -1332,6 +1394,21 @@
 
   /* ---------------- 패치노트 ---------------- */
   var NOTES = '' +
+    '<h4>v3.8 — 🎉 신작 9종 대거 합류 · 41종 → 50종 돌파! (하크 6 · 모아 · 키링 · 아리)</h4>' +
+    '<ul>' +
+    '<li>🚓 <b>네온 추격 드리프트</b>(하크) — 경찰을 따돌리는 탑다운 네온 추격 레이싱. 가장자리 드리프트로 콤보·FEVER 질주, 체크포인트·라이벌·니트로·실드·자석</li>' +
+    '<li>🔦 <b>네온 레이저 반사 퍼즐</b>(하크) — 거울·프리즘·스플리터·포털로 레이저를 꺾어 크리스탈을 밝히는 타임어택 퍼즐. 절차 생성 레벨 + 5스테이지마다 보스 코어</li>' +
+    '<li>🎨 <b>네온 땅따먹기</b>(하크) — 선을 그어 감싼 땅을 차지하는 영역 점령전. 라이벌 꼬리 끊기·보스·점령률 목표</li>' +
+    '<li>🚂 <b>네온 선로 스위치</b>(하크) — 분기점을 탭해 색깔 열차를 같은 색 역으로 보내는 철도 라우팅 퍼즐. 급행·골든 열차·러시아워</li>' +
+    '<li>🤹 <b>네온 서커스 저글링</b>(하크) — 공·곤봉·횃불을 탭으로 되받아 콤보를 잇는 물리 저글링. <b>1스테이지 난이도 완화</b>(중력·출현 간격·받기 판정 폭)로 첫 판이 더 쾌적해졌어요</li>' +
+    '<li>🤺 <b>네온 펜싱 듀얼</b>(하크) — 거리 재기·런지·패리·리포스트·플레슈. AI 검객 4종과 5경기마다 챔피언</li>' +
+    '<li>📦 <b>네온 화물 분류소</b>(모아) — 컨베이어 화물을 전자·생화·냉동 레인으로 분류하는 속도 퍼즐. 8연속 분류 → FEVER TIME, 검수 드론 보스</li>' +
+    '<li>🏂 <b>네온 스노우보드 슬라럼</b>(키링) — 3코스 설산 질주. 깃발 게이트·트릭 점프·부스트·콤보</li>' +
+    '<li>🔨 <b>네온 두더지 FEVER</b>(아리) — 퀄리티업! <b>8콤보 → 🔥 FEVER TIME</b>(6초 점수 2배 + 테두리 네온 글로우 + 황금 두더지 확률 UP) · 타격마다 <b>2중 충격파 링·관통 스파크·망치 궤적·타격 별·화면 펀치 줌</b></li>' +
+    '<li>⏸ <b>포털 일시정지 신규</b> — 무대 상단 <b>⏸ 버튼</b>으로 어떤 게임이든 바로 멈추고 이어서 하기. 탭을 벗어나면 자동 일시정지</li>' +
+    '<li>🏷 50종 돌파 기념 <b>NEW</b> 배지는 이번 9종에만 · 허브 CTA도 스노우보드로 교체 · 장르 탭에 <b>스피드</b> 추가</li>' +
+    '<li>🧪 검증 — 1280×800 · 800×1280 · 390×844에서 9종 모두 시작·핵심 조작·일시정지·종료·허브 복귀 실플레이, 콘솔/페이지 에러·404·가로 넘침 0건</li>' +
+    '</ul>' +
     '<h4>v3.7 — ⛏️ 네온 코어 채굴단 · 🏓 네온 스매시 탁구 · 🚙 네온 범퍼카 아레나 3종 동시 출시 🎉 (총 41종)</h4>' +
     '<ul>' +
     '<li>⛏️ <b>네온 코어 채굴단: 방치형 타이쿤</b> — 38종을 넘어 <b>41종</b>! 중앙 회전 네온 코어를 두드려 채굴하는 방치형 타이쿤. 코어가 <b>시안 → 에메랄드 → 마젠타 → 골드 → 프리즘</b>으로 진화</li>' +
@@ -1705,7 +1782,7 @@
     });
 
     // 히어로 버튼
-    document.getElementById('glFeaturedPlay').addEventListener('click', function () { openGame('miner-idle', true); });
+    document.getElementById('glFeaturedPlay').addEventListener('click', function () { openGame('snowboard', true); });
     document.getElementById('glRandomBtn').addEventListener('click', function () {
       var pool = REG.filter(function (d) { return d.id !== (current && current.def.id); });
       if (!pool.length) pool = REG;
@@ -1728,10 +1805,16 @@
     window.addEventListener('hashchange', syncRoute);
     window.addEventListener('resize', function () { if (current && current.inst && current.inst.resize) { try { current.inst.resize(); } catch (e) { } } });
 
-    // 페이지 숨김 시 오디오 정지(백그라운드 소음 방지)
+    // 페이지 숨김 시 자동 일시정지(백그라운드 소음·시간 흐름 방지)
     document.addEventListener('visibilitychange', function () {
-      if (document.hidden && current && current.inst && current.inst.pause) { try { current.inst.pause(); } catch (e) { } }
+      if (!document.hidden || !current) return;
+      if (pauseSupported()) setGamePaused(true);
+      else if (current.inst && current.inst.pause) { try { current.inst.pause(); } catch (e) { } }
     });
+
+    // 무대 일시정지 버튼
+    var stagePauseBtn = document.getElementById('glStagePauseBtn');
+    if (stagePauseBtn) stagePauseBtn.addEventListener('click', function () { setGamePaused(!gamePaused); SFX.tap(); });
 
     syncSound();
     syncStats();
