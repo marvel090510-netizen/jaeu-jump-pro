@@ -865,7 +865,7 @@
       if (G.phase === 'ready' || G.phase === 'over') return;
       G.paused = !G.paused;
       elPause.textContent = G.paused ? '▶' : '⏸';
-      if (G.paused) { banner('일시정지', ''); sfx('click'); }
+      if (G.paused) { sfx('click'); }
       updateHud();
     }
     function onPauseClick() { togglePause(); }
