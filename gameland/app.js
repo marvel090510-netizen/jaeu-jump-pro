@@ -1849,7 +1849,7 @@
     });
 
     // 히어로 버튼
-    document.getElementById('glFeaturedPlay').addEventListener('click', function () { openGame('snowboard', true); });
+    document.getElementById('glFeaturedPlay').addEventListener('click', function () { openGame('shadow-echo', true); });
     document.getElementById('glRandomBtn').addEventListener('click', function () {
       var pool = REG.filter(function (d) { return d.id !== (current && current.def.id); });
       if (!pool.length) pool = REG;
