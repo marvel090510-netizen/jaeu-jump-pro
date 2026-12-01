@@ -270,7 +270,7 @@
     icon: '🧲',
     genre: 'action',
     badge: '원버튼 아케이드',
-    isNew: true,
+    isNew: false,
     accent: A1,
     desc: '떨어지는 오브의 극성을 내 코어와 맞춰 흡수하라. 탭 한 번으로 극성이 뒤집히고, 콤보가 쌓이면 FEVER가 터진다.',
     keywords: '극성 코어 원버튼 탭 흡수 콤보 피버 polarity core one button absorb',

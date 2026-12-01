@@ -1154,7 +1154,7 @@
     genre: '스포츠',
     badge: '테니스 랠리',
     accent: '#22e6ff',
-    isNew: true,
+    isNew: false,
     desc: '아케이드 테니스. 드래그로 이동하고 타이밍 맞춰 스윙 — 스매시·로브·드롭샷으로 AI 라이벌을 꺾고, 3연속 랠리 승리하면 FEVER TIME으로 점수 2배!',
     keywords: '테니스 스포츠 랠리 스매시 그랜드슬램 네온 공 tennis sports rally smash grand slam',
     best: function (v) { return U.num(v) + '점'; },

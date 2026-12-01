@@ -2441,7 +2441,7 @@
     icon: '⚡',
     genre: 'puzzle',
     badge: '전력망 퍼즐',
-    isNew: true,
+    isNew: false,
     accent: ACCENTS[0],
     desc: '코어 발전소에서 송전선을 연결해 네온 도시의 전력 수요와 위기 이벤트를 해결하는 실시간 전략 퍼즐',
     keywords: '전력망 송전선 연결 전력 도시 발전소 퍼즐 전략 neon grid power network',

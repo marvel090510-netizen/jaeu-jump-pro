@@ -2102,7 +2102,7 @@
     desc: '드래그로 각도·파워를 조절해 바람과 파도를 읽고, 적 함대와 크라켄 보스를 격파하세요!',
     accent: '#00f5d4',
     badge: '대포 해전',
-    isNew: true,
+    isNew: false,
     preview,
     create
   };

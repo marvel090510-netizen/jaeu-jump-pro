@@ -1405,7 +1405,7 @@
     genre: 'puzzle',
     accent: '#7dffd4',
     badge: '육각 퍼즐',
-    isNew: true,
+    isNew: false,
     desc: '육각 퍼즐. 같은 타일 3개를 맞붙여 상위 타일로 머지! 연쇄 체인·피버 타임·폭탄·무지개 타일로 보드를 비워라.',
     keywords: '육각 헥사 머지 퍼즐 합치기 타일 2048 hex merge puzzle',
     best: function (v) { return U.num(v) + '점'; },

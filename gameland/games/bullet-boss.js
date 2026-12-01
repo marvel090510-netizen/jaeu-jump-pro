@@ -1580,7 +1580,7 @@
     genre: 'action',
     accent: '#ff5d8f',
     badge: '탄막 슈팅',
-    isNew: true,
+    isNew: false,
     desc: '탄막 슈팅 보스 러시. 보스 3연전의 부채꼴·나선·레이저 탄막을 피하고 반격 — 그레이즈 콤보로 배수 ×3.0, FEVER TIME엔 대미지·점수 ×2.',
     keywords: '탄막 보스 슈팅 우주선 그레이즈 피버 보스러시 bullet boss rush shooter graze fever',
     best: function (v) { return U.num(v) + '점'; },

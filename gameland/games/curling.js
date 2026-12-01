@@ -251,7 +251,7 @@
     genre: '스포츠',
     accent: '#5fffd1',
     badge: '스포츠·2인 대전',
-    isNew: true,
+    isNew: false,
     desc: '스톤을 당겼다 놓아 던지고, 스위핑으로 거리를 맞추는 4엔드 컬링. 버튼 터치·테이크아웃 2연속이면 🔥 FEVER! 혼자서는 AI(3단계)와, 둘이서는 한 화면에서 번갈아 대결해요.',
     keywords: '컬링 스톤 스위핑 하우스 피버 스포츠 2인 대전 한화면 번갈아 네온 말동무의 친구',
     best: function (v) { return v + '점'; },
