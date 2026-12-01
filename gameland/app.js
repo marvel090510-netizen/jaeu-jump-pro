@@ -8,7 +8,7 @@
   'use strict';
 
   var LS_KEY = 'jaeu.gameland.v1';
-  var VERSION = '4.2';
+  var VERSION = '4.3';
 
   /* ---------------- 저장 ---------------- */
   var DEFAULT_STATE = {
@@ -1442,6 +1442,17 @@
 
   /* ---------------- 패치노트 ---------------- */
   var NOTES = '' +
+    '<h4>v4.3 — 🍉🎹 신작 2종 · 68종 → 70종 돌파! (네온 코어 수박 머지 · 네온 피아노 타일: 하이퍼 터치)</h4>' +
+    '<ul>' +
+    '<li>🍉 <b>네온 코어 수박 머지</b> (2,1xx줄) — 네온 유리 탱크에서 같은 단계 코어를 합체시키는 <b>물리 퍼즐</b>. <b>체리 → 블루베리 → 라임 → 레몬 → 오렌지 → 사과 → 피치 → 파인애플 → 멜론 → 수박 → 스타 울트라 코어</b> 11단계 진화</li>' +
+    '<li>💥 <b>스타 버스트</b> — 최고 단계끼리 만나면 대폭발로 소멸하며 <b>+1,500점</b>. 주변 코어를 밀어내 탱크를 정리하는 역전 카드</li>' +
+    '<li>⚡ <b>연쇄 합체 콤보 · FEVER TIME</b> — 1.4초 안에 연속 합체하면 콤보, <b>3연쇄 → FEVER TIME 7초(점수 ×2 + 네온 파동)</b>. 위험선 2.2초 경고 · <b>SHAKE</b> 스킬(판당 1회)로 끼인 코어 흔들기</li>' +
+    '<li>🎹 <b>네온 피아노 타일: 하이퍼 터치</b> (2,1xx줄) — 4레인 고속 네온 타일 리듬 아케이드. 타일을 칠 때마다 <b>WebAudio 신스 피아노</b> 음이 울리고 화음·배경 펄스가 터집니다</li>' +
+    '<li>🎵 <b>곡 3종</b> — 🌙 월광 네온(입문 · 115 BPM) · ⚡ 터키 사이버 행진곡(표준 · 142 BPM) · 🔥 하이퍼 캐논 오버드라이브(마스터 · 168 BPM)</li>' +
+    '<li>🔥 <b>롱노트 · 골든 타일 · FEVER OVERDRIVE</b> — 홀드하는 동안 지속 네온 빔 + 점수, 골든 타일 코인 +2. <b>15콤보 → 무지개 레인 + 점수 ×2</b>, PERFECT/GREAT/GOOD 판정 · 하트 3개 · D F J K / 1 2 3 4 / 4레인 터치</li>' +
+    '<li>🏷 <b>NEW</b> 배지는 이번 v4.3 2종에만 · <b>70종 돌파</b> 기념 허브 문구·통계 갱신 · 히어로 대표작도 🍉 수박 머지로 교체(핸들러까지 일치)</li>' +
+    '<li>🧪 검증 — 3해상도(1280×800 · 800×1280 · 390×844)에서 신작 2종 실플레이, 콘솔 에러·404·가로 넘침 0건 · 60fps</li>' +
+    '</ul>' +
     '<h4>v4.2 — 🧱🍣 신작 2종 · 66종 → 68종! (네온 스매시 브레이커 · 네온 회전초밥) + 밸런스 패치 2건</h4>' +
     '<ul>' +
     '<li>🧱 <b>네온 스매시 브레이커: 보스 브릭</b> (2,7xx줄) — 웨이브마다 등장하는 <b>보스 브릭</b>을 부수는 네온 벽돌깨기. <b>멀티볼 · 레이저 패들 · 관통 파이어볼 · 자석 캐치</b></li>' +
@@ -1876,7 +1887,7 @@
     });
 
     // 히어로 버튼
-    document.getElementById('glFeaturedPlay').addEventListener('click', function () { openGame('neon-smash-breaker', true); });
+    document.getElementById('glFeaturedPlay').addEventListener('click', function () { openGame('watermelon-merge', true); });
     document.getElementById('glRandomBtn').addEventListener('click', function () {
       var pool = REG.filter(function (d) { return d.id !== (current && current.def.id); });
       if (!pool.length) pool = REG;
