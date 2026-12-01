@@ -1182,5 +1182,5 @@ desc: '연료를 아껴 달의 6개 구역에 착륙하고, 돌풍 속 정밀 �
 accents: [CYAN, PINK],
 preview,
 create,
-isNew: true
+isNew: false
 }); })();

@@ -2118,5 +2118,5 @@ desc: GAME_DESC,
 accents: ACCENTS,
 preview: drawPreview,
 create: createGame,
-isNew: true
+isNew: false
 }); })();

@@ -2910,5 +2910,5 @@ desc: '네온 하늘을 가르며 몰려오는 카이트를 리본으로 베어�
 accents: ['#38f2ff', '#ff4fd8'],
 preview: preview,
 create: create,
-isNew: true
+isNew: false
 }); })();

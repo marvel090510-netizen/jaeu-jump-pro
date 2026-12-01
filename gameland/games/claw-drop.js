@@ -2717,6 +2717,6 @@
     accents: ['#ff4fd8', '#38f2ff'],
     preview: preview,
     create: create,
-    isNew: true
+    isNew: false
   });
 })();
