@@ -160,7 +160,7 @@ b,strong{font-weight:800}
   color:var(--cyan);
   text-shadow:0 0 14px rgba(255,255,255,.22),0 0 34px rgba(255,255,255,.12);
 }
-.gl-hero-sub{margin:0 0 14px;color:var(--ink-dim);font-size:clamp(11.5px,1.5vw,13.5px);line-height:1.55;max-width:46ch}
+.gl-hero-sub{margin:0 0 14px;color:var(--ink-dim);font-size:clamp(11.5px,1.5vw,13.5px);line-height:1.55;max-width:46ch;word-break:keep-all;overflow-wrap:break-word}
 .gl-hero-btns{display:flex;gap:8px;flex-wrap:wrap}
 .gl-cta{
   display:inline-flex;align-items:center;gap:7px;
