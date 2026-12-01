@@ -8,7 +8,7 @@
   'use strict';
 
   var LS_KEY = 'jaeu.gameland.v1';
-  var VERSION = '4.4';
+  var VERSION = '4.5';
 
   /* ---------------- 저장 ---------------- */
   var DEFAULT_STATE = {
@@ -1442,6 +1442,18 @@
 
   /* ---------------- 패치노트 ---------------- */
   var NOTES = '' +
+    '<h4>v4.5 — 🧊🛸 신작 2종 · 72종 → 74종! (네온 아이스 슬라이드: 코어 탈출 · 네온 유성 캐논: 웨이브 서바이벌)</h4>' +
+    '<ul>' +
+    '<li>🧊 <b>네온 아이스 슬라이드: 코어 탈출</b> (2,2xx줄) — 네온 코어 큐브를 밀면 벽에 부딪힐 때까지 끝까지 미끄러지는 <b>아이스 슬라이드 퍼즐</b>. <b>15개 스테이지 전부 BFS 솔버로 클리어 가능 + 최단 PAR 검증</b></li>' +
+    '<li>🗝 <b>타일 메커니즘</b> — 열쇠 <b>K</b> → 잠긴 문 <b>D</b>, 지나가면 깨져 구멍이 되는 <b>금 간 얼음 C</b>, 같은 색으로 워프하는 <b>포탈 P</b>. 스테이지가 오를수록 세 가지가 겹칩니다</li>' +
+    '<li>✨ <b>연출</b> — 미끄러질 때 네온 트레일 잔상, 벽 충돌 스파크 + 화면 흔들림, 얼음 깨짐 파편, 포탈 워프 링, 맑은 크리스탈 WebAudio. <b>UNDO 무제한 · RESET · 스테이지 선택/스킵</b>, PAR 이내 <b>2연속 클리어 → FEVER CLEAR(점수 ×2 + 골든 네온 보더)</b></li>' +
+    '<li>🛸 <b>네온 유성 캐논: 웨이브 서바이벌</b> (1,8xx줄) — 하단 방어선 위 듀얼 캐논을 드래그로 조준하면 자동 연사. 남은 HP 숫자가 붙은 <b>다각형 네온 유성</b>이 쏟아지고, 대형은 <b>중형 2개 → 소형 2개</b>로 분열합니다</li>' +
+    '<li>💚 <b>방어선</b> — 유성이 실드 라인에 닿으면 <b>하트 1 감소 + 화면 흔들림 + 붉은 플래시</b>(총 3하트)</li>' +
+    '<li>💊 <b>파워업 3종</b> — <b>TRIPLE</b>(3갈래 확산 8초) · <b>OVERDRIVE</b>(연사 2배 8초) · <b>EMP</b>(전체 감속 + 일괄 데미지). 캡슐은 <b>탭하거나 탄환으로 맞춰</b> 획득</li>' +
+    '<li>🔥 <b>HYPER FEVER</b> — 15콤보 연속 격파 시 <b>8초 관통 골드 빔 + 점수 ×2</b>, 3웨이브마다 <b>회전 실드 코어 보스</b>(틈으로만 피격 · 체력 바) 등장</li>' +
+    '<li>🏷 <b>NEW</b> 배지는 이번 v4.5 2종에만 · <b>74종</b> 기념 허브 문구·통계 갱신 · 히어로 대표작은 🛸 네온 유성 캐논(핸들러까지 일치)</li>' +
+    '<li>🧪 검증 — 3해상도(1280×800 · 800×1280 · 390×844)에서 신작 2종 실플레이, 콘솔 에러·404·가로 넘침 0건 · 60fps</li>' +
+    '</ul>' +
     '<h4>v4.4 — 🀄🪙 신작 2종 · 70종 → 72종! (네온 마작 사천성: 레이저 링크 · 네온 코인 푸셔: 아케이드 잭팟)</h4>' +
     '<ul>' +
     '<li>🀄 <b>네온 마작 사천성: 레이저 링크</b> (2,5xx줄) — 같은 네온 심볼 타일 2개를 <b>빈 경로(최대 2회 꺾임 = 3선분)</b>로 이어 제거하는 사천성 퍼즐. <b>보드 밖 우회로</b>까지 허용, 연결 성공 시 실제 경로를 따라 <b>시안/마젠타 레이저 빔</b>이 번쩍이며 파티클 폭발 + WebAudio 차임 음계 상승</li>' +
@@ -1898,7 +1910,7 @@
     });
 
     // 히어로 버튼
-    document.getElementById('glFeaturedPlay').addEventListener('click', function () { openGame('mahjong-connect', true); });
+    document.getElementById('glFeaturedPlay').addEventListener('click', function () { openGame('meteor-cannon', true); });
     document.getElementById('glRandomBtn').addEventListener('click', function () {
       var pool = REG.filter(function (d) { return d.id !== (current && current.def.id); });
       if (!pool.length) pool = REG;
