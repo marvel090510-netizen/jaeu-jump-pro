@@ -216,6 +216,7 @@
     var wave = 1;
     var correct = 0;
     var wrong = 0;
+    var emptyTaps = 0;
     var missed = 0;
     var streakMeter = 0;
     var boss = null;
@@ -398,6 +399,7 @@
       wave = 1;
       correct = 0;
       wrong = 0;
+      emptyTaps = 0;
       missed = 0;
       streakMeter = 0;
       boss = null;
@@ -464,15 +466,16 @@
       laneFlash[laneIndex] = 0.24;
       callSfx('tap');
       if (!parcel) {
-        wrong += 1;
+        /* v4.2 밸런스 — 빈 레인 탭은 하트 대신 콤보만 초기화하고 짧게 경고만 준다.
+           (하트 감소는 잘못된 색 화물 오분류 / 화물 놓침에만) */
+        emptyTaps += 1;
         combo = 0;
         streakMeter = Math.max(0, streakMeter - 1);
-        lives = Math.max(0, lives - 1);
-        screenShake = Math.max(screenShake, 7);
-        addText('레인을 확인하세요!', LANES[laneIndex].x, 652, COLORS.red, 20);
-        addParticle(LANES[laneIndex].x, 680, COLORS.red, 12, 180);
-        callSfx('invalid');
-        if (lives <= 0) endGame();
+        laneFlash[laneIndex] = 0.34;
+        screenShake = Math.max(screenShake, 2);
+        addText('빈 레인', LANES[laneIndex].x, 652, COLORS.cyan, 19);
+        addParticle(LANES[laneIndex].x, 686, COLORS.cyan, 5, 110);
+        callSfx('tick');
         return;
       }
       parcel.checked = true;
@@ -1282,6 +1285,7 @@
             wave: wave,
             correct: correct,
             wrong: wrong,
+            emptyTaps: emptyTaps,
             missed: missed,
             fever: feverLeft,
             feverCount: feverCount,

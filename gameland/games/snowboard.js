@@ -668,10 +668,19 @@ function create(root, api) {
     let kind;
     if (n < 2) kind = 'gate';
     else if (n % 6 === 5) kind = 'item';
-    else {
-      const o = [['gate', 50], ['arc', 12]];
-      if (stage_ >= 2) o.push(['rockwall', 12], ['treeRow', 12], ['ice', 10]);
-      if (stage_ >= 3) o.push(['gateHaz', 24]);
+    else if (n < 10) {
+      /* 출발 직후 7패턴은 게이트·별로 손을 풀어 주는 구간 */
+      kind = pickW([['gate', 70], ['arc', 30]]);
+    } else if (n === 11) {
+      /* v4.2 밸런스: 첫 장애물은 중앙 레인 바위로 확정 등장 */
+      kind = 'centerRock';
+    } else {
+      /* 1스테이지부터 중앙 레인(x=240)에도 바위·나무가 놓인다.
+         조작 없이 두면 15~25초 안에 부딪히는 밀도. */
+      const o = [['gate', 48], ['arc', 8], ['centerRock', 13], ['treeRow', 9]];
+      if (stage_ >= 2) o.push(['rockwall', 11], ['ice', 9]);
+      else o.push(['rockwall', 4]);
+      if (stage_ >= 3) o.push(['gateHaz', 22]);
       kind = pickW(o);
     }
     const gw = gateWidth();
@@ -685,6 +694,16 @@ function create(root, api) {
       const lx = g.gx - gw / 2 - 42, rx = g.gx + gw / 2 + 42;
       if (lx > 50 && (Math.random() < 0.5 || rx > W - 50)) mkTree(lx, bd);
       else if (rx < W - 50) mkTree(rx, bd);
+    } else if (kind === 'centerRock') {
+      /* 중앙 레인 바위 — 조향하지 않으면 그대로 충돌 */
+      mkRock(240 + rand(-26, 26), bd);
+      if (stage_ >= 3) mkRock(240 + rand(-34, 34), bd - sp * 0.5);
+      if (Math.random() < 0.45) {
+        mkTree(240 + (Math.random() < 0.5 ? -1 : 1) * rand(64, 108), bd);
+      }
+      mkStar(240, bd - 150);
+      if (!tut.rock) { tut.rock = true; later(1.2, () => hint('🪨 바위가 중앙에도 있어요! 좌우로 피하세요', 4)); }
+      mkGate(bd + sp * 0.85, gw);
     } else if (kind === 'arc') {
       const cx = rand(130, 350), dir = Math.random() < 0.5 ? -1 : 1, amp = rand(50, 110);
       for (let i = 0; i < 6; i++) mkStar(cx + Math.sin(i / 5 * Math.PI) * amp * dir, bd + i * 60);
@@ -819,7 +838,7 @@ function create(root, api) {
       phaseT -= dt; if (phaseT <= 0) beginEvent();
     } else if (phase === 'wave') {
       waveAcc += mv;
-      if (waveRowsLeft > 0 && waveAcc >= 520) { waveAcc -= 520; spawnWaveRow(D0 - waveAcc); waveRowsLeft--; }
+      if (waveRowsLeft > 0 && waveAcc >= 600) { waveAcc -= 600; spawnWaveRow(D0 - waveAcc); waveRowsLeft--; }
       if (waveRowsLeft <= 0 && !ents.some((e) => e.k === 'ball' && !e.dead)) endWave();
     } else if (phase === 'boss' && boss) {
       boss.t += dt; boss.timer -= dt; boss.throwT -= dt; boss.gateT -= dt;
@@ -909,7 +928,7 @@ function create(root, api) {
     lives--; hits++; waveClean = false;
     if (feverT > 0) endFever();
     combo = 0; updateMult(); nextFever = 10;
-    invul = 1.8; flash = 1; shake(20); sfx('hit');
+    invul = 2.5; flash = 1; shake(20); sfx('hit');
     pvx = (px >= wx ? 1 : -1) * 340;
     burst(px, PY - 24, 30, { cols: ['#ff5a7a', '#ffffff', '#ffd34d'], sp: 380 });
     addRing(px, PY - 24, '#ff3d5a', 520, 7);
@@ -1518,7 +1537,17 @@ function create(root, api) {
     if (styleEl.parentNode) styleEl.parentNode.removeChild(styleEl);
     root.style.position = prevPos;
   }
-  return { destroy: destroy, pause: () => setPause(true), resume: () => setPause(false) };
+  return {
+    destroy: destroy,
+    pause: () => setPause(true),
+    resume: () => setPause(false),
+    restart: () => startRun(),
+    __qa: () => ({
+      state: state, paused: paused, lives: lives, stage: stage_, meters: Math.floor(dist / 50),
+      hits: hits, gates: gates, combo: combo, score: score, phase: phase, ents: ents.length,
+      px: Math.round(px), jumpH: Math.round(jumpH)
+    })
+  };
 }
 
 /* ==========================================================================
