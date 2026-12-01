@@ -1525,7 +1525,6 @@
     icon: '🛡️',
     genre: '2인 파티',
     badge: '2인 파티 · 대전',
-    isNew: true,
     accent: '#22e6ff',
     desc: '2인 같은 화면 탱크 대전! P1은 WASD+Space, P2는 방향키+Enter — 벽돌을 부수고 포탄을 튕겨 상대 탱크를 맞혀라. 먼저 5라운드 승리, 파워업 4종, 매치 포인트면 FEVER TIME!',
     keywords: '탱크 대전 2인 파티 배틀 포탄 리코셰 tank battle 2player party versus',

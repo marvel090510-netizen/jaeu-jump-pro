@@ -8,7 +8,7 @@
   'use strict';
 
   var LS_KEY = 'jaeu.gameland.v1';
-  var VERSION = '4.0';
+  var VERSION = '4.1';
 
   /* ---------------- 저장 ---------------- */
   var DEFAULT_STATE = {
@@ -1438,6 +1438,15 @@
 
   /* ---------------- 패치노트 ---------------- */
   var NOTES = '' +
+    '<h4>v4.1 — 🪝 신작 4종 · 62종 → 66종! (스타라인 퀘스트 · 네온 문 랜더 · 카이트 커터 · 뽑기 크레인)</h4>' +
+    '<ul>' +
+    '<li>🔭 <b>스타라인 퀘스트</b> — 네온 밤하늘의 별들을 한 붓으로 이어 별자리를 완성하는 우주 퍼즐. 별빛 궤적 · 콤보 · FEVER</li>' +
+    '<li>🛬 <b>네온 문 랜더</b> — 연료를 아껴 달의 6개 구역에 착륙하고, 돌풍 속 정밀 착륙으로 연속 기록을 세우는 물리 아케이드</li>' +
+    '<li>🪁 <b>카이트 커터</b> — 네온 하늘을 가르며 몰려오는 카이트를 리본으로 베어내는 액션 아케이드. 콤보 → FEVER, 5웨이브마다 거대 카이트 보스</li>' +
+    '<li>🪝 <b>뽑기 크레인</b> — 네온 뽑기방에서 집게를 옮겨 인형을 낚아 올리는 피지컬 아케이드. 무게·그립·콤보 FEVER, 시도 12회 · 코인 최대 40</li>' +
+    '<li>🏷 <b>NEW</b> 배지는 이번 4종에만 · 66종 돌파 기념 허브 문구·통계 갱신</li>' +
+    '<li>🧪 검증 — 헤드리스에서 4종 모두 시작·핵심 조작·일시정지·재개·종료·재오픈 실플레이, 콘솔 에러·404·가로 넘침 0건 · 뽑기 크레인 FEVER TIME 실측 확인 · 카이트 커터 모바일 FPS는 실기기 확인 필요</li>' +
+    '</ul>' +
     '<h4>v4.0 — 🚀 신작 5종 · 60종 돌파 → 62종! (그림자 분신 · 프리즘 복원소 · 별자리 펄스 · 링 싱크 · 2인 탱크 대전)</h4>' +
     '<ul>' +
     '<li>👤 <b>그림자 분신</b> — 지나간 내 길이 그림자가 되어 되돌아오는 잔상 회피 액션. 빛가루 콤보 · 대시 관통 · 그림자와의 거리 싸움</li>' +
@@ -1849,7 +1858,7 @@
     });
 
     // 히어로 버튼
-    document.getElementById('glFeaturedPlay').addEventListener('click', function () { openGame('shadow-echo', true); });
+    document.getElementById('glFeaturedPlay').addEventListener('click', function () { openGame('claw-drop', true); });
     document.getElementById('glRandomBtn').addEventListener('click', function () {
       var pool = REG.filter(function (d) { return d.id !== (current && current.def.id); });
       if (!pool.length) pool = REG;

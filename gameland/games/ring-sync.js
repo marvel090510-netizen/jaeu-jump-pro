@@ -237,7 +237,6 @@
     genre: '아케이드 · 정밀 타이밍',
     desc: '회전하는 침이 표적 호에 들어오는 순간을 노려라. 정중앙에 가까울수록 PERFECT, 연속 적중이 배수를 키운다.',
     accents: [A1, A2],
-    isNew: true,
     preview: preview,
     create: createGame
   });

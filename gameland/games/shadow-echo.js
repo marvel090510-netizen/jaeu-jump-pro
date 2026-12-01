@@ -246,7 +246,6 @@
     genre: '액션 · 잔상 회피',
     desc: '지나간 내 길이 그림자가 되어 되돌아온다. 빛가루를 모아 콤보를 쌓고, 나보다 빠르게 움직여라.',
     accents: [A1, A2],
-    isNew: true,
     preview: preview,
     create: createGame
   });

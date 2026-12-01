@@ -1875,7 +1875,6 @@
       genre: GAME_GENRE,
       desc: GAME_DESC,
       accents: ACCENTS,
-      isNew: true,
       preview: preview,
       create: create
     });
