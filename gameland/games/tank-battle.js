@@ -846,6 +846,10 @@
       if (k === 'ArrowLeft' || k === 'ArrowRight' || k === 'ArrowUp' || k === 'ArrowDown' || k === 'Space' || k === 'Enter') e.preventDefault();
       if (e.repeat) return;
       keys[k] = true;
+      if (PT.on) {
+        if (k === 'KeyP' || k === 'Escape') togglePause();
+        return;
+      }
       if (k === 'Space' || k === 'Enter') {
         if (G.phase === 'ready') { onStartClick(); return; }
       }
@@ -932,6 +936,593 @@
       if (t.bigT > 0) t.bigT -= dt;
     }
 
+    /* ============================================================
+       v4.9 · 🛡️ 2~4인 한 화면 탱크 동시 배틀 (party)
+       ------------------------------------------------------------
+       · 4코너 스폰 · 플레이어마다 하단/상단 스틱 + 발사 구역
+       · 벽돌 파괴 · 철벽 1회 리코셰 · 파워업(실드/속사/스피드/대구경)
+       · 라운드마다 최후 생존자 승리 · 먼저 3라운드 선취 = 매치 승리
+       · 기존 2인 대전(duel)은 그대로 보존
+       ============================================================ */
+    var PT_COL = ['#22e6ff', '#ff4fd8', '#5affc8', '#ffd166'];
+    var PT_DARK = ['#0a6d8f', '#8a2a72', '#1f8a63', '#8a6a12'];
+    var PT_TAG = ['P1', 'P2', 'P3', 'P4'];
+    var PARENA = { l: 20, r: 460, top: 208, bot: 646 };
+    var PT_STICK = [{ x: 68, y: 786 }, { x: 412, y: 786 }, { x: 68, y: 148 }, { x: 412, y: 148 }];
+    var PT_FIRE = [{ x: 158, y: 786 }, { x: 322, y: 786 }, { x: 158, y: 148 }, { x: 322, y: 148 }];
+    var PT_SPAWN = [
+      { x: 74, y: 580, a: -Math.PI / 4 }, { x: 406, y: 580, a: -Math.PI * 3 / 4 },
+      { x: 74, y: 274, a: Math.PI / 4 }, { x: 406, y: 274, a: Math.PI * 3 / 4 }
+    ];
+    var PT_ROUNDS = 3;
+    var PT = {
+      on: false, n: 2, tanks: [], phase: 'intro', round: 1, wins: [], hits: [],
+      introT: 2, roundEndT: 0, roundT: 75, powerT: 8, lastWinner: -1, over: false
+    };
+    var pSticks = [
+      { active: false, id: null, bx: 0, by: 0, dx: 0, dy: 0, fire: false },
+      { active: false, id: null, bx: 0, by: 0, dx: 0, dy: 0, fire: false },
+      { active: false, id: null, bx: 0, by: 0, dx: 0, dy: 0, fire: false },
+      { active: false, id: null, bx: 0, by: 0, dx: 0, dy: 0, fire: false }
+    ];
+    var pFireIds = [null, null, null, null];
+
+    function pStart(n) {
+      n = Math.max(2, Math.min(4, Math.round(n) || 2));
+      PT.on = true;
+      PT.n = n;
+      PT.wins = []; PT.hits = [];
+      for (var i = 0; i < n; i++) { PT.wins.push(0); PT.hits.push(0); }
+      PT.over = false;
+      G.phase = 'play';
+      PT.started = true;
+      elReady.hidden = true;
+      var hud = root.querySelector('.tb-hud');
+      if (hud) hud.style.display = 'none';
+      if (elHint) elHint.style.display = 'none';
+      var tips = root.querySelector('.tb-tips');
+      if (tips) tips.style.display = 'none';
+      try { api.addPlay(); } catch (e) { }
+      startPartyRound(1);
+    }
+
+    function pNewTank(i) {
+      var s = PT_SPAWN[i];
+      return {
+        i: i, x: s.x, y: s.y, ang: s.a, hp: HP_MAX, cd: 0,
+        shield: false, rapidT: 0, speedT: 0, bigT: 0, invulnT: 1.4,
+        dead: false, flashT: 0, col: PT_COL[i], dark: PT_DARK[i], name: PT_TAG[i]
+      };
+    }
+
+    function buildPartyWalls() {
+      walls = [];
+      walls.push({ x: PARENA.l - 12, y: PARENA.top - 12, w: PARENA.r - PARENA.l + 24, h: 12, type: 'steel' });
+      walls.push({ x: PARENA.l - 12, y: PARENA.bot, w: PARENA.r - PARENA.l + 24, h: 12, type: 'steel' });
+      walls.push({ x: PARENA.l - 12, y: PARENA.top - 12, w: 12, h: PARENA.bot - PARENA.top + 24, type: 'steel' });
+      walls.push({ x: PARENA.r, y: PARENA.top - 12, w: 12, h: PARENA.bot - PARENA.top + 24, type: 'steel' });
+      var SUMY = PARENA.top + PARENA.bot;
+      function quad(x, y, w, h, type) {
+        var ys = [y, SUMY - y - h];
+        for (var a = 0; a < 2; a++) {
+          walls.push({ x: x, y: ys[a], w: w, h: h, type: type });
+          walls.push({ x: VW - x - w, y: ys[a], w: w, h: h, type: type });
+        }
+      }
+      quad(96, 250, 64, 18, 'brick');
+      quad(160, 300, 18, 58, 'steel');
+      quad(96, 348, 42, 42, 'brick');
+      quad(212, 250, 56, 18, 'brick');
+      quad(212, 330, 56, 18, 'steel');
+      quad(300, 330, 18, 56, 'brick');
+    }
+
+    function startPartyRound(round) {
+      PT.round = round;
+      PT.phase = 'intro';
+      PT.introT = 1.8;
+      PT.roundT = 75;
+      PT.powerT = 8;
+      PT.lastWinner = -1;
+      PT.tanks = [];
+      for (var i = 0; i < PT.n; i++) PT.tanks.push(pNewTank(i));
+      bullets = [];
+      powerups = [];
+      floats = [];
+      buildPartyWalls();
+      for (var s = 0; s < 4; s++) {
+        pSticks[s].active = false; pSticks[s].dx = 0; pSticks[s].dy = 0; pSticks[s].id = null; pSticks[s].fire = false;
+        pFireIds[s] = null;
+      }
+      banner('ROUND ' + round, '최후 생존자 승리 · 먼저 ' + PT_ROUNDS + '라운드!');
+      sfx('count');
+    }
+
+    function pCircleHitsWalls(x, y, r) {
+      for (var w = 0; w < walls.length; w++) {
+        if (circleHitsRect(x, y, r, walls[w])) return true;
+      }
+      return false;
+    }
+
+    function pKeyVec(i) {
+      var x = 0, y = 0;
+      if (i === 0) {
+        if (keys['KeyA']) x -= 1;
+        if (keys['KeyD']) x += 1;
+        if (keys['KeyW']) y -= 1;
+        if (keys['KeyS']) y += 1;
+      } else if (i === 1) {
+        if (keys['ArrowLeft']) x -= 1;
+        if (keys['ArrowRight']) x += 1;
+        if (keys['ArrowUp']) y -= 1;
+        if (keys['ArrowDown']) y += 1;
+      } else if (i === 2) {
+        if (keys['KeyJ']) x -= 1;
+        if (keys['KeyL']) x += 1;
+        if (keys['KeyI']) y -= 1;
+        if (keys['KeyK']) y += 1;
+      } else {
+        if (keys['KeyT']) y -= 1;
+        if (keys['KeyG']) y += 1;
+        if (keys['KeyF']) x -= 1;
+        if (keys['KeyH']) x += 1;
+      }
+      return { x: x, y: y };
+    }
+    function pKeyFire(i) {
+      if (i === 0) return !!keys['Space'];
+      if (i === 1) return !!keys['Enter'];
+      if (i === 2) return !!keys['KeyU'];
+      return !!keys['KeyY'];
+    }
+
+    function pFire(t) {
+      if (t.dead || t.cd > 0) return;
+      t.cd = FIRE_CD * (t.rapidT > 0 ? 0.45 : 1);
+      var bx = t.x + Math.cos(t.ang) * (TANK_R + 8);
+      var by = t.y + Math.sin(t.ang) * (TANK_R + 8);
+      bullets.push({
+        x: bx, y: by, vx: Math.cos(t.ang) * BULLET_SPEED, vy: Math.sin(t.ang) * BULLET_SPEED,
+        owner: 'p' + (t.i + 1), ownerIdx: t.i, bounces: 0, big: t.bigT > 0, trail: []
+      });
+      sfx('fire');
+      burst(bx, by, 4, PT_COL[t.i]);
+    }
+
+    function pStepTank(t, dt) {
+      if (t.dead) return;
+      if (t.invulnT > 0) t.invulnT -= dt;
+      if (t.flashT > 0) t.flashT -= dt;
+      if (t.rapidT > 0) t.rapidT -= dt;
+      if (t.speedT > 0) t.speedT -= dt;
+      if (t.bigT > 0) t.bigT -= dt;
+      var st = pSticks[t.i];
+      var dx = 0, dy = 0;
+      if (st && st.active && Math.hypot(st.dx, st.dy) > 0.2) { dx = st.dx; dy = st.dy; }
+      var kv = pKeyVec(t.i);
+      if (kv.x || kv.y) { dx = kv.x; dy = kv.y; }
+      var m = Math.hypot(dx, dy);
+      if (m > 0.05) {
+        var spd = TANK_SPEED * (t.speedT > 0 ? 1.35 : 1);
+        var nx = t.x + dx / m * spd * dt;
+        var ny = t.y + dy / m * spd * dt;
+        if (!pCircleHitsWalls(nx, t.y, TANK_R)) t.x = nx;
+        if (!pCircleHitsWalls(t.x, ny, TANK_R)) t.y = ny;
+        t.ang = Math.atan2(dy, dx);
+        if (Math.random() < 0.25) {
+          burst(t.x - Math.cos(t.ang) * 12, t.y - Math.sin(t.ang) * 12, 1, 'rgba(160,200,255,.7)');
+        }
+      }
+      if ((st && st.fire) || pKeyFire(t.i)) pFire(t);
+      if (t.cd > 0) t.cd -= dt;
+    }
+
+    function pResolveTankTank() {
+      for (var a = 0; a < PT.tanks.length; a++) {
+        for (var b = a + 1; b < PT.tanks.length; b++) {
+          var A = PT.tanks[a], B = PT.tanks[b];
+          if (A.dead || B.dead) continue;
+          var dx = B.x - A.x, dy = B.y - A.y;
+          var d = Math.hypot(dx, dy) || 0.01;
+          var min = TANK_R * 2;
+          if (d >= min) continue;
+          var push = (min - d) * 0.5;
+          var ux = dx / d, uy = dy / d;
+          if (!pCircleHitsWalls(A.x - ux * push, A.y - uy * push, TANK_R)) { A.x -= ux * push; A.y -= uy * push; }
+          if (!pCircleHitsWalls(B.x + ux * push, B.y + uy * push, TANK_R)) { B.x += ux * push; B.y += uy * push; }
+        }
+      }
+    }
+
+    function pbStep(dt) {
+      var i, b, w, rc, s;
+      var hits = [];
+      for (i = bullets.length - 1; i >= 0; i--) {
+        b = bullets[i];
+        var dist = Math.sqrt(b.vx * b.vx + b.vy * b.vy) * dt;
+        var steps = Math.max(1, Math.ceil(dist / 7));
+        var dead = false;
+        for (s = 0; s < steps && !dead; s++) {
+          b.x += b.vx * dt / steps;
+          for (w = 0; w < walls.length; w++) {
+            rc = walls[w];
+            if (!circleHitsRect(b.x, b.y, BULLET_R, rc)) continue;
+            if (rc.type === 'brick') {
+              walls.splice(w, 1);
+              burst(b.x, b.y, 10, '#ff7a3c');
+              sfx('brick');
+              if (!b.big) dead = true;
+            } else if (b.bounces >= 1) { dead = true; }
+            else {
+              b.bounces++;
+              b.x = b.vx < 0 ? rc.x + rc.w + BULLET_R : rc.x - BULLET_R;
+              b.vx = -b.vx;
+              sfx('bounce');
+            }
+            break;
+          }
+          if (dead) break;
+          b.y += b.vy * dt / steps;
+          for (w = 0; w < walls.length; w++) {
+            rc = walls[w];
+            if (!circleHitsRect(b.x, b.y, BULLET_R, rc)) continue;
+            if (rc.type === 'brick') {
+              walls.splice(w, 1);
+              burst(b.x, b.y, 10, '#ff7a3c');
+              sfx('brick');
+              if (!b.big) dead = true;
+            } else if (b.bounces >= 1) { dead = true; }
+            else {
+              b.bounces++;
+              b.y = b.vy < 0 ? rc.y + rc.h + BULLET_R : rc.y - BULLET_R;
+              b.vy = -b.vy;
+              sfx('bounce');
+            }
+            break;
+          }
+          if (dead) break;
+        }
+        if (dead) { bullets.splice(i, 1); continue; }
+        b.trail.push({ x: b.x, y: b.y, t: 0 });
+        if (b.trail.length > 8) b.trail.shift();
+        for (var k = 0; k < PT.tanks.length; k++) {
+          var t = PT.tanks[k];
+          if (t.dead || t.invulnT > 0 || k === b.ownerIdx) continue;
+          var ddx = b.x - t.x, ddy = b.y - t.y;
+          if (ddx * ddx + ddy * ddy < (TANK_R + BULLET_R) * (TANK_R + BULLET_R)) { hits.push({ b: b, t: t }); break; }
+        }
+      }
+      for (var h = 0; h < hits.length; h++) {
+        var hit = hits[h];
+        var bi = bullets.indexOf(hit.b);
+        if (bi < 0) continue;
+        bullets.splice(bi, 1);
+        var tg = hit.t;
+        if (tg.shield) {
+          tg.shield = false;
+          ring(tg.x, tg.y, '#7dff6a');
+          sfx('invalid');
+          floats.push({ x: tg.x, y: tg.y - 30, txt: '실드 방어!', col: '#7dff6a', t: 0, ttl: 0.9 });
+          continue;
+        }
+        tg.hp -= (hit.b.big ? 2 : 1);
+        tg.invulnT = INVULN_T;
+        tg.flashT = 0.35;
+        burst(tg.x, tg.y, 16, '#ff6b6b');
+        ring(tg.x, tg.y, PT_COL[tg.i]);
+        shake(4);
+        PT.hits[hit.b.ownerIdx] = (PT.hits[hit.b.ownerIdx] || 0) + 1;
+        floats.push({ x: tg.x, y: tg.y - 24, txt: 'HIT!', col: '#ffd23f', t: 0, ttl: 0.7 });
+        sfx('kill');
+        if (tg.hp <= 0) {
+          tg.hp = 0;
+          tg.dead = true;
+          burst(tg.x, tg.y, 30, PT_COL[tg.i]);
+          ring(tg.x, tg.y, '#ffffff');
+          shake(9);
+          sfx('boom', true);
+          floats.push({ x: tg.x, y: tg.y - 40, txt: PT_TAG[tg.i] + ' OUT', col: PT_COL[tg.i], t: 0, ttl: 1.2 });
+        }
+      }
+    }
+
+    function pSpawnPower() {
+      var x, y, guard = 0;
+      do {
+        x = PARENA.l + 46 + Math.random() * (PARENA.r - PARENA.l - 92);
+        y = PARENA.top + 46 + Math.random() * (PARENA.bot - PARENA.top - 92);
+        guard++;
+      } while (pCircleHitsWalls(x, y, 20) && guard < 40);
+      var types = ['shield', 'rapid', 'speed', 'big'];
+      powerups.push({ x: x, y: y, type: U.pick(types), t: 0 });
+    }
+    function pStepPowers(dt) {
+      for (var i = powerups.length - 1; i >= 0; i--) {
+        var pu = powerups[i];
+        pu.t += dt;
+        var taken = false;
+        for (var k = 0; k < PT.tanks.length; k++) {
+          var t = PT.tanks[k];
+          if (t.dead) continue;
+          if (Math.hypot(t.x - pu.x, t.y - pu.y) < TANK_R + 16) {
+            if (pu.type === 'shield') t.shield = true;
+            else if (pu.type === 'rapid') t.rapidT = POWERUP_DUR;
+            else if (pu.type === 'speed') t.speedT = POWERUP_DUR;
+            else t.bigT = POWERUP_DUR;
+            floats.push({ x: pu.x, y: pu.y - 20, txt: POWERUP_META[pu.type].ico + ' ' + PT_TAG[t.i], col: POWERUP_META[pu.type].col, t: 0, ttl: 0.9 });
+            sfx('power');
+            ring(pu.x, pu.y, POWERUP_META[pu.type].col);
+            taken = true;
+            break;
+          }
+        }
+        if (taken || pu.t > 16) powerups.splice(i, 1);
+      }
+    }
+
+    function pEndRound(winner) {
+      if (PT.phase !== 'play') return;
+      PT.phase = 'roundEnd';
+      PT.roundEndT = 2.0;
+      PT.lastWinner = winner;
+      bullets = [];
+      if (winner >= 0) {
+        PT.wins[winner]++;
+        banner(PT_TAG[winner] + ' 라운드 승리!', PT.wins.map(function (w, i) { return PT_TAG[i] + ' ' + w; }).join(' · '));
+        sfx('win');
+        flash();
+        ring(PT.tanks[winner].x, PT.tanks[winner].y, PT_COL[winner]);
+        burst(PT.tanks[winner].x, PT.tanks[winner].y, 26, PT_COL[winner]);
+      } else {
+        banner('무승부 라운드!', '같은 라운드를 다시 해요');
+        sfx('invalid');
+      }
+    }
+
+    function pAfterRound() {
+      var win = -1;
+      for (var i = 0; i < PT.n; i++) if (PT.wins[i] >= PT_ROUNDS) win = i;
+      if (win >= 0) { pFinish(win); return; }
+      startPartyRound(PT.round + 1);
+    }
+
+    function pFinish(winner) {
+      PT.phase = 'over';
+      PT.over = true;
+      var scores = [];
+      for (var i = 0; i < PT.n; i++) scores.push(PT.wins[i] * 1000 + (PT.hits[i] || 0) * 10);
+      var best = 0;
+      for (var k = 0; k < scores.length; k++) best = Math.max(best, scores[k]);
+      try { api.setBest(best); } catch (e) { }
+      var coins = Math.min(COIN_CAP, 8 + PT.wins[Math.max(0, winner)] * 6);
+      try { api.addCoins(coins, '로컬 멀티 · 탱크 ' + PT.n + '인'); } catch (e) { }
+      sfx('finale');
+      flash();
+      if (typeof api.onMultiFinish === 'function') {
+        try { api.onMultiFinish(scores); } catch (e) { }
+      }
+    }
+
+    function pStep(dt) {
+      if (G.paused) return;
+      if (PT.phase === 'intro') {
+        PT.introT -= dt;
+        if (PT.introT <= 0) { PT.phase = 'play'; banner('GO!', ''); sfx('count'); }
+        return;
+      }
+      if (PT.phase === 'roundEnd') {
+        PT.roundEndT -= dt;
+        if (PT.roundEndT <= 0) pAfterRound();
+        return;
+      }
+      if (PT.phase !== 'play') return;
+      PT.roundT -= dt;
+      for (var i = 0; i < PT.tanks.length; i++) pStepTank(PT.tanks[i], dt);
+      pResolveTankTank();
+      pbStep(dt);
+      PT.powerT -= dt;
+      if (PT.powerT <= 0 && powerups.length < 2) { PT.powerT = 9; pSpawnPower(); }
+      pStepPowers(dt);
+      var alive = 0, aliveIdx = -1;
+      for (var k = 0; k < PT.tanks.length; k++) if (!PT.tanks[k].dead) { alive++; aliveIdx = k; }
+      if (alive <= 1) pEndRound(aliveIdx);
+      else if (PT.roundT <= 0) {
+        var bx = -1, bh = -1;
+        for (var q = 0; q < PT.tanks.length; q++) {
+          if (PT.tanks[q].dead) continue;
+          if (PT.tanks[q].hp > bh) { bh = PT.tanks[q].hp; bx = q; }
+        }
+        pEndRound(bx);
+      }
+    }
+
+    /* ---------- party 렌더 ----------**/
+    function drawPartyArena() {
+      var g = ctx.createLinearGradient(0, 0, 0, VH);
+      g.addColorStop(0, '#0a1030');
+      g.addColorStop(0.5, '#0d1a3a');
+      g.addColorStop(1, '#0a1030');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, VW, VH);
+      var s;
+      for (s = 0; s < bgStars.length; s++) {
+        var st = bgStars[s];
+        ctx.globalAlpha = st.a * (0.6 + 0.4 * Math.sin(G.t * st.sp + st.tw));
+        ctx.fillStyle = '#bfe9ff';
+        ctx.fillRect(st.x, st.y, st.sz, st.sz);
+      }
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = '#0e1a2e';
+      ctx.fillRect(PARENA.l - 12, PARENA.top - 12, PARENA.r - PARENA.l + 24, PARENA.bot - PARENA.top + 24);
+      ctx.fillStyle = '#101f38';
+      ctx.fillRect(PARENA.l, PARENA.top, PARENA.r - PARENA.l, PARENA.bot - PARENA.top);
+      ctx.strokeStyle = 'rgba(255,255,255,.045)';
+      ctx.lineWidth = 1;
+      var gx, gy;
+      for (gx = PARENA.l + 40; gx < PARENA.r; gx += 40) { ctx.beginPath(); ctx.moveTo(gx, PARENA.top); ctx.lineTo(gx, PARENA.bot); ctx.stroke(); }
+      for (gy = PARENA.top + 40; gy < PARENA.bot; gy += 40) { ctx.beginPath(); ctx.moveTo(PARENA.l, gy); ctx.lineTo(PARENA.r, gy); ctx.stroke(); }
+      ctx.strokeStyle = 'rgba(34,230,255,.25)';
+      ctx.lineWidth = 2;
+      var mx = (PARENA.l + PARENA.r) / 2, my = (PARENA.top + PARENA.bot) / 2;
+      ctx.beginPath(); ctx.arc(mx, my, 26, 0, TAU); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(mx - 7, my); ctx.lineTo(mx + 7, my); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(mx, my - 7); ctx.lineTo(mx, my + 7); ctx.stroke();
+      /* 스폰 존 */
+      for (var i = 0; i < PT.n; i++) {
+        ctx.strokeStyle = PT_COL[i] + '66';
+        ctx.setLineDash([5, 5]);
+        ctx.strokeRect(PT_SPAWN[i].x - 22, PT_SPAWN[i].y - 22, 44, 44);
+      }
+      ctx.setLineDash([]);
+    }
+
+    function drawPartyHud() {
+      var i, w = (VW - 24) / PT.n;
+      ctx.fillStyle = 'rgba(6,10,20,.72)';
+      ctx.beginPath();
+      ctx.moveTo(12, 8); ctx.lineTo(VW - 12, 8); ctx.lineTo(VW - 12, 62); ctx.lineTo(12, 62); ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(120,170,255,.16)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      for (i = 0; i < PT.n; i++) {
+        var t = PT.tanks[i];
+        var x0 = 16 + i * w;
+        ctx.textAlign = 'left';
+        ctx.font = '900 12px sans-serif';
+        ctx.fillStyle = PT_COL[i];
+        ctx.fillText(PT_TAG[i] + '  ' + PT.wins[i] + '승', x0, 25);
+        ctx.font = '12px sans-serif';
+        var hs = '';
+        for (var h = 0; h < HP_MAX; h++) hs += (h < t.hp ? '❤' : '🤍');
+        ctx.fillStyle = '#ffb3c6';
+        ctx.fillText(t.dead ? '💀' : hs, x0, 46);
+        if (t.shield) { ctx.fillStyle = '#7dff6a'; ctx.font = '10px sans-serif'; ctx.fillText('🛡', x0 + 52, 46); }
+      }
+      ctx.textAlign = 'center';
+      ctx.font = '900 13px sans-serif';
+      ctx.fillStyle = '#ffd166';
+      ctx.fillText('R' + Math.min(PT.round, PT_ROUNDS + 2) + ' / ' + PT_ROUNDS + '선취 · ' + Math.max(0, Math.ceil(PT.roundT)) + 's', VW / 2, 78);
+    }
+
+    function drawPartyControls() {
+      for (var i = 0; i < PT.n; i++) {
+        var st = pSticks[i], base = PT_STICK[i], fb = PT_FIRE[i];
+        ctx.globalAlpha = 0.9;
+        ctx.beginPath(); ctx.arc(base.x, base.y, 48, 0, TAU);
+        ctx.strokeStyle = PT_COL[i] + '77';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.beginPath(); ctx.arc(base.x, base.y, 26, 0, TAU);
+        ctx.strokeStyle = PT_COL[i] + '33';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+        var kx = base.x + st.dx * 34, ky = base.y + st.dy * 34;
+        ctx.beginPath(); ctx.arc(kx, ky, 17, 0, TAU);
+        ctx.fillStyle = PT_COL[i] + (st.active ? 'cc' : '66');
+        ctx.fill();
+        ctx.beginPath(); ctx.arc(fb.x, fb.y, 26, 0, TAU);
+        ctx.fillStyle = st.fire ? PT_COL[i] : 'rgba(16,26,50,.72)';
+        ctx.fill();
+        ctx.strokeStyle = PT_COL[i] + 'aa';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.font = '900 12px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = st.fire ? '#05131c' : PT_COL[i];
+        ctx.fillText('FIRE', fb.x, fb.y + 4);
+        ctx.font = '900 10px sans-serif';
+        ctx.fillStyle = PT_COL[i];
+        ctx.fillText(PT_TAG[i], base.x, base.y - 54);
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    function renderParty() {
+      ctx.setTransform(cv.width / VW, 0, 0, cv.height / VH, 0, 0);
+      if (shaker) { try { var s = shaker.get(); ctx.translate(s.x, s.y); } catch (e) { } }
+      drawPartyArena();
+      drawWalls();
+      drawPowerups();
+      for (var i = 0; i < PT.tanks.length; i++) drawTank(PT.tanks[i], null);
+      drawBullets();
+      if (particles) { try { particles.draw(ctx); } catch (e) { } }
+      ctx.textAlign = 'center';
+      for (var f = 0; f < floats.length; f++) {
+        var fl = floats[f];
+        ctx.globalAlpha = Math.max(0, 1 - fl.t / fl.ttl);
+        ctx.font = 'bold 17px sans-serif';
+        ctx.fillStyle = fl.col;
+        ctx.fillText(fl.txt, fl.x, fl.y);
+      }
+      ctx.globalAlpha = 1;
+      drawPartyHud();
+      drawPartyControls();
+      if (PT.phase === 'intro') {
+        ctx.font = '900 40px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#fff';
+        ctx.shadowColor = 'rgba(34,230,255,.9)';
+        ctx.shadowBlur = 18;
+        ctx.fillText(PT.introT > 0.9 ? PT.n + 'P ROUND ' + PT.round : 'GO!', VW / 2, (PARENA.top + PARENA.bot) / 2);
+        ctx.shadowBlur = 0;
+      }
+      if (G.paused) {
+        ctx.fillStyle = 'rgba(3,5,12,.55)';
+        ctx.fillRect(0, 0, VW, VH);
+        ctx.font = '900 28px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#fff';
+        ctx.fillText('⏸ 일시정지', VW / 2, VH / 2);
+      }
+    }
+
+    /* ---------- party 입력 ---------- */
+    function pPointerDown(e) {
+      var pt = toGame(e);
+      for (var i = 0; i < PT.n; i++) {
+        var fb = PT_FIRE[i];
+        if (Math.hypot(pt.x - fb.x, pt.y - fb.y) < 30) {
+          pFireIds[i] = e.pointerId;
+          pSticks[i].fire = true;
+          e.preventDefault();
+          return;
+        }
+      }
+      for (var k = 0; k < PT.n; k++) {
+        var b = PT_STICK[k];
+        if (Math.hypot(pt.x - b.x, pt.y - b.y) < 52) {
+          var st = pSticks[k];
+          st.active = true; st.id = e.pointerId; st.bx = b.x; st.by = b.y;
+          st.dx = (pt.x - b.x) / 46; st.dy = (pt.y - b.y) / 46;
+          e.preventDefault();
+          return;
+        }
+      }
+    }
+    function pPointerMove(e) {
+      for (var i = 0; i < 4; i++) {
+        var st = pSticks[i];
+        if (st.active && st.id === e.pointerId) {
+          var pt = toGame(e);
+          var dx = (pt.x - st.bx) / 46, dy = (pt.y - st.by) / 46;
+          var m = Math.hypot(dx, dy);
+          if (m > 1) { dx /= m; dy /= m; }
+          st.dx = dx; st.dy = dy;
+          e.preventDefault();
+          return;
+        }
+      }
+    }
+    function pPointerEnd(e) {
+      for (var i = 0; i < 4; i++) {
+        var st = pSticks[i];
+        if (st.active && st.id === e.pointerId) { st.active = false; st.id = null; st.dx = 0; st.dy = 0; }
+        if (pFireIds[i] === e.pointerId) { pFireIds[i] = null; st.fire = false; }
+      }
+    }
+
     /* ---------------- 메인 루프 ---------------- */
     function loop(ts) {
       if (!alive) return;
@@ -939,6 +1530,25 @@
       var dt = Math.min(0.05, (ts - lastT) / 1000 || 0.016);
       lastT = ts;
       G.t += dt;
+      if (PT.on) {
+        if (!isPaused()) {
+          pStep(dt);
+          var pf;
+          for (pf = floats.length - 1; pf >= 0; pf--) {
+            floats[pf].t += dt;
+            floats[pf].y -= 34 * dt;
+            if (floats[pf].t > floats[pf].ttl) floats.splice(pf, 1);
+          }
+          var pb;
+          for (pb = 0; pb < bullets.length; pb++) {
+            for (var ptr = 0; ptr < bullets[pb].trail.length; ptr++) bullets[pb].trail[ptr].t += dt;
+          }
+          if (particles) { try { particles.update(dt); } catch (e) { } }
+          if (shaker) { try { shaker.update(dt); } catch (e) { } }
+        }
+        renderParty();
+        return;
+      }
       if (!isPaused()) {
         if (G.phase === 'intro') {
           G.introT -= dt;
@@ -1331,10 +1941,13 @@
     }
 
     /* ---------------- 연결 / 시작 / 정리 ---------------- */
-    cv.addEventListener('pointerdown', onPointerDown);
-    window.addEventListener('pointermove', onPointerMove);
-    window.addEventListener('pointerup', onPointerEnd);
-    window.addEventListener('pointercancel', onPointerEnd);
+    function pWrapDown(e) { if (PT.on) { pPointerDown(e); return; } onPointerDown(e); }
+    function pWrapMove(e) { if (PT.on) { pPointerMove(e); return; } onPointerMove(e); }
+    function pWrapUp(e) { if (PT.on) { pPointerEnd(e); return; } onPointerEnd(e); }
+    cv.addEventListener('pointerdown', pWrapDown);
+    window.addEventListener('pointermove', pWrapMove);
+    window.addEventListener('pointerup', pWrapUp);
+    window.addEventListener('pointercancel', pWrapUp);
     root.querySelector('#tbStart').addEventListener('click', onStartClick);
     elPause.addEventListener('click', onPauseClick);
     window.addEventListener('keydown', onKeyDown);
@@ -1354,15 +1967,20 @@
       });
     }
 
+    /* v4.9 · 포털에서 2~4인으로 들어오면 바로 한 화면 동시 배틀 */
+    if (api && api.multiPlayers >= 2) {
+      pStart(api.multiPlayers);
+    }
+
     return {
       destroy: function () {
         alive = false;
         if (raf) cancelAnimationFrame(raf);
         clearAllTimers();
-        cv.removeEventListener('pointerdown', onPointerDown);
-        window.removeEventListener('pointermove', onPointerMove);
-        window.removeEventListener('pointerup', onPointerEnd);
-        window.removeEventListener('pointercancel', onPointerEnd);
+        cv.removeEventListener('pointerdown', pWrapDown);
+        window.removeEventListener('pointermove', pWrapMove);
+        window.removeEventListener('pointerup', pWrapUp);
+        window.removeEventListener('pointercancel', pWrapUp);
         var st = root.querySelector('#tbStart');
         if (st) st.removeEventListener('click', onStartClick);
         elPause.removeEventListener('click', onPauseClick);
@@ -1458,6 +2076,31 @@
         endRound: endRound,
         startFever: startFever,
         spawnPowerup: spawnPowerup,
+        party: function () {
+          return {
+            on: PT.on, n: PT.n, phase: PT.phase, round: PT.round, over: PT.over,
+            wins: PT.wins.slice(), hits: PT.hits.slice(), lastWinner: PT.lastWinner,
+            roundT: +PT.roundT.toFixed(1),
+            tanks: PT.tanks.map(function (t) {
+              return { i: t.i, x: Math.round(t.x), y: Math.round(t.y), hp: t.hp, dead: t.dead, shield: t.shield };
+            })
+          };
+        },
+        pStart: function (n) { pStart(n || 4); return PT.n; },
+        pTick: function (sec) {
+          var steps = Math.max(1, Math.ceil((sec || 0.016) / 0.016));
+          for (var i = 0; i < steps; i++) pStep((sec || 0.016) / steps);
+        },
+        pPlace: function (i, x, y) {
+          var t = PT.tanks[i];
+          if (!t) return false;
+          t.x = x; t.y = y;
+          return true;
+        },
+        pShoot: function (i) { var t = PT.tanks[i]; if (!t) return false; pFire(t); return true; },
+        pAim: function (i, ang) { var t = PT.tanks[i]; if (!t) return false; t.ang = ang; return true; },
+        pKey: function (code, down) { keys[code] = !!down; return true; },
+        pNextRound: function () { if (PT.phase === 'roundEnd') { PT.roundEndT = 0; pAfterRound(); } return PT.phase; },
         walls: function () { return walls.map(function (w) { return { x: w.x, y: w.y, w: w.w, h: w.h, type: w.type }; }); },
         bullets: function () { return bullets.map(function (b) { return { x: Math.round(b.x), y: Math.round(b.y), vx: Math.round(b.vx), vy: Math.round(b.vy), owner: b.owner, bounces: b.bounces, big: b.big }; }); }
       }

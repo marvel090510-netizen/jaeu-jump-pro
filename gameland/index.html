@@ -6,9 +6,9 @@
 <meta name="theme-color" content="#070a16">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="description" content="🎮 재우의 게임랜드 v4.8 — 네온 아케이드 미니게임 포털 80종 + 업적 12종 · 일일 미션 · 네온 테마 상점 5종. ⚔️ 네온 슬래시 도장: 코어 베기(스와이프 절단·BLITZ COMBO·SAMURAI FEVER) · 🚂 네온 레일웨이: 신호등 관제(분기기 탭·EXPRESS FEVER) 신작 2종 합류 · 80종 돌파!">
+<meta name="description" content="🎮 재우의 게임랜드 v4.9 — 네온 아케이드 미니게임 포털 80종 전 게임 1~4인 로컬 멀티 · 업적 12종 · 일일 미션 · 네온 테마 상점 5종. 👥 80종 전 게임 1~4인 로컬 멀티 오픈(한 화면 동시 3종 · 차례 릴레이 77종) · 최종 순위표 · 참여 코인!">
 <title>🌟 재우의 게임랜드 · Jaeu GameLand</title>
-<link rel="stylesheet" href="style.css?v=4.8">
+<link rel="stylesheet" href="style.css?v=4.9">
 </head>
 <body>
 <div class="gl-app" id="glApp">
@@ -18,7 +18,7 @@
       <span class="gl-brand-star" aria-hidden="true">🌟</span>
       <span class="gl-brand-txt">
         <strong>재우의 게임랜드</strong>
-        <small>JAEU GAMELAND <i>v4.8</i></small>
+        <small>JAEU GAMELAND <i>v4.9</i></small>
       </span>
     </a>
     <div class="gl-top-actions">
@@ -32,7 +32,7 @@
         <span id="glSoundIco" aria-hidden="true">🔊</span>
       </button>
       <button class="gl-icon-btn gl-icon-btn-note" id="glNotesBtn" type="button" title="패치노트">
-        <span aria-hidden="true">📜</span><em>v4.8</em>
+        <span aria-hidden="true">📜</span><em>v4.9</em>
       </button>
     </div>
   </header>
@@ -40,9 +40,9 @@
   <section class="gl-hero" id="glHero">
     <div class="gl-hero-glow" aria-hidden="true"></div>
     <div class="gl-hero-copy">
-      <p class="gl-hero-kicker"><span class="gl-dot" aria-hidden="true"></span> NEON ARCADE PORTAL · V4.8 OPEN · 80 GAMES</p>
+      <p class="gl-hero-kicker"><span class="gl-dot" aria-hidden="true"></span> NEON ARCADE PORTAL · V4.9 · 80 GAMES · 1~4P LOCAL MULTI</p>
       <h2>한 화면에서 즐기는 <span class="gl-neon">네온 미니게임</span></h2>
-      <p class="gl-hero-sub">디펜스 · 리듬 · 보드 · 퍼즐 · 스포츠 · 방치까지 한 화면에. 이번 v4.8은 <b>80종 돌파</b> — ⚔️ 네온 슬래시 도장: 코어 베기(검기 스와이프 절단·BLITZ COMBO·SAMURAI FEVER) · 🚂 네온 레일웨이: 신호등 관제(분기기 탭 배달·EXPRESS FEVER)가 합류해 <b>80종</b>. 60fps 연출과 실시간 신스 사운드의 고퀄 라인업.</p>
+      <p class="gl-hero-sub">디펜스 · 리듬 · 보드 · 퍼즐 · 스포츠 · 방치까지 한 화면에. 이번 v4.9는 <b>80종 전 게임 1~4인 로컬 멀티</b> — 한 기기에서 친구·가족과 <b>한 화면 동시 대전 3종</b>(범퍼카 · 탱크 · 리액션)과 <b>차례로 겨루는 릴레이 77종</b>까지, 마지막엔 <b>🏆 최종 순위표</b>와 참여 코인. 60fps 연출과 실시간 신스 사운드의 고퀄 라인업.</p>
       <div class="gl-hero-btns">
         <button class="gl-cta" id="glFeaturedPlay" type="button"><span>⚔️</span> 네온 슬래시 도장 바로 하기</button>
         <button class="gl-ghost" id="glRandomBtn" type="button">🎲 아무거나</button>
@@ -81,7 +81,7 @@
       <button class="gl-tab" role="tab" aria-selected="false" data-filter="방치/타이쿤" type="button"><span class="lg">방치·타이쿤</span><span class="sm">방치</span></button>
       <button class="gl-tab" role="tab" aria-selected="false" data-filter="speed" type="button"><span class="lg">스피드</span><span class="sm">스피드</span></button>
       <button class="gl-tab" role="tab" aria-selected="false" data-filter="스포츠" type="button"><span class="lg">스포츠</span><span class="sm">스포츠</span></button>
-      <button class="gl-tab" role="tab" aria-selected="false" data-filter="2인 파티" type="button"><span class="lg">2인 파티</span><span class="sm">파티</span></button>
+      <button class="gl-tab" role="tab" aria-selected="false" data-filter="multi" type="button"><span class="lg">👥 로컬 멀티</span><span class="sm">👥 멀티</span></button>
       <button class="gl-tab" role="tab" aria-selected="false" data-filter="fav" type="button" aria-label="즐겨찾기"><span class="lg">★ 즐겨찾기</span><span class="sm">★</span></button>
     </div>
     <label class="gl-search" for="glSearch">
@@ -116,6 +116,17 @@
       </button>
     </div>
   </div>
+  <div class="gl-multi-bar" id="glMultiBar" hidden>
+    <span class="gl-multi-lab" id="glMultiLab">👥 인원</span>
+    <div class="gl-multi-chips" id="glMultiChips" role="group" aria-label="플레이 인원 선택">
+      <button class="gl-multi-chip is-on" type="button" data-n="1" aria-pressed="true"><span class="lg">👤 1인</span><span class="sm">1인</span></button>
+      <button class="gl-multi-chip" type="button" data-n="2" aria-pressed="false"><span class="lg">👥 2인</span><span class="sm">2인</span></button>
+      <button class="gl-multi-chip" type="button" data-n="3" aria-pressed="false"><span class="lg">👥 3인</span><span class="sm">3인</span></button>
+      <button class="gl-multi-chip" type="button" data-n="4" aria-pressed="false"><span class="lg">👥 4인</span><span class="sm">4인</span></button>
+    </div>
+    <span class="gl-multi-turn" id="glMultiTurn" hidden></span>
+    <button class="gl-multi-end" id="glMultiEndBtn" type="button" hidden><span class="lg">🏁 차례 끝내기</span><span class="sm" aria-label="차례 끝내기">🏁</span></button>
+  </div>
   <div class="gl-stage-body" id="glStageBody"></div>
 </section>
 
@@ -149,7 +160,7 @@
   </div>
 </div>
 
-<script src="app.js?v=4.8"></script>
+<script src="app.js?v=4.9"></script>
 <script src="games/defense.js?v=1.5"></script>
 <script src="games/rhythm.js?v=1.5"></script>
 <script src="games/orbit.js?v=1.5"></script>
@@ -173,7 +184,7 @@
 <script src="games/vampire.js?v=2.0"></script>
 <script src="games/othello.js?v=2.1"></script>
 <script src="games/dice-poker.js?v=2.2"></script>
-<script src="games/reaction.js?v=2.3"></script>
+<script src="games/reaction.js?v=4.9"></script>
 <script src="games/orbital-shooter.js?v=2.4"></script>
 <script src="games/boxing.js?v=2.5"></script>
 <script src="games/chef.js?v=2.6"></script>
@@ -190,7 +201,7 @@
 <script src="games/basketball.js?v=3.5"></script>
 <script src="games/miner-idle.js?v=3.7"></script>
 <script src="games/table-tennis.js?v=3.7"></script>
-<script src="games/bumper-party.js?v=3.7"></script>
+<script src="games/bumper-party.js?v=4.9"></script>
 <script src="games/neon-drift.js?v=3.8"></script>
 <script src="games/neon-laser.js?v=3.8"></script>
 <script src="games/neon-territory.js?v=3.8"></script>
@@ -211,7 +222,7 @@
 <script src="games/prism-archive.js?v=4.0"></script>
 <script src="games/starlight-pulse.js?v=4.0"></script>
 <script src="games/ring-sync.js?v=4.0"></script>
-<script src="games/tank-battle.js?v=4.0"></script>
+<script src="games/tank-battle.js?v=4.9"></script>
 <script src="games/starline-quest.js?v=4.1"></script>
 <script src="games/neon-moon-lander.js?v=4.1"></script>
 <script src="games/kite-cutter.js?v=4.1"></script>

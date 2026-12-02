@@ -331,6 +331,8 @@
       '#raWrap .ra-mode small{display:block;margin-top:2px;font:700 10px/1.35 ' + FONT + ';color:#8fa6c8}',
       '#raWrap .ra-mode.is-vs{border-color:rgba(255,86,209,.58);background:linear-gradient(180deg,#3a1230,#180811);box-shadow:0 0 18px rgba(255,86,209,.18)}',
       '#raWrap .ra-mode.is-vs small{color:#ffa8d6}',
+      '#raWrap .ra-mode.is-party{border-color:rgba(61,255,176,.55);background:linear-gradient(180deg,#0f3529,#071710);box-shadow:0 0 18px rgba(61,255,176,.16)}',
+      '#raWrap .ra-mode.is-party small{color:#8affc9}',
       '#raWrap .ra-start-best{margin:8px 0 2px;font:800 10.5px/1.4 ' + FONT + ';color:#ffd166}',
       '#raWrap .ra-start-keys{margin:0;font:700 9.5px/1.5 ' + FONT + ';color:#6d7f9c}',
       '#raWrap .ra-result{padding:12px}',
@@ -368,6 +370,7 @@
       '<p class="ra-start-sub">5라운드 반사신경 배틀 — 시안 플래시 · GO 트랩 · 타겟 러시 · 링 퍼펙트 · 하이퍼 연타</p>' +
       '<button type="button" class="ra-mode is-solo" id="raSolo"><b>🎯 5라운드 반응 아레나</b><small>솔로 · 종합 점수와 평균 반응속도 도전</small></button>' +
       '<button type="button" class="ra-mode is-vs" id="raVs"><b>⚔ VS 네온 AI 라이벌</b><small>라운드마다 ms 대결 · 5판 승부</small></button>' +
+      '<button type="button" class="ra-mode is-party" id="raParty" hidden><b>👥 2~4인 동시 순발력 배틀</b><small>한 화면 분할 · 신호가 켜지면 가장 먼저!</small></button>' +
       '<p class="ra-start-best" id="raStartBest">최고 기록 <b>0점</b> · 최고 반응 <b>—</b></p>' +
       '<p class="ra-start-keys" id="raStartStat">통산 0판</p>' +
       '<p class="ra-start-keys">화면 아무 곳이나 탭 · SPACE / ENTER · 타겟은 1~9</p>' +
@@ -433,7 +436,7 @@
       aiTotal: 0, aiWins: 0, fast: false, hyperCombo: 0, lastRes: null
     };
     var R = null;
-    var nowT = 0, phaseT = 0, raf = 0, lastT = 0, destroyed = false;
+    var nowT = 0, phaseT = 0, raf = 0, lastT = 0, destroyed = false, pauseT = 0;
     var Q = [];
     function at(ms, fn) {
       Q.push({ at: nowT + ms, fn: fn });
@@ -1054,6 +1057,14 @@
       ctx.translate(so.x, so.y);
 
       drawBg(t);
+      if (G.mode === 'party' && G.phase !== 'idle') {
+        drawParty(t);
+        drawParticles();
+        drawRings();
+        drawFloats();
+        ctx.restore();
+        return;
+      }
       if (!R) drawIdle(t, G.phase === 'over');
       else if (G.phase === 'intro') drawIntro(t);
       else if (G.phase === 'wait') drawWait(t);
@@ -1555,12 +1566,19 @@
 
     function update(dt, t) {
       nowT = t;
+      if (pauseT) return;
       while (Q.length && t >= Q[0].at) {
         var q = Q.shift();
         try { q.fn(); } catch (e) { }
       }
       if (destroyed) return;
       phaseT += dt * 1000;
+
+      if (G.mode === 'party' && G.phase !== 'idle') {
+        updateParty(dt, t);
+        updateFx(dt);
+        return;
+      }
 
       if (R && G.phase === 'wait' && t >= R.nextBeat) {
         R.nextBeat = t + (R.id === 'flash' ? 300 : 340);
@@ -1695,6 +1713,7 @@
 
     function startGame(mode) {
       if (destroyed) return;
+      if (mode === 'party') { startParty(); return; }
       G.mode = mode === 'vs' ? 'vs' : 'solo';
       G.round = 0; G.score = 0; G.combo = 1; G.bestCombo = 1;
       G.grade = '-'; G.ms = 0; G.acc = 0; G.results = [];
@@ -1711,12 +1730,245 @@
       nextRound();
     }
 
+    /* ============================================================
+       v4.9 · 👥 2~4인 동시 순발력 배틀 (party)
+       ------------------------------------------------------------
+       · 화면을 2/3/4 가로 구역으로 나누고 각자 색 패드 배정
+       · 중앙 신호가 에메랄드 GO! 로 켜지는 순간 가장 먼저 누른 사람 +1
+       · 가짜 신호(핑크)에 누르면 -1 + 그 라운드 봉인
+       · 5라운드 후 최다 득점 우승, 동점이면 서든데스 라운드
+       ============================================================ */
+    var PJ_COL = ['#3ee7ff', '#ff56d1', '#3dffb0', '#ffd166'];
+    var PJ_NAME = ['P1', 'P2', 'P3', 'P4'];
+    var PJ = {
+      n: 2, pts: [], locked: [], ms: [], round: 0, total: 5, extra: 0,
+      phase: 'idle', t0: 0, sigAt: 0, goAt: 0, fakeT: 0, fakeAt: 0, fakeOn: false,
+      winner: -1, done: false
+    };
+
+    function pjBand(i) {
+      var h = VH / PJ.n;
+      return { y: VH - (i + 1) * h, h: h };
+    }
+    function pjPlayerAt(y) {
+      for (var i = 0; i < PJ.n; i++) {
+        var b = pjBand(i);
+        if (y >= b.y && y < b.y + b.h) return i;
+      }
+      return -1;
+    }
+    function pjLeader() {
+      var best = -1, tie = false, idx = -1;
+      for (var i = 0; i < PJ.n; i++) {
+        if (PJ.pts[i] > best) { best = PJ.pts[i]; idx = i; tie = false; }
+        else if (PJ.pts[i] === best) tie = true;
+      }
+      return { idx: idx, tie: tie, best: best };
+    }
+
+    function startParty() {
+      var n = Math.round(Number(api.multiPlayers) || 2);
+      n = clamp(n, 2, 4);
+      PJ.n = n;
+      PJ.pts = []; PJ.locked = []; PJ.ms = [];
+      for (var i = 0; i < n; i++) { PJ.pts.push(0); PJ.locked.push(false); PJ.ms.push(0); }
+      PJ.round = 0; PJ.total = 5; PJ.extra = 0;
+      PJ.done = false; PJ.winner = -1;
+      PJ.fakeOn = false; PJ.fakeT = 0;
+      G.mode = 'party'; G.phase = 'party'; G.over = false;
+      G.score = 0; G.results = [];
+      R = null; Q.length = 0;
+      PT.length = 0; RG.length = 0; FL.length = 0;
+      startEl.hidden = true;
+      removeResult();
+      try { api.addPlay(); } catch (e) { }
+      try { SND.ready(); } catch (e) { }
+      layout();
+      pjNextRound(1);
+    }
+
+    function pjNextRound(num) {
+      PJ.round = num;
+      PJ.phase = 'intro';
+      PJ.t0 = nowT;
+      PJ.winner = -1;
+      PJ.fakeOn = false;
+      PJ.fakeT = 0;
+      PJ.goAt = 0;
+      for (var i = 0; i < PJ.n; i++) PJ.locked[i] = false;
+      var lead = dly(880) + 160 + Math.random() * dly(1700);
+      PJ.sigAt = nowT + lead;
+      if (Math.random() < 0.36) PJ.fakeT = nowT + dly(380) + Math.random() * Math.max(220, lead * 0.6);
+      try { SND.round(num); } catch (e) { }
+    }
+
+    function pjTap(i) {
+      if (PJ.done || i < 0 || i >= PJ.n) return;
+      if (PJ.locked[i]) return;
+      if (PJ.phase === 'wait') {
+        PJ.locked[i] = true;
+        PJ.pts[i] = Math.max(0, PJ.pts[i] - 1);
+        var b = pjBand(i);
+        try { SND.buzz(); } catch (e) { }
+        addShake(8, 0.3);
+        float('-1 부정출발', VW / 2, b.y + b.h / 2 - 26, C.red, 19);
+        burst(VW / 2, b.y + b.h / 2, 16, C.red, 320);
+        var all = true;
+        for (var k = 0; k < PJ.n; k++) if (!PJ.locked[k]) all = false;
+        if (all) pjEndRound(-1, 0);
+      } else if (PJ.phase === 'go') {
+        pjEndRound(i, Math.max(1, Math.round(U.now() - PJ.goAt)));
+      }
+    }
+
+    function pjEndRound(winner, ms) {
+      if (PJ.phase === 'judge' || PJ.done) return;
+      PJ.phase = 'judge';
+      PJ.t0 = nowT;
+      PJ.winner = winner;
+      if (winner >= 0) {
+        PJ.pts[winner] += 1;
+        PJ.ms[winner] = ms;
+        var b = pjBand(winner);
+        burst(VW / 2, b.y + b.h / 2, 40, [PJ_COL[winner], '#ffffff'], 380);
+        shock(VW / 2, b.y + b.h / 2, 26, 240, PJ_COL[winner], 0.6, 4);
+        addShake(7, 0.3);
+        try { SND.perfect(); } catch (e) { }
+        float(PJ_NAME[winner] + ' +1', VW / 2, b.y + b.h / 2 - 34, PJ_COL[winner], 26);
+        float(ms + 'ms', VW / 2, b.y + b.h / 2 + 6, '#ffffff', 16);
+      } else {
+        try { SND.miss(); } catch (e) { }
+        float('무승부 라운드', VW / 2, VH / 2 - 118, C.dim, 18);
+      }
+    }
+
+    function pjAdvance() {
+      var maxR = PJ.total + PJ.extra;
+      if (PJ.round >= maxR) {
+        var top = pjLeader();
+        if (top.tie && PJ.extra < 3) { PJ.extra += 1; pjNextRound(PJ.round + 1); return; }
+        pjFinish();
+        return;
+      }
+      pjNextRound(PJ.round + 1);
+    }
+
+    function pjFinish() {
+      PJ.done = true;
+      PJ.phase = 'done';
+      G.over = true;
+      G.phase = 'over';
+      try { SND.win(); } catch (e) { }
+      for (var i = 0; i < PJ.n; i++) {
+        var b = pjBand(i);
+        burst(VW / 2, b.y + b.h / 2, 18, PJ_COL[i], 300);
+      }
+      GFX_FINISH();
+    }
+    function GFX_FINISH() {
+      if (typeof api.onMultiFinish === 'function') {
+        try { api.onMultiFinish(PJ.pts.slice()); } catch (e) { }
+      }
+    }
+
+    function updateParty(dt, t) {
+      if (PJ.done) return;
+      if (PJ.phase === 'intro') {
+        if (t - PJ.t0 > dly(880)) PJ.phase = 'wait';
+      } else if (PJ.phase === 'wait') {
+        if (PJ.fakeT && t > PJ.fakeT) {
+          PJ.fakeT = 0; PJ.fakeOn = true; PJ.fakeAt = t;
+          try { SND.fake(); } catch (e) { }
+        }
+        if (PJ.fakeOn && t - PJ.fakeAt > 250) PJ.fakeOn = false;
+        if (t >= PJ.sigAt) {
+          PJ.phase = 'go';
+          PJ.goAt = t;
+          try { SND.go(); } catch (e) { }
+          addShake(6, 0.24);
+          shock(VW / 2, VH / 2, 34, 300, C.emerald, 0.5, 4);
+        }
+      } else if (PJ.phase === 'go') {
+        if (t - PJ.goAt > 1500) pjEndRound(-1, 0);
+      } else if (PJ.phase === 'judge') {
+        if (t - PJ.t0 > 1150) pjAdvance();
+      }
+    }
+
+    function drawParty(t) {
+      var i, b, col;
+      /* 라운드 표시 */
+      var maxR = PJ.total + PJ.extra;
+      plainText('👥 ' + PJ.n + '인 동시 배틀 · ROUND ' + Math.min(PJ.round, maxR) + ' / ' + maxR, VW / 2, 24, 11, C.dim, 'center', 800);
+      /* 셀 */
+      for (i = 0; i < PJ.n; i++) {
+        b = pjBand(i);
+        col = PJ_COL[i];
+        var g = ctx.createLinearGradient(0, b.y, 0, b.y + b.h);
+        g.addColorStop(0, hexA(col, 0.035));
+        g.addColorStop(1, hexA(col, 0.12));
+        ctx.fillStyle = g;
+        ctx.fillRect(0, b.y, VW, b.h);
+        var hot = (PJ.phase === 'go' && !PJ.locked[i]);
+        ctx.strokeStyle = hexA(col, PJ.locked[i] ? 0.1 : (hot ? 0.9 : 0.3));
+        ctx.lineWidth = hot ? 3 : 1.5;
+        ctx.beginPath(); ctx.moveTo(0, b.y + 0.5); ctx.lineTo(VW, b.y + 0.5); ctx.stroke();
+        var nameY = b.y + b.h / 2 + 2;
+        neonText(PJ_NAME[i], 24, nameY, 21, PJ.locked[i] ? C.dim : col, 'left', 12, 900);
+        neonText(String(PJ.pts[i]), VW - 24, nameY + 3, 38, PJ.locked[i] ? C.dim : '#f4fbff', 'right', 14, 900);
+        if (PJ.locked[i]) plainText('봉인', VW - 24, b.y + b.h - 18, 11, C.red, 'right', 800);
+        else if (PJ.phase === 'go') plainText('지금!', 24, b.y + b.h - 18, 12, hexA(col, .9), 'left', 800);
+        if (PJ.ms[i] > 0 && PJ.winner === i && PJ.phase === 'judge') {
+          plainText(PJ.ms[i] + 'ms', VW - 24, b.y + b.h - 18, 12, '#ffffff', 'right', 800);
+        }
+        /* 점수 핍 */
+        for (var p = 0; p < maxR; p++) {
+          var px = 24 + p * 13, py = b.y + b.h - 34;
+          ctx.beginPath();
+          ctx.arc(px, py, 4, 0, Math.PI * 2);
+          ctx.fillStyle = p < PJ.pts[i] ? col : 'rgba(255,255,255,.13)';
+          ctx.fill();
+        }
+      }
+      /* 중앙 신호 */
+      var cx = VW / 2, cy = VH / 2;
+      var pulse = 0.5 + 0.5 * Math.sin(t / 150);
+      if (PJ.phase === 'wait') {
+        var danger = PJ.fakeOn;
+        ctx.fillStyle = danger ? hexA(C.pink, 0.2 + pulse * 0.22) : 'rgba(255,70,90,' + (0.06 + pulse * 0.07) + ')';
+        ctx.beginPath(); ctx.arc(cx, cy, 66 + pulse * 5, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = danger ? hexA(C.pink, .95) : 'rgba(255,90,120,.45)';
+        ctx.lineWidth = 2; ctx.stroke();
+        neonText(danger ? 'FAKE' : 'READY', cx, cy + 9, 23, danger ? C.pink : 'rgba(255,150,160,.85)', 'center', 14, 900);
+      } else if (PJ.phase === 'go') {
+        var k = Math.min(1, (t - PJ.goAt) / 240);
+        ctx.fillStyle = hexA(C.emerald, 0.24 + 0.2 * (1 - k));
+        ctx.beginPath(); ctx.arc(cx, cy, 66 + k * 30, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = C.emerald; ctx.lineWidth = 3; ctx.stroke();
+        neonText('GO!', cx, cy + 12, 34, '#eafff6', 'center', 22, 900);
+      } else if (PJ.phase === 'intro') {
+        neonText('ROUND ' + PJ.round, cx, cy + 10, 30, C.cyan, 'center', 16, 900);
+        plainText('신호를 기다려…', cx, cy + 44, 12, C.dim, 'center', 800);
+      } else if (PJ.phase === 'judge') {
+        if (PJ.winner >= 0) neonText(PJ_NAME[PJ.winner] + ' 승리!', cx, cy + 12, 30, PJ_COL[PJ.winner], 'center', 18, 900);
+        else neonText('무승부', cx, cy + 12, 26, C.dim, 'center', 12, 900);
+      } else if (PJ.phase === 'done') {
+        var top = pjLeader();
+        neonText('🏆 ' + (top.idx >= 0 ? PJ_NAME[top.idx] : '—') + ' 우승!', cx, cy + 10, 30, PJ_COL[Math.max(0, top.idx)], 'center', 18, 900);
+      }
+      /* 하단 힌트 */
+      if (PJ.phase === 'intro' || PJ.phase === 'wait') {
+        plainText('각자 자기 구역을 터치 · 키보드 1 · 2 · 3 · 4', VW / 2, VH - 12, 11, 'rgba(180,200,230,.62)', 'center', 800);
+      }
+    }
+
     /* ---------- 입력 ---------- */
     function onDown(e) {
       if (destroyed) return;
       if (!startEl.hidden) return;
       if (e.cancelable) e.preventDefault();
       var v = toVirt(e.clientX, e.clientY);
+      if (G.mode === 'party') { pjTap(pjPlayerAt(v.y)); return; }
       tapAt(v.x, v.y);
     }
     canvas.addEventListener('pointerdown', onDown);
@@ -1725,6 +1977,11 @@
       var tg = e.target;
       if (tg && /^(INPUT|TEXTAREA|SELECT)$/i.test(tg.tagName || '')) return;
       if (tg && tg.isContentEditable) return;
+      if (G.mode === 'party' && G.phase !== 'idle' && startEl.hidden) {
+        if (/^[1-4]$/.test(e.key)) { e.preventDefault(); pjTap(parseInt(e.key, 10) - 1); return; }
+        if (e.code === 'Space' || e.key === ' ' || e.code === 'Enter' || e.key === 'Enter') { e.preventDefault(); pjTap(0); return; }
+        return;
+      }
       if (e.code === 'Space' || e.key === ' ' || e.code === 'Enter' || e.key === 'Enter') {
         if (startEl.hidden === false) {
           if (wrap.querySelector('.gm-overlay')) return;
@@ -1748,8 +2005,16 @@
     /* ---------- 시작 ---------- */
     var soloBtn = startEl.querySelector('#raSolo');
     var vsBtn = startEl.querySelector('#raVs');
+    var partyBtn = startEl.querySelector('#raParty');
     if (soloBtn) soloBtn.addEventListener('click', function () { startGame('solo'); });
     if (vsBtn) vsBtn.addEventListener('click', function () { startGame('vs'); });
+    if (partyBtn) partyBtn.addEventListener('click', function () { startGame('party'); });
+
+    /* v4.9 · 포털에서 2~4인으로 들어오면 바로 동시 배틀 */
+    if (api.multiPlayers >= 2) {
+      if (partyBtn) partyBtn.hidden = false;
+      startParty();
+    }
 
     raf = requestAnimationFrame(loop);
     function loop(ts) {
@@ -1776,7 +2041,24 @@
         PT.length = 0; RG.length = 0; FL.length = 0;
         if (wrap.parentNode) wrap.parentNode.removeChild(wrap);
       },
-      pause: function (on) { if (on) { lastT = 0; } },
+      pause: function (on) {
+        if (on) {
+          lastT = 0;
+          if (!pauseT) pauseT = U.now();
+        } else {
+          if (pauseT) {
+            var d = U.now() - pauseT;
+            pauseT = 0;
+            if (G.mode === 'party') {
+              PJ.sigAt += d; PJ.t0 += d; PJ.goAt += d;
+              if (PJ.fakeT) PJ.fakeT += d;
+              if (PJ.fakeAt) PJ.fakeAt += d;
+            }
+            for (var qi = 0; qi < Q.length; qi++) Q[qi].at += d;
+          }
+          lastT = 0;
+        }
+      },
       resize: function () { layout(); },
       __qa: {
         state: function () {
@@ -1807,6 +2089,17 @@
           };
         },
         start: function (mode) { startGame(mode || 'solo'); },
+        startParty: function () { startParty(); },
+        party: function () {
+          return {
+            n: PJ.n, pts: PJ.pts.slice(), locked: PJ.locked.slice(), ms: PJ.ms.slice(),
+            round: PJ.round, total: PJ.total + PJ.extra, phase: PJ.phase,
+            winner: PJ.winner, done: PJ.done
+          };
+        },
+        partyTap: function (i) { pjTap(i == null ? 0 : i); },
+        partyBand: function (i) { return pjBand(i); },
+        partyGo: function () { if (PJ.phase === 'wait') { PJ.sigAt = nowT; } },
         setFast: function (v) { G.fast = !!v; },
         fire: function () { if (R && G.phase === 'wait') fireSignal(); },
         holdWait: function (ms) { if (R && G.phase === 'wait') { R.sigAt = nowT + (ms || 2000); R.nextBeat = nowT + (ms || 2000) + 400; } },

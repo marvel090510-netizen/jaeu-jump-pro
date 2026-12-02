@@ -98,7 +98,8 @@
       over: false, win: false, coins: 0, newBest: false, overT: 0,
       shake: 0, flash: 0, slow: 0,
       itemT: 5, combo: 0, comboT: 0,
-      p1hits: 0, p2hits: 0, target: 7, winner: ''
+      p1hits: 0, p2hits: 0, target: 7, winner: '',
+      pn: 2, ph: [0, 0, 0, 0], targetP: 5, winnerP: -1
     };
     var T = 0, raf = 0, last = 0, destroyed = false;
     var btns = [];
@@ -106,7 +107,26 @@
     for (var si = 0; si < 46; si++) stars.push({ x: Math.random() * W, y: Math.random() * H, r: rnd(0.5, 1.5), ph: rnd(0, 6.28) });
 
     /* ---------- 입력 상태 ---------- */
-    var sticks = { p1: { active: false, id: null, bx: 112, by: 742, dx: 0, dy: 0, mag: 0, boost: false }, p2: { active: false, id: null, bx: 108, by: 192, dx: 0, dy: 0, mag: 0, boost: false } };
+    var sticks = {
+      p1: { active: false, id: null, bx: 112, by: 742, dx: 0, dy: 0, mag: 0, boost: false },
+      p2: { active: false, id: null, bx: 108, by: 192, dx: 0, dy: 0, mag: 0, boost: false },
+      p3: { active: false, id: null, bx: 86, by: 742, dx: 0, dy: 0, mag: 0, boost: false },
+      p4: { active: false, id: null, bx: 394, by: 742, dx: 0, dy: 0, mag: 0, boost: false }
+    };
+    var PJ_COL = ['#3ee7ff', '#ff56d1', '#5affc8', '#ffd166'];
+    var PJ_TAG = ['1P', '2P', '3P', '4P'];
+    /* 2~4인 스틱 자리 (하단 2 · 상단 2) */
+    var PJ_BASE = {
+      2: [[112, 742], [108, 192]],
+      3: [[86, 742], [394, 742], [240, 150]],
+      4: [[86, 742], [394, 742], [86, 150], [394, 150]]
+    };
+    /* 스폰 각도(도) — 각자 스틱 자리 쪽에서 시작 */
+    var PJ_SPAWN = {
+      2: [90, 270],
+      3: [135, 45, 270],
+      4: [135, 45, 225, 315]
+    };
 
     function mkCar(o) {
       return {
@@ -123,14 +143,39 @@
       G.cars.length = 0;
       G.items.length = 0; G.parts.length = 0; G.rings.length = 0; G.floats.length = 0;
       G.ring = R0; G.ringT = 0;
-      G.shrink = mode === 'duel' ? SHRINK_DUEL : SHRINK_SOLO;
+      G.shrink = mode === 'duel' ? SHRINK_DUEL : (mode === 'party' ? 900 : SHRINK_SOLO);
       G.wave = 1; G.score = 0; G.hits = 0; G.kos = 0; G.t = 0;
       G.over = false; G.win = false; G.coins = 0; G.newBest = false; G.overT = 0;
       G.shake = 0; G.flash = 0; G.slow = 0; G.itemT = 4.5;
       G.combo = 0; G.comboT = 0; G.p1hits = 0; G.p2hits = 0; G.winner = '';
+      G.ph = [0, 0, 0, 0]; G.winnerP = -1;
       sticks.p1.active = false; sticks.p1.id = null; sticks.p1.dx = 0; sticks.p1.dy = 0; sticks.p1.mag = 0;
       sticks.p2.active = false; sticks.p2.id = null; sticks.p2.dx = 0; sticks.p2.dy = 0; sticks.p2.mag = 0;
+      sticks.p3.active = false; sticks.p3.id = null; sticks.p3.dx = 0; sticks.p3.dy = 0; sticks.p3.mag = 0;
+      sticks.p4.active = false; sticks.p4.id = null; sticks.p4.dx = 0; sticks.p4.dy = 0; sticks.p4.mag = 0;
       G.pads = PAD.map(function (p) { return { a: p.a, r: p.r, cd: 0, pulse: 0 }; });
+      if (mode === 'party') {
+        var n = clamp(Math.round(G.pn || 2), 2, 4);
+        G.pn = n;
+        G.targetP = n === 2 ? 5 : 5;
+        var bases = PJ_BASE[n] || PJ_BASE[4];
+        var spawns = PJ_SPAWN[n] || PJ_SPAWN[4];
+        for (var pi = 0; pi < n; pi++) {
+          var sang = spawns[pi] * Math.PI / 180;
+          var pc = mkCar({
+            id: 'p' + (pi + 1), team: 'p' + (pi + 1),
+            x: CX + Math.cos(sang) * 118,
+            y: CY + Math.sin(sang) * 118,
+            col: PJ_COL[pi], name: PJ_TAG[pi], hp: 99,
+            ang: sang
+          });
+          pc.inv = 1.0;
+          G.cars.push(pc);
+          sticks['p' + (pi + 1)].bx = bases[pi][0];
+          sticks['p' + (pi + 1)].by = bases[pi][1];
+        }
+        return;
+      }
       if (mode === 'duel') {
         var d1 = mkCar({ id: 'p1', team: 'p1', x: CX - 62, y: CY + 70, col: '#3ee7ff', name: '1P', hp: 99, ang: -Math.PI / 2 });
         var d2 = mkCar({ id: 'p2', team: 'p2', x: CX + 62, y: CY - 70, col: '#ff56d1', name: '2P', hp: 99, ang: Math.PI / 2 });
@@ -157,12 +202,17 @@
     }
 
     function start(mode) {
-      resetRun(mode === 'duel' ? 'duel' : 'solo');
+      resetRun(mode === 'party' ? 'party' : (mode === 'duel' ? 'duel' : 'solo'));
       G.phase = 'play';
       try { api.addPlay(); } catch (e) { }
       S('power');
-      bannerMsg(G.mode === 'duel' ? '2인 대전 시작!' : '웨이브 1 시작!',
-        G.mode === 'duel' ? '먼저 ' + G.target + '번 때리면 승리' : 'AI 범퍼카를 밀어내라', '#3ee7ff');
+      if (G.mode === 'party') {
+        bannerMsg('👥 ' + G.pn + '인 동시 배틀 시작!', '먼저 ' + G.targetP + '힛을 넣으면 승리', PJ_COL[0]);
+      } else if (G.mode === 'duel') {
+        bannerMsg('2인 대전 시작!', '먼저 ' + G.target + '번 때리면 승리', '#3ee7ff');
+      } else {
+        bannerMsg('웨이브 1 시작!', 'AI 범퍼카를 밀어내라', '#3ee7ff');
+      }
     }
 
     /* ---------- 이펙트 ---------- */
@@ -251,15 +301,24 @@
       ring((att.x + def.x) / 2, (att.y + def.y) / 2, 6, 56, '#ffe45e', 0.4);
       floatTxt(def.x, def.y - 26, att.superT > 0 ? 'SUPER HIT!' : 'HIT!', att.superT > 0 ? '#ff56d1' : '#ffe45e', att.superT > 0 ? 20 : 16);
       S('smash', 1);
-      if (att.team === 'p1') { G.hits++; G.p1hits++; att.score += 1; }
-      else if (att.team === 'p2') { G.hits++; G.p2hits++; }
-      else { }
+      if (att.team === 'p1' || att.team === 'p2' || att.team === 'p3' || att.team === 'p4') {
+        G.hits++;
+        if (att.team === 'p1') G.p1hits++;
+        else if (att.team === 'p2') G.p2hits++;
+        var pidx = Number(att.team.charAt(1)) - 1;
+        if (G.mode === 'party' && pidx >= 0 && pidx < 4) {
+          G.ph[pidx]++;
+          att.score = G.ph[pidx];
+          if (G.targetP - G.ph[pidx] <= 2) floatTxt(att.x, att.y - 44, 'MATCH POINT!', PJ_COL[pidx], 14);
+        }
+      } else { }
       if (G.mode === 'solo') {
         G.combo = att.team === 'p1' ? G.combo + 1 : 0;
         G.comboT = 1.6;
         if (att.team === 'p1' && G.combo > 1) floatTxt(att.x, att.y - 44, G.combo + ' COMBO', '#9fffb0', 13);
       }
       if (G.mode === 'duel') checkDuelEnd();
+      if (G.mode === 'party') checkPartyEnd();
       if (def.hp <= 0) koCar(def, att);
     }
 
@@ -306,12 +365,45 @@
       }
     }
 
+    /* v4.9 · 2~4인 동시 배틀 — 먼저 targetP 힛을 넣는 사람이 우승 */
+    function checkPartyEnd() {
+      if (G.mode !== 'party' || G.phase !== 'play') return;
+      for (var i = 0; i < G.pn; i++) {
+        if (G.ph[i] >= G.targetP) {
+          G.winnerP = i;
+          endRun();
+          return;
+        }
+      }
+    }
+
     function endRun() {
       if (G.phase === 'over') return;
       G.phase = 'over';
       G.overT = 0;
       G.over = true;
       var score = 0;
+      if (G.mode === 'party') {
+        var bestP = 0;
+        for (var k = 0; k < G.pn; k++) bestP = Math.max(bestP, G.ph[k]);
+        G.win = (G.winnerP === 0);
+        score = bestP * 120 + Math.floor(G.t * 3) + (G.winnerP === 0 ? 300 : 60);
+        G.score = score;
+        var coinsP = clamp(Math.round(score / 150) + 2, 1, 40);
+        G.coins = coinsP;
+        try { G.newBest = !!api.setBest(score); } catch (e) { }
+        if (coinsP > 0) { try { api.addCoins(coinsP, '로컬 멀티 · 범퍼카 ' + G.pn + '인'); } catch (e) { } }
+        SV.runs++;
+        SV.best = Math.max(SV.best, score);
+        persist();
+        S(G.winnerP === 0 ? 'finale' : 'lose');
+        if (typeof api.onMultiFinish === 'function') {
+          var arr = [];
+          for (var q = 0; q < G.pn; q++) arr.push(G.ph[q] * 100 + (q === G.winnerP ? 50 : 0));
+          try { api.onMultiFinish(arr); } catch (e) { }
+        }
+        return;
+      }
       if (G.mode === 'solo') {
         score = G.hits * 20 + G.kos * 150 + (G.wave - 1) * 300 + Math.floor(G.t * 8);
         G.win = false;
@@ -425,6 +517,16 @@
           carThrust(p2, sticks.p2.dx, sticks.p2.dy, dt);
           if (sticks.p2.boost) { doBoost(p2); sticks.p2.boost = false; }
         }
+        if (G.mode === 'party') {
+          for (var pk = 2; pk < G.pn; pk++) {
+            var pkCar = G.cars.filter((function (idx) { return function (c) { return c.team === 'p' + (idx + 1); }; })(pk))[0];
+            var pkSt = sticks['p' + (pk + 1)];
+            if (pkCar && pkCar.dead <= 0 && pkSt && pkSt.mag > 0.12) {
+              carThrust(pkCar, pkSt.dx, pkSt.dy, dt);
+              if (pkSt.boost) { doBoost(pkCar); pkSt.boost = false; }
+            }
+          }
+        }
         // 차량 업데이트
         for (var i = 0; i < G.cars.length; i++) {
           var c = G.cars[i];
@@ -478,6 +580,14 @@
                 G.shake = 10;
                 S('danger');
                 if (c.hp <= 0) { koCar(c, { x: CX, y: CY, team: 'ai', superT: 0 }); }
+              } else if (G.mode === 'party') {
+                floatTxt(c.x, c.y - 24, 'RING OUT!', '#ff7f9f', 16);
+                S('danger');
+                var ppi = Number(c.team.charAt(1)) - 1;
+                var pa = -Math.PI / 2 + ppi * (Math.PI * 2 / Math.max(2, G.pn));
+                c.x = CX + Math.cos(pa) * 92;
+                c.y = CY + Math.sin(pa) * 92;
+                c.vx = 0; c.vy = 0; c.inv = 0.8;
               } else if (G.mode === 'duel') {
                 var opp = c.team === 'p1' ? 'p2' : 'p1';
                 if (opp === 'p1') G.p1hits++; else G.p2hits++;
@@ -897,10 +1007,14 @@
 
     function drawStick(which) {
       var st = sticks[which];
+      if (!st) return;
+      var pi = Number(which.charAt(1)) - 1;
+      if (G.mode === 'party') { if (pi >= G.pn) return; }
+      else if (which === 'p2') { if (G.mode !== 'duel') return; }
+      else if (which !== 'p1') return;
       var isP2 = which === 'p2';
       var baseX = st.bx, baseY = st.by;
-      var col = isP2 ? '#ff56d1' : '#3ee7ff';
-      if (which === 'p2' && G.mode !== 'duel') return;
+      var col = (G.mode === 'party') ? PJ_COL[pi] : (isP2 ? '#ff56d1' : '#3ee7ff');
       ctx.save();
       ctx.globalAlpha = st.active ? 0.9 : 0.45;
       ctx.beginPath(); ctx.arc(baseX, baseY, 56, 0, 6.283);
@@ -926,7 +1040,7 @@
       ctx.strokeStyle = withA('#ffffff', 0.7);
       ctx.lineWidth = 1.4;
       ctx.stroke();
-      txt(isP2 ? '2P' : '1P', baseX + 74, baseY - 6, 11, col);
+      txt(G.mode === 'party' ? PJ_TAG[pi] : (isP2 ? '2P' : '1P'), baseX + 74, baseY - 6, 11, col);
       if (st.mag > 0.85) txt('BOOST!', baseX + 74, baseY + 12, 9.5, '#ffe45e');
       ctx.restore();
       ctx.globalAlpha = 1;
@@ -945,7 +1059,20 @@
       ctx.stroke();
 
       var p1 = G.cars.filter(function (c) { return c.team === 'p1'; })[0];
-      if (G.mode === 'solo') {
+      if (G.mode === 'party') {
+        var cells = (W - 56) / G.pn;
+        for (var qi = 0; qi < G.pn; qi++) {
+          var qx = 28 + qi * cells;
+          txt(PJ_TAG[qi], qx + 2, 28, 10.5, PJ_COL[qi], 'left');
+          txt(String(G.ph[qi]), qx + 2, 58, 22, '#f4fbff', 'left', 900);
+          for (var hq = 0; hq < G.targetP; hq++) {
+            ctx.beginPath();
+            ctx.arc(qx + 46 + hq * 9, 50, 3, 0, 6.283);
+            ctx.fillStyle = hq < G.ph[qi] ? PJ_COL[qi] : 'rgba(150,170,200,.3)';
+            ctx.fill();
+          }
+        }
+      } else if (G.mode === 'solo') {
         txt('♥ 생존', 28, 32, 10.5, '#8fa4cd', 'left');
         var hp = p1 ? Math.max(0, p1.hp) : 0;
         for (var i = 0; i < 5; i++) txt(i < hp ? '♥' : '♡', 28 + i * 17, 56, 16, i < hp ? '#ff7f9f' : 'rgba(150,170,200,.35)');
@@ -961,15 +1088,17 @@
         txt('먼저 ' + G.target + '힛', 240, 30, 10.5, '#8fa4cd');
         txt(G.p1hits + ' : ' + G.p2hits, 240, 60, 18, '#ffe45e', 'center', 900);
       }
-      // 일시정지 (우하단 플로팅)
-      rr(W - 68, H - 78, 46, 46, 15);
-      ctx.fillStyle = 'rgba(16,26,50,.72)';
-      ctx.fill();
-      ctx.strokeStyle = 'rgba(120,170,255,.28)';
-      ctx.lineWidth = 1.2;
-      ctx.stroke();
-      txt('II', W - 45, H - 55, 14, '#dff3ff');
-      btns.push({ x: W - 68, y: H - 78, w: 46, h: 46, id: 'pause' });
+      // 일시정지 (우하단 플로팅) — 2~4인 동시 베틀에서는 포털 ⏸ 사용
+      if (G.mode !== 'party') {
+        rr(W - 68, H - 78, 46, 46, 15);
+        ctx.fillStyle = 'rgba(16,26,50,.72)';
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(120,170,255,.28)';
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+        txt('II', W - 45, H - 55, 14, '#dff3ff');
+        btns.push({ x: W - 68, y: H - 78, w: 46, h: 46, id: 'pause' });
+      }
 
       // 링 게이지
       var bw = W - 60, bx = 30, by = 100;
@@ -983,7 +1112,8 @@
       ctx.fillStyle = rg;
       ctx.fill();
       txt('서든데스 링', W - 30, by + 20, 9, '#6f83aa', 'right');
-      txt('링 축소', 30, by + 20, 9, '#6f83aa', 'left');
+      if (G.mode === 'party') txt('👥 ' + G.pn + '인 · 먼저 ' + G.targetP + '힛!', 30, by + 20, 9, PJ_COL[2], 'left');
+      else txt('링 축소', 30, by + 20, 9, '#6f83aa', 'left');
     }
 
     function bigBtn(x, y, w, h, title, sub, id, accent) {
@@ -1062,10 +1192,15 @@
       ctx.fillStyle = 'rgba(4,7,16,.86)';
       ctx.fillRect(0, 0, W, H);
       var duel = G.mode === 'duel';
-      var accent = duel ? (G.win ? '#3ee7ff' : '#ff56d1') : '#ff7f9f';
-      txt(duel ? (G.win ? '⚔️ 1P WIN' : '⚔️ 2P WIN') : '💥 서바이벌 종료', W / 2, 104, 12, withA(accent, 0.9));
-      txt(duel ? (G.win ? '1P 승리!' : '2P 승리!') : 'GAME OVER', W / 2, 148, 32, '#f4fbff', 'center', 900);
-      if (duel) txt(G.p1hits + ' : ' + G.p2hits, W / 2, 196, 36, accent, 'center', 900);
+      var party = G.mode === 'party';
+      var accent = party ? PJ_COL[Math.max(0, G.winnerP)] : (duel ? (G.win ? '#3ee7ff' : '#ff56d1') : '#ff7f9f');
+      txt(party ? '👥 ' + G.pn + '인 동시 배틀 종료' : (duel ? (G.win ? '⚔️ 1P WIN' : '⚔️ 2P WIN') : '💥 서바이벌 종료'), W / 2, 104, 12, withA(accent, 0.9));
+      txt(party ? (G.winnerP >= 0 ? PJ_TAG[G.winnerP] + ' 우승!' : '배틀 종료') : (duel ? (G.win ? '1P 승리!' : '2P 승리!') : 'GAME OVER'), W / 2, 148, 32, '#f4fbff', 'center', 900);
+      if (party) {
+        var pstr = [];
+        for (var pz = 0; pz < G.pn; pz++) pstr.push(PJ_TAG[pz] + ' ' + G.ph[pz]);
+        txt(pstr.join('  ·  '), W / 2, 196, 22, accent, 'center', 900);
+      } else if (duel) txt(G.p1hits + ' : ' + G.p2hits, W / 2, 196, 36, accent, 'center', 900);
       else txt('WAVE ' + G.wave + ' · KO ' + G.kos, W / 2, 196, 20, accent, 'center', 900);
 
       rr(52, 226, 376, 70, 14);
@@ -1156,8 +1291,12 @@
       }
       if (G.phase !== 'ready' && G.phase !== 'over') {
         drawHUD();
-        drawStick('p2');
-        drawStick('p1');
+        if (G.mode === 'party') {
+          for (var dsi = G.pn - 1; dsi >= 0; dsi--) drawStick('p' + (dsi + 1));
+        } else {
+          drawStick('p2');
+          drawStick('p1');
+        }
         drawMsg();
       }
       if (G.phase === 'ready') drawReady();
@@ -1196,7 +1335,10 @@
     function stickDown(which, pt, id) {
       var st = sticks[which];
       var bx = clamp(pt.x, 74, W - 74);
-      var by = which === 'p1' ? clamp(pt.y, 620, H - 40) : clamp(pt.y, 150, 250);
+      var by;
+      if (G.mode === 'party') by = clamp(pt.y, 90, H - 30);
+      else if (which === 'p1') by = clamp(pt.y, 620, H - 40);
+      else by = clamp(pt.y, 150, 250);
       if (!st.active) {
         st.bx = bx; st.by = by;
       }
@@ -1223,6 +1365,17 @@
       st.dx = 0; st.dy = 0; st.mag = 0;
     }
 
+    function pickStick(pt) {
+      if (G.mode !== 'party') return (G.mode === 'duel' && pt.y < H * 0.42) ? 'p2' : 'p1';
+      var best = 'p1', bd = 1e9;
+      for (var i = 0; i < G.pn; i++) {
+        var st = sticks['p' + (i + 1)];
+        var d = Math.hypot(pt.x - st.bx, pt.y - st.by);
+        if (d < bd) { bd = d; best = 'p' + (i + 1); }
+      }
+      return best;
+    }
+
     function onDown(e) {
       if (e.cancelable) e.preventDefault();
       var pt = toGame(e);
@@ -1230,19 +1383,23 @@
       if (id) { doAction(id); return; }
       if (G.phase !== 'play') return;
       if (e.pointerId !== undefined) { try { cv.setPointerCapture(e.pointerId); } catch (er) { } }
-      var which = (G.mode === 'duel' && pt.y < H * 0.42) ? 'p2' : 'p1';
+      var which = pickStick(pt);
       sticks[which].id = e.pointerId;
       stickDown(which, pt, e.pointerId);
     }
     function onMove(e) {
       if (e.cancelable) e.preventDefault();
       var pt = toGame(e);
-      if (sticks.p1.active && sticks.p1.id === e.pointerId) stickMove('p1', pt);
-      else if (sticks.p2.active && sticks.p2.id === e.pointerId) stickMove('p2', pt);
+      for (var i = 1; i <= 4; i++) {
+        var w = 'p' + i;
+        if (sticks[w].active && sticks[w].id === e.pointerId) { stickMove(w, pt); return; }
+      }
     }
     function onUp(e) {
-      if (sticks.p1.active && sticks.p1.id === e.pointerId) stickUp('p1');
-      if (sticks.p2.active && sticks.p2.id === e.pointerId) stickUp('p2');
+      for (var i = 1; i <= 4; i++) {
+        var w = 'p' + i;
+        if (sticks[w].active && sticks[w].id === e.pointerId) stickUp(w);
+      }
     }
     function typing(e) {
       var t = e.target;
@@ -1288,6 +1445,24 @@
       if (keys['ArrowUp']) by -= 1;
       if (keys['ArrowDown']) by += 1;
       if (p2 && p2.dead <= 0 && (bx || by)) carThrust(p2, bx, by, 0.016);
+      if (G.mode === 'party' && G.pn >= 3) {
+        var cx3 = 0, cy3 = 0;
+        if (keys['j'] || keys['J']) cx3 -= 1;
+        if (keys['l'] || keys['L']) cx3 += 1;
+        if (keys['i'] || keys['I']) cy3 -= 1;
+        if (keys['k'] || keys['K']) cy3 += 1;
+        var p3 = G.cars.filter(function (c) { return c.team === 'p3'; })[0];
+        if (p3 && p3.dead <= 0 && (cx3 || cy3)) carThrust(p3, cx3, cy3, 0.016);
+        if (G.pn >= 4) {
+          var cx4 = 0, cy4 = 0;
+          if (keys['f'] || keys['F']) cx4 -= 1;
+          if (keys['h'] || keys['H']) cx4 += 1;
+          if (keys['t'] || keys['T']) cy4 -= 1;
+          if (keys['g'] || keys['G']) cy4 += 1;
+          var p4 = G.cars.filter(function (c) { return c.team === 'p4'; })[0];
+          if (p4 && p4.dead <= 0 && (cx4 || cy4)) carThrust(p4, cx4, cy4, 0.016);
+        }
+      }
     }
     function onVis() { if (document.hidden && G.phase === 'play') G.phase = 'pause'; }
 
@@ -1325,6 +1500,11 @@
     G.msg = ''; G.msgT = 0;
     resize();
     raf = requestAnimationFrame(function (t) { last = t; loop(t); });
+    /* v4.9 · 포털에서 2~4인으로 들어오면 바로 동시 배틀 */
+    if (api.multiPlayers >= 2) {
+      G.pn = clamp(Math.round(api.multiPlayers), 2, 4);
+      start('party');
+    }
 
     return {
       destroy: function () {
@@ -1356,6 +1536,7 @@
             }),
             items: G.items.length, coins: G.coins, newBest: G.newBest, overT: +G.overT.toFixed(2),
             p1hp: p1 ? p1.hp : 0, best: (api.getBest && api.getBest()) || 0,
+            pn: G.pn, ph: G.ph.slice(), targetP: G.targetP, winnerP: G.winnerP,
             saved: { best: SV.best, bestWave: SV.bestWave, kos: SV.kos, duels: SV.duels, duelWins: SV.duelWins }
           };
         },

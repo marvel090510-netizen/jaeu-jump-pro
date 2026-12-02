@@ -8,7 +8,7 @@
   'use strict';
 
   var LS_KEY = 'jaeu.gameland.v1';
-  var VERSION = '4.8';
+  var VERSION = '4.9';
 
   /* ---------------- 저장 ---------------- */
   var DEFAULT_STATE = {
@@ -459,6 +459,35 @@
 
   var REG = [];
   var REG_MAP = {};
+
+  /* ============================================================
+     v4.9 · 👥 로컬 멀티 (1~4인) 정의
+     ------------------------------------------------------------
+     · 1:1 맞대결이 본질인 9종만 최대 2인, 나머지 71종은 최대 4인
+     · bumper-party / tank-battle / reaction 3종은 한 화면 동시 대전(same-screen)
+     · 그 외는 포털이 차례를 넘기는 릴레이 대전(relay)
+     ============================================================ */
+  var MULTI_COLORS = ['#3ee7ff', '#ff56d1', '#5affc8', '#ffd166'];
+  var MULTI_TAG = ['P1', 'P2', 'P3', 'P4'];
+  var MULTI_TWO_IDS = {
+    'air-hockey': 1, 'boxing': 1, 'neon-fencing': 1, 'table-tennis': 1, 'tennis': 1,
+    'badminton': 1, 'omok': 1, 'othello': 1, 'chess': 1
+  };
+  var MULTI_SAME_IDS = { 'bumper-party': 1, 'tank-battle': 1, 'reaction': 1 };
+  var MULTI_META = (function () {
+    var m = {};
+    Object.keys(MULTI_TWO_IDS).forEach(function (id) { m[id] = { max: 2, kind: 'relay' }; });
+    Object.keys(MULTI_SAME_IDS).forEach(function (id) { m[id] = { max: 4, kind: 'same-screen' }; });
+    return m;
+  })();
+  var MULTI_DEFAULT_META = { max: 4, kind: 'relay' };
+
+  function multiMeta(id) { return MULTI_META[id] || MULTI_DEFAULT_META; }
+  function multiBadgeText(id) { return '👥 1~' + multiMeta(id).max + '인'; }
+  function multiIsMultiOnly(def) {
+    // 로컬 멀티 탭: 3~4인이 되는 게임 + 기존 2인 파티
+    return multiMeta(def.id).max >= 3 || def.genre === '2인 파티';
+  }
 
   /* v3.9 — 외부 제작 모듈 자동 정규화
      · 다른 AI가 만든 모듈은 name/accents/genre 표기가 제각각이라 그대로 두면
@@ -1211,6 +1240,15 @@
 
     var foot = document.createElement('div');
     foot.className = 'gl-card-foot';
+    var mm = multiMeta(def.id);
+    var pill = document.createElement('span');
+    pill.className = 'gl-multi-pill' + (mm.kind === 'same-screen' ? ' is-same' : '') + (mm.max === 2 ? ' is-two' : '');
+    pill.textContent = multiBadgeText(def.id);
+    pill.title = mm.kind === 'same-screen'
+      ? '한 화면에서 ' + (mm.max - 1) + '명까지 동시 대전'
+      : '한 기기에서 최대 ' + mm.max + '명이 차례로 겨루기';
+    pv.appendChild(pill);
+
     var best = document.createElement('span');
     var bv = getBest(def.id);
     var hasBest = bv > 0;
@@ -1239,7 +1277,8 @@
     var q = query.trim().toLowerCase();
     var list = REG.filter(function (def) {
       if (filter === 'fav' && !isFav(def.id)) return false;
-      if (filter !== 'all' && filter !== 'fav' && def.genre !== filter) return false;
+      if (filter === 'multi' && !multiIsMultiOnly(def)) return false;
+      if (filter !== 'all' && filter !== 'fav' && filter !== 'multi' && def.genre !== filter) return false;
       if (!q) return true;
       var hay = (def.title + ' ' + def.desc + ' ' + def.keywords + ' ' + (GENRES[def.genre] || {}).label).toLowerCase();
       return hay.indexOf(q) >= 0;
@@ -1344,6 +1383,336 @@
     } catch (e) { console.warn('[GameLand] pause', e); }
   }
 
+  /* ============================================================
+     v4.9 · 👥 로컬 멀티 엔진
+     ------------------------------------------------------------
+     · same-screen(3종) : 게임이 api.multiPlayers 를 받아 한 화면 동시 대전
+                          → 끝나면 api.onMultiFinish(scores) 로 순위표
+     · relay(나머지)   : 플레이어가 번갈아 플레이. 차례 오버레이 → 플레이
+                          → 결과/🏁 으로 점수 확정 → 다음 차례 → 최종 순위표
+     ============================================================ */
+  var multi = null;          // { def, n, kind, turn, scores[], live, locked, turnScore }
+  var multiObs = null;
+  var multiScanT = null;
+  var MULTI_COIN = [20, 12, 8, 5];
+  var MULTI_RETRY_RE = /(다시\s*하기|다시하기|재도전|한\s*번\s*더|다시\s*도전|재시작|RETRY|Retry|retry|AGAIN|Again)/;
+  var MULTI_SKIP_RE = /(다음\s*스테이지|다음\s*단계|NEXT\s*STAGE|스테이지\s*클리어|STAGE\s*CLEAR)/i;
+
+  function multiBar() { return document.getElementById('glMultiBar'); }
+  function multiOverlayEl() { return document.getElementById('glMultiOv'); }
+
+  function syncMultiBar(def) {
+    var bar = multiBar();
+    if (!bar) return;
+    if (!def) { bar.hidden = true; return; }
+    bar.hidden = false;
+    var mm = multiMeta(def.id);
+    var n = multi ? multi.n : 1;
+    var chips = bar.querySelectorAll('.gl-multi-chip');
+    Array.prototype.forEach.call(chips, function (c) {
+      var v = Number(c.dataset.n);
+      c.hidden = v > mm.max;
+      var on = v === n;
+      c.classList.toggle('is-on', on);
+      c.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    var lab = document.getElementById('glMultiLab');
+    if (lab) lab.textContent = multi ? '👥 로컬 멀티' : '👥 인원';
+    var turn = document.getElementById('glMultiTurn');
+    var endBtn = document.getElementById('glMultiEndBtn');
+    if (multi && multi.kind === 'relay') {
+      if (turn) {
+        turn.hidden = false;
+        turn.textContent = MULTI_TAG[multi.turn] + ' 차례 · ' + (multi.turn + 1) + '/' + multi.n;
+        turn.style.color = MULTI_COLORS[multi.turn % 4];
+      }
+      if (endBtn) endBtn.hidden = !(multi.live && !multi.locked);
+    } else {
+      if (turn) {
+        turn.hidden = !multi;
+        if (multi) { turn.textContent = '동시 ' + multi.n + '인 대전'; turn.style.color = MULTI_COLORS[2]; }
+      }
+      if (endBtn) endBtn.hidden = true;
+    }
+  }
+
+  function clearMultiOverlay() {
+    var ov = multiOverlayEl();
+    if (ov && ov.parentNode) ov.parentNode.removeChild(ov);
+  }
+
+  function showMultiOverlay(html) {
+    clearMultiOverlay();
+    var ov = document.createElement('div');
+    ov.id = 'glMultiOv';
+    ov.className = 'gl-multi-ov';
+    ov.innerHTML = html;
+    stageBody.appendChild(ov);
+    return ov;
+  }
+
+  function stopMultiObserve() {
+    if (multiObs) { try { multiObs.disconnect(); } catch (e) { } multiObs = null; }
+    if (multiScanT) { clearTimeout(multiScanT); multiScanT = null; }
+  }
+
+  function relayNoteScore(v) {
+    if (!multi || multi.kind !== 'relay' || !multi.live) return;
+    var n = Number(v);
+    if (!isFinite(n)) return;
+    if (n > multi.turnScore) multi.turnScore = n;
+  }
+
+  function overlayScore() {
+    var nodes = stageBody.querySelectorAll('.gm-overlay, .gm-result-card');
+    var best = 0;
+    for (var i = 0; i < nodes.length; i++) {
+      var r = nodes[i].getBoundingClientRect();
+      if (r.width < 4 || r.height < 4) continue;
+      var txt = nodes[i].textContent || '';
+      var m = txt.match(/([\d][\d,]{2,})\s*점/);
+      if (m) best = Math.max(best, Number(m[1].replace(/,/g, '')) || 0);
+    }
+    return best;
+  }
+
+  function scanRelayResult() {
+    if (!multi || multi.kind !== 'relay' || !multi.live || multi.locked) return;
+    if (Date.now() - (multi.turnAt || 0) < 900) return;
+    var nodes = stageBody.querySelectorAll('.gm-overlay, .gm-result-card');
+    for (var i = 0; i < nodes.length; i++) {
+      var el = nodes[i];
+      var r = el.getBoundingClientRect();
+      if (r.width < 4 || r.height < 4) continue;
+      var txt = el.textContent || '';
+      if (!MULTI_RETRY_RE.test(txt)) continue;
+      if (MULTI_SKIP_RE.test(txt) && !MULTI_RETRY_RE.test(txt.replace(MULTI_SKIP_RE, ' '))) continue;
+      if (multi.turnScore <= 0) { var s = overlayScore(); if (s > 0) multi.turnScore = s; }
+      endRelayTurn('result');
+      return;
+    }
+  }
+
+  function startMultiObserve() {
+    stopMultiObserve();
+    if (!stageBody || !window.MutationObserver) return;
+    multiObs = new MutationObserver(function () {
+      if (multiScanT) clearTimeout(multiScanT);
+      multiScanT = setTimeout(scanRelayResult, 220);
+    });
+    multiObs.observe(stageBody, { childList: true, subtree: true });
+  }
+
+  function rebuildInstance() {
+    if (!current) return;
+    if (current.inst && typeof current.inst.destroy === 'function') {
+      try { current.inst.destroy(); } catch (e) { console.warn('[GameLand] destroy', e); }
+    }
+    stageBody.textContent = '';
+    var def = current.def;
+    var inst = null;
+    try {
+      inst = def.create(stageBody, makeApi(def)) || {};
+    } catch (e) {
+      console.error('[GameLand] 게임 시작 실패', def.id, e);
+      stageBody.innerHTML = '<div class="gm-overlay"><div class="gm-overlay-card"><h3 class="gm-result-title">게임을 여는 중 문제가 생겼어요</h3><p class="gm-result-sub">포털로 돌아가 다시 시도해 주세요.</p><button class="gm-btn gm-btn-primary" id="glFailBack">← 포털로</button></div></div>';
+      var fb = document.getElementById('glFailBack');
+      if (fb) fb.addEventListener('click', function () { location.hash = '#/'; });
+      current.inst = {};
+      return;
+    }
+    current.inst = inst;
+    refreshPauseBtn();
+    syncStats();
+  }
+
+  function beginRelayTurn(i) {
+    if (!multi || multi.kind !== 'relay') return;
+    multi.turn = i;
+    multi.turnScore = 0;
+    multi.live = true;
+    multi.locked = false;
+    multi.turnAt = Date.now();
+    clearMultiOverlay();
+    rebuildInstance();
+    syncMultiBar(multi.def);
+    startMultiObserve();
+    SFX.count(false);
+  }
+
+  function turnIntro() {
+    if (!multi) return;
+    var col = MULTI_COLORS[multi.turn % 4];
+    var tag = MULTI_TAG[multi.turn];
+    var ov = showMultiOverlay(
+      '<div class="gl-multi-card" style="--mc:' + col + '">' +
+        '<p class="gl-multi-k">👥 ' + multi.n + '인 로컬 대전</p>' +
+        '<h3 class="gl-multi-h"><b style="color:' + col + '">' + tag + '</b> 차례!</h3>' +
+        '<p class="gl-multi-sub">한 번 플레이하고 나면 점수가 자동으로 기록돼요.<br>순서대로 겨루고 마지막에 순위를 매겨요.</p>' +
+        '<div class="gl-multi-btns"><button class="gl-multi-btn" type="button" data-act="begin">' + tag + ' 시작</button></div>' +
+      '</div>');
+    ov.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-act]');
+      if (!b) return;
+      SFX.unlock(); SFX.tap();
+      beginRelayTurn(multi.turn);
+    });
+  }
+
+  function endRelayTurn(reason) {
+    if (!multi || multi.kind !== 'relay' || !multi.live || multi.locked) return;
+    multi.locked = true;
+    multi.live = false;
+    stopMultiObserve();
+    if (multi.turnScore <= 0) {
+      var s = overlayScore();
+      if (s > 0) multi.turnScore = s;
+      else if (reason !== 'manual') multi.turnScore = 0;
+    }
+    var score = Math.max(0, Math.round(multi.turnScore || 0));
+    multi.scores[multi.turn] = score;
+    var who = multi.turn;
+    var last = who >= multi.n - 1;
+    var col = MULTI_COLORS[who % 4];
+    var tag = MULTI_TAG[who];
+    syncMultiBar(multi.def);
+    if (last) {
+      showMultiResult();
+      return;
+    }
+    var nextTag = MULTI_TAG[who + 1];
+    var ov = showMultiOverlay(
+      '<div class="gl-multi-card" style="--mc:' + col + '">' +
+        '<p class="gl-multi-k">' + tag + ' 기록</p>' +
+        '<h3 class="gl-multi-h" style="color:' + col + '">' + U.num(score) + '점</h3>' +
+        '<p class="gl-multi-sub">다음은 <b style="color:' + MULTI_COLORS[(who + 1) % 4] + '">' + nextTag + '</b> 차례!</p>'  +
+        '<div class="gl-multi-btns"><button class="gl-multi-btn" type="button" data-act="next">' + nextTag + ' 시작</button></div>' +
+      '</div>');
+    ov.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-act]');
+      if (!b) return;
+      SFX.tap();
+      beginRelayTurn(who + 1);
+    });
+    SFX.tick();
+  }
+
+  function endTurnManual() {
+    if (!multi || multi.kind !== 'relay' || !multi.live) return;
+    endRelayTurn('manual');
+  }
+
+  function startRelaySession(n) {
+    if (!current) return;
+    stopMultiObserve();
+    clearMultiOverlay();
+    multi = {
+      def: current.def, n: n, kind: 'relay',
+      turn: 0, scores: new Array(n).fill(0),
+      live: false, locked: false, turnScore: 0, turnAt: Date.now()
+    };
+    rebuildInstance();
+    syncMultiBar(current.def);
+    turnIntro();
+  }
+
+  function startSameScreenSession(n) {
+    if (!current) return;
+    stopMultiObserve();
+    clearMultiOverlay();
+    multi = {
+      def: current.def, n: n, kind: 'same-screen',
+      turn: 0, scores: new Array(n).fill(0),
+      live: true, locked: false, turnScore: 0, turnAt: Date.now()
+    };
+    rebuildInstance();
+    syncMultiBar(current.def);
+  }
+
+  function rankOfScores(scores) {
+    var rows = scores.map(function (s, i) { return { i: i, s: Math.round(Number(s) || 0) }; });
+    rows.sort(function (a, b) { return b.s - a.s || a.i - b.i; });
+    return rows;
+  }
+
+  function showMultiResult() {
+    if (!multi) return;
+    stopMultiObserve();
+    var rows = rankOfScores(multi.scores);
+    multi.locked = true;
+    multi.live = false;
+    var medals = ['🥇', '🥈', '🥉', '4️⃣'];
+    var total = 0;
+    var rowsHtml = rows.map(function (r, k) {
+      var coin = MULTI_COIN[Math.min(k, MULTI_COIN.length - 1)];
+      total += coin;
+      return '<div class="gl-multi-rank" style="--mc:' + MULTI_COLORS[r.i % 4] + '">' +
+        '<span class="gl-multi-medal">' + medals[Math.min(k, 3)] + '</span>' +
+        '<span class="gl-multi-who">' + MULTI_TAG[r.i] + '</span>' +
+        '<span class="gl-multi-score">' + U.num(r.s) + '점</span>' +
+        '<span class="gl-multi-coin">+' + coin + '🪙</span>' +
+        '</div>';
+    }).join('');
+    var tie = rows.length > 1 && rows[0].s === rows[1].s;
+    var title = tie ? '🤝 동점! 공동 1위' : ('🏆 ' + MULTI_TAG[rows[0].i] + ' 우승!');
+    var ov = showMultiOverlay(
+      '<div class="gl-multi-card is-result">' +
+        '<p class="gl-multi-k">👥 로컬 멀티 최종 결과 · ' + multi.n + '인</p>' +
+        '<h3 class="gl-multi-h">' + title + '</h3>' +
+        '<div class="gl-multi-ranks">' + rowsHtml + '</div>' +
+        '<p class="gl-multi-sub">참여 코인 +' + total + '🪙 지급 완료</p>' +
+        '<div class="gl-multi-btns">' +
+          '<button class="gl-multi-btn" type="button" data-act="again">🔁 다시 대결</button>' +
+          '<button class="gl-multi-btn is-ghost" type="button" data-act="portal">← 포털로</button>' +
+        '</div>' +
+      '</div>');
+    try { addCoins(total, '로컬 멀티 참여'); } catch (e) { }
+    try { SFX.win(); } catch (e) { }
+    ov.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-act]');
+      if (!b) return;
+      SFX.tap();
+      if (b.dataset.act === 'portal') { location.hash = '#/'; return; }
+      var n = multi ? multi.n : 2;
+      var kind = multi ? multi.kind : 'relay';
+      if (kind === 'same-screen') startSameScreenSession(n);
+      else startRelaySession(n);
+    });
+    syncMultiBar(multi.def);
+  }
+
+  function finishSameScreen(scores) {
+    if (!multi || multi.kind !== 'same-screen') return;
+    var out = new Array(multi.n);
+    for (var i = 0; i < multi.n; i++) out[i] = Math.max(0, Math.round(Number(scores && scores[i]) || 0));
+    multi.scores = out;
+    showMultiResult();
+  }
+
+  function applyMultiMode(n) {
+    if (!current) return;
+    var def = current.def;
+    var mm = multiMeta(def.id);
+    n = Math.max(1, Math.min(mm.max, Number(n) || 1));
+    if (multi && multi.n === n) { syncMultiBar(def); return; }
+    stopMultiObserve();
+    clearMultiOverlay();
+    if (n === 1) {
+      multi = null;
+      rebuildInstance();
+      syncMultiBar(def);
+      return;
+    }
+    if (mm.kind === 'same-screen') startSameScreenSession(n);
+    else startRelaySession(n);
+  }
+
+  function endMultiSession() {
+    stopMultiObserve();
+    clearMultiOverlay();
+    multi = null;
+  }
+
   function makeApi(def) {
     /* v3.9 — 한 판 코인 상한 40을 포털에서도 강제 (게임이 빠뜨려도 경제가 안 틀어지게) */
     var sessionCoins = 0;
@@ -1371,6 +1740,15 @@
       exit: function () { location.hash = '#/'; },
       close: function () { location.hash = '#/'; },
       setPauseHandler: function (fn) { pauseHandler = (typeof fn === 'function') ? fn : null; }
+    };
+    /* v4.9 · 로컬 멀티 계약 */
+    var portalSetBest = api.setBest;
+    api.multiPlayers = multi ? multi.n : 1;
+    api.multiKind = multi ? multi.kind : null;
+    api.onMultiFinish = function (scores) { finishSameScreen(scores); };
+    api.setBest = function (v) {
+      if (multi && multi.kind === 'relay') relayNoteScore(v);
+      return portalSetBest(v);
     };
     try {
       Object.defineProperty(api, 'paused',{ get: function () { return gamePaused; }, enumerable: true });
@@ -1400,20 +1778,10 @@
     app.classList.add('is-hidden');
     document.body.classList.add('gl-lock');
     if (fromHub) { try { window.scrollTo(0, 0); } catch (e) { } }
-    var inst = null;
+    endMultiSession();
     current = { def: def, inst: null };
-    try {
-      inst = def.create(stageBody, makeApi(def)) || {};
-    } catch (e) {
-      console.error('[GameLand] 게임 시작 실패', id, e);
-      stageBody.innerHTML = '<div class="gm-overlay"><div class="gm-overlay-card"><h3 class="gm-result-title">게임을 여는 중 문제가 생겼어요</h3><p class="gm-result-sub">포털로 돌아가 다시 시도해 주세요.</p><button class="gm-btn gm-btn-primary" id="glFailBack">← 포털로</button></div></div>';
-      var fb = document.getElementById('glFailBack');
-      if (fb) fb.addEventListener('click', function () { location.hash = '#/'; });
-      return;
-    }
-    current.inst = inst;
-    refreshPauseBtn();
-    syncStats();
+    syncMultiBar(def);
+    rebuildInstance();
     if (location.hash !== '#/' + id) {
       routeLock = true;
       location.hash = '#/' + id;
@@ -1423,6 +1791,7 @@
 
   function closeGame() {
     if (!current) return;
+    endMultiSession();
     try { if (current.inst && typeof current.inst.destroy === 'function') current.inst.destroy(); } catch (e) { console.warn(e); }
     current = null;
     resetPauseState();
@@ -1430,6 +1799,7 @@
     stageBody.textContent = '';
     app.classList.remove('is-hidden');
     document.body.classList.remove('gl-lock');
+    syncMultiBar(null);
     renderGrid();
   }
 
@@ -1442,6 +1812,22 @@
 
   /* ---------------- 패치노트 ---------------- */
   var NOTES = '' +
+    '<h4>v4.9 — 👥 80종 전 게임 1~4인 로컬 멀티 대개편! (한 화면 동시 3종 · 차례 릴레이 77종)</h4>' +
+    '<ul>' +
+    '<li>👥 <b>전 게임 로컬 멀티</b> — 친구·가족과 <b>한 기기에서 최대 4인</b>. 온라인 접속 없이 바로 시작. 게임 성격에 맞춰 <b>1:1 대결 9종은 1~2인</b>, <b>나머지 71종은 1~4인</b>으로 인원을 배정했어요</li>' +
+    '<li>🏷 <b>허브 카드 인원 배지</b> — 모든 카드 우하단에 <b>👥 1~4인</b> / <b>👥 1~2인</b> 배지. 한 화면 동시 대전 3종은 <b>골드 배지</b>로 구분합니다</li>' +
+    '<li>🔎 <b>👥 로컬 멀티 탭</b> — 기존 `2인 파티` 탭을 확장. 3~4인이 되는 게임 + 파티 게임(71종)만 모아 봅니다</li>' +
+    '<li>🎛 <b>무대 상단 인원 칩</b> — 게임을 열면 바로 1인으로 플레이(기존 그대로). 바의 <b>1인· 2인·3인·4인</b> 칩을 누르면 즉시 멀티 세션으로 전환. 게임별 최대 인원까지만 활성화(오목·체스 등은 2인까지)</li>' +
+    '<li>🔁 <b>포털 릴레이 대전(77종)</b> — P1(시안)·P2(마젠타)·P3(라임)·P4(골드)가 <b>차례로 한 판씩</b>. 차례 안내 오버레이 → 플레이 → <b>“P1 기록: 000점! 다음은 P2 차례”</b> → 게임을 깔끔하게 새로 시작(destroy → create)</li>' +
+    '<li>🏁 <b>차례 끝내기 버튼</b> — 무대 상단 바에 <b>현재 차례 배지(P1 차례 · 1/3)</b>와 <b>[🏁 차례 끝내기]</b>. 방치형·무한 모드처럼 끝이 없는 게임도 언제든 점수 확정하고 넘길 수 있어요</li>' +
+    '<li>⚡ <b>자동 점수 감지</b> — 게임이 <code>api.setBest(score)</code>를 부르거나 결과 오버레이(다시·재도전)가 뜨면 그 판 점수를 자동 기록하고 다음 차례로 넘어갑니다</li>' +
+    '<li>🏆 <b>최종 순위표</b> — 마지막 플레이어까지 끝나면 <b>1위~4위 순위·점수·참여 코인</b>(1위 +20 · 2위 +12 · 3위 +8 · 4위 +5)과 <b>[🔁 다시 대결]·[← 포털로]</b> 버튼</li>' +
+    '<li>🚙 <b>네온 범퍼카 아레나 — 3·4인 동시 배틀</b> — 4코너 스폰 · 플레이어마다 자기 색 스틱(바닥을 끌어 조종, 끝까지 밀면 BOOST) · 키보드 P1 WASD / P2 방향키 / P3 IJKL / P4 TFGH. 먼저 5힛을 넣는 사람이 우승, 서든데스 링은 천천히 축소</li>' +
+    '<li>🛡️ <b>네온 탱크 대전 — 3·4인 동시 배틀</b> — 4코너 스폰 · 상·하단 스틱 + FIRE 구역 · 벽돌 파괴·철벽 1회 리코셰·파워업 4종(🛡실드 ⚡속사 💨스피드 💥대구경) · 라운드마다 <b>최후 생존자 승리</b>, <b>먼저 3라운드 선취 = 매치 승리</b></li>' +
+    '<li>⚡ <b>네온 리액션 아레나 — 2~4인 순발력 배틀</b> — 화면을 2/3/4 가로 구역으로 나누고 각자 색 패드. 중앙 신호가 에메랄드 <b>GO!</b>로 켜지는 순간 <b>가장 먼저 누른 사람 +1</b>, 가짜 신호(핑크)에 누르면 <b>-1 + 그 라운드 봉인</b>. 5라운드 최다 득점 우승(동점이면 서든데스)</li>' +
+    '<li>🛠 1인 플레이·기존 2인 대전은 그대로 — 무대 바에 인원 칩 줄이 하나 늘었을 뿐, 게임은 예전처럼 바로 시작합니다</li>' +
+    '<li>🧪 검증 — 3해상도(1280×800 · 800×1280 · 390×844)에서 허브 배지·로컬 멀티 탭, 80종 1인 회귀, 릴레이 3인/4인 순차 진행·최종 순위표, 네이티브 4인(범퍼카·탱크·리액션) 실플레이, 콘솔 에러·404·가로 넘침 0건</li>' +
+    '</ul>' +
     '<h4>v4.8 — ⚔️🚂 신작 2종 · 78종 → 80종 돌파! (네온 슬래시 도장: 코어 베기 · 네온 레일웨이: 신호등 관제)</h4>' +
     '<ul>' +
     '<li>⚔️ <b>네온 슬래시 도장: 코어 베기</b> — 화면 아래에서 포물선으로 솟구치는 <b>네온 에너지 코어</b>를 드래그 <b>검기 스와이프</b>로 두 동강 내는 액션. 검기 글로우 트레일 · <b>2조각 물리 분리</b> · 스파크 파티클</li>' +
@@ -1979,6 +2365,19 @@
     var stagePauseBtn = document.getElementById('glStagePauseBtn');
     if (stagePauseBtn) stagePauseBtn.addEventListener('click', function () { setGamePaused(!gamePaused); SFX.tap(); });
 
+    // v4.9 · 로컬 멀티 인원 선택 칩
+    var mbar = multiBar();
+    if (mbar) {
+      mbar.addEventListener('click', function (e) {
+        var chip = e.target.closest ? e.target.closest('.gl-multi-chip') : null;
+        if (!chip || !current) return;
+        SFX.unlock(); SFX.tap();
+        applyMultiMode(Number(chip.dataset.n));
+      });
+      var endBtn = document.getElementById('glMultiEndBtn');
+      if (endBtn) endBtn.addEventListener('click', function () { SFX.tap(); endTurnManual(); });
+    }
+
     syncSound();
     syncStats();
     initMeta();
@@ -2040,6 +2439,17 @@
       panelOpen: function () { return panelOpen; },
       panelTab: function () { return panelTab; },
       setPanelTab: function (t) { panelTab = t; renderPanel(); },
+      multi: function () {
+        return multi ? {
+          id: multi.def.id, n: multi.n, kind: multi.kind, turn: multi.turn,
+          live: multi.live, locked: multi.locked, scores: multi.scores.slice(),
+          turnScore: multi.turnScore
+        } : null;
+      },
+      setMulti: function (n) { applyMultiMode(n); return multi ? multi.n : 1; },
+      endTurn: function () { endTurnManual(); },
+      beginTurn: function (i) { beginRelayTurn(i); },
+      multiMeta: function (id) { return multiMeta(id); },
       meta: {
         today: dayKey,
         missions: dailyMissions,

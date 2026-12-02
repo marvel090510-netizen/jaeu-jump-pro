@@ -304,6 +304,85 @@ b,strong{font-weight:800}
 .gl-stage-right{display:flex;align-items:center;gap:6px}
 .gl-stage-body{flex:1 1 auto;min-height:0;position:relative;display:flex;overflow:hidden}
 
+/* ---------- v4.9 · 👥 로컬 멀티 ---------- */
+.gl-multi-pill{
+  position:absolute;right:8px;bottom:8px;z-index:2;pointer-events:none;
+  padding:3px 7px;border-radius:999px;font-size:9.5px;font-weight:800;letter-spacing:.01em;
+  background:rgba(6,12,24,.74);border:1px solid rgba(62,231,255,.3);color:#bfeeff;
+  backdrop-filter:blur(6px);white-space:nowrap;
+}
+.gl-multi-pill.is-same{border-color:rgba(255,209,102,.46);color:#ffe6a8;background:rgba(28,19,6,.68)}
+.gl-multi-pill.is-two{border-color:rgba(255,86,209,.4);color:#ffc9ee;background:rgba(26,8,20,.68)}
+.gl-multi-bar{
+  display:flex;align-items:center;gap:6px;flex:0 0 auto;min-height:34px;
+  padding:5px clamp(8px,2vw,16px);border-bottom:1px solid var(--line-soft);
+  background:rgba(6,10,20,.55);overflow-x:auto;overflow-y:hidden;scrollbar-width:none;
+}
+.gl-multi-bar::-webkit-scrollbar{display:none}
+.gl-multi-bar[hidden]{display:none}
+.gl-multi-lab{flex:0 0 auto;font-size:10px;font-weight:800;color:var(--ink-mute);white-space:nowrap}
+.gl-multi-chips{display:flex;gap:4px;flex:0 0 auto}
+.gl-multi-chip{
+  flex:0 0 auto;min-width:40px;padding:5px 10px;border-radius:999px;line-height:1.15;
+  font-size:11px;font-weight:800;color:var(--ink-dim);white-space:nowrap;
+  background:rgba(255,255,255,.04);border:1px solid var(--line-soft);
+  transition:background .15s ease,color .15s ease,transform .12s ease;
+}
+.gl-multi-chip .sm{display:none}
+.gl-multi-chip:active{transform:scale(.95)}
+.gl-multi-chip.is-on{
+  color:var(--deep);background:linear-gradient(180deg,var(--cta1),var(--cta2));
+  border-color:transparent;box-shadow:0 6px 16px -10px rgba(62,231,255,.9);
+}
+.gl-multi-chip[hidden]{display:none}
+.gl-multi-turn{
+  margin-left:auto;flex:0 0 auto;font-size:10.5px;font-weight:900;white-space:nowrap;
+  font-variant-numeric:tabular-nums;
+}
+.gl-multi-turn[hidden]{display:none}
+.gl-multi-end{
+  flex:0 0 auto;margin-left:6px;padding:5px 10px;border-radius:10px;font-size:10.5px;font-weight:900;
+  color:#1a1000;background:linear-gradient(180deg,#ffe9a8,#ffd166);border:1px solid rgba(255,209,102,.55);
+  white-space:nowrap;box-shadow:0 6px 16px -12px rgba(255,209,102,.9);
+}
+.gl-multi-end[hidden]{display:none}
+.gl-multi-end .sm{display:none}
+
+/* 멀티 안내 · 전환 · 결과 오버레이 */
+.gl-multi-ov{
+  position:absolute;inset:0;z-index:40;display:flex;align-items:center;justify-content:center;padding:16px;
+  background:radial-gradient(circle at 50% 28%,rgba(12,24,46,.78),rgba(3,6,14,.92) 72%);
+  backdrop-filter:blur(5px);animation:glMultiIn .2s ease both;
+}
+@keyframes glMultiIn{from{opacity:0}to{opacity:1}}
+.gl-multi-card{
+  width:min(94%,392px);text-align:center;border-radius:20px;padding:20px 18px 18px;
+  background:linear-gradient(180deg,rgba(16,24,46,.98),rgba(7,11,22,.98));
+  border:1px solid rgba(62,231,255,.28);
+  box-shadow:0 26px 60px -30px #000,0 0 0 1px rgba(255,255,255,.03) inset;
+}
+.gl-multi-k{margin:0 0 6px;font-size:9.5px;font-weight:900;letter-spacing:.14em;color:var(--ink-mute)}
+.gl-multi-h{margin:0 0 8px;font-size:clamp(22px,6vw,27px);font-weight:900;letter-spacing:-.02em;color:#f2fbff}
+.gl-multi-sub{margin:0 0 14px;font-size:12px;line-height:1.65;color:var(--ink-dim)}
+.gl-multi-btns{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+.gl-multi-btn{
+  padding:11px 20px;border-radius:12px;font-size:13px;font-weight:900;color:#05131c;
+  background:linear-gradient(180deg,var(--cta1),var(--cta2));border:0;
+  box-shadow:0 12px 26px -16px rgba(62,231,255,.95);transition:transform .12s ease;
+}
+.gl-multi-btn:active{transform:scale(.96)}
+.gl-multi-btn.is-ghost{background:rgba(255,255,255,.06);color:#cfe7ff;border:1px solid var(--line);box-shadow:none}
+.gl-multi-ranks{display:flex;flex-direction:column;gap:6px;margin:2px 0 12px}
+.gl-multi-rank{
+  display:flex;align-items:center;gap:8px;padding:8px 11px;border-radius:12px;font-size:12.5px;
+  background:rgba(255,255,255,.045);border:1px solid var(--line-soft);
+  border-left:3px solid var(--mc,#3ee7ff);
+}
+.gl-multi-medal{font-size:15px;line-height:1}
+.gl-multi-who{font-weight:900;color:var(--mc,#3ee7ff)}
+.gl-multi-score{margin-left:auto;font-weight:900;font-variant-numeric:tabular-nums;color:#eaf6ff}
+.gl-multi-coin{font-size:11px;font-weight:800;color:#ffe6a8}
+
 /* ---------- 공용 게임 UI 키트 ---------- */
 .gm-panel{
   border-radius:14px;border:1px solid var(--line);
@@ -1076,6 +1155,16 @@ b,strong{font-weight:800}
 .gl-theme-btns button[disabled]{opacity:.4;pointer-events:none}
 
 @media (max-width:520px){
+  .gl-multi-bar{padding:4px 8px;gap:5px;min-height:32px}
+  .gl-multi-lab{display:none}
+  .gl-multi-chip{padding:4px 8px;min-width:34px;font-size:10.5px}
+  .gl-multi-chip .lg{display:none}
+  .gl-multi-chip .sm{display:inline}
+  .gl-multi-turn{font-size:10px}
+  .gl-multi-end{padding:4px 8px;font-size:9.5px}
+  .gl-multi-end .lg{display:none}
+  .gl-multi-end .sm{display:inline}
+  .gl-multi-card{padding:17px 14px 15px}
   .gl-panel{padding:8px}
   .gl-panel-card{width:100%;max-height:92vh;border-radius:18px}
   .gl-panel-head{padding:11px 12px}
