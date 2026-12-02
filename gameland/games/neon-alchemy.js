@@ -46,7 +46,7 @@
   var BTN_RESET = { x: 176, y: 700, w: 128, h: 54 };
   var BTN_SELECT = { x: 316, y: 700, w: 128, h: 54 };
 
-  var ENERGY = { x: 36, y: 672, w: 408, h: 14 };
+  var ENERGY = { x: 36, y: 676, w: 408, h: 14 };
 
   var MAX_TIER = 10;
   var FEVER_CHAIN = 4;
@@ -2028,12 +2028,12 @@
       ctx.fillStyle = eg;
       roundRect(ctx, ENERGY.x, ENERGY.y, Math.max(4, ENERGY.w * energy / 100), ENERGY.h, 7);
       ctx.fill();
-      ctx.fillStyle = 'rgba(190,180,240,0.8)';
-      ctx.font = '700 9.5px ' + FONT;
+      ctx.fillStyle = 'rgba(190,180,240,0.85)';
+      ctx.font = '700 10.5px ' + FONT;
       ctx.textAlign = 'left';
-      ctx.fillText('ELEMENT ENERGY', ENERGY.x, ENERGY.y - 5);
+      ctx.fillText('ELEMENT ENERGY', ENERGY.x, ENERGY.y - 7);
       ctx.textAlign = 'right';
-      ctx.fillText(Math.round(energy) + '%', ENERGY.x + ENERGY.w, ENERGY.y - 5);
+      ctx.fillText(Math.round(energy) + '%', ENERGY.x + ENERGY.w, ENERGY.y - 7);
 
       /* 버튼 */
       drawButton(BTN_HINT, 'HINT', hintsLeft + '회', hintsLeft > 0);
