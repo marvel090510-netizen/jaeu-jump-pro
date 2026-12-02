@@ -2176,6 +2176,7 @@
       eachCell(function (cell) {
         if (cell.scale < 1) { cell.scale = Math.min(1, cell.scale + rdt * 6.5); }
       });
+      if (cur && cur.scale < 1) { cur.scale = Math.min(1, cur.scale + rdt * 7.5); }
 
       if (paused) { draw(); return; }
       update(rdt);
