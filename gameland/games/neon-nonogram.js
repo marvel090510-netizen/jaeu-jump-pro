@@ -2053,7 +2053,6 @@
       return (n >= 1000 ? n.toLocaleString() : String(n)) + '점';
     },
     preview: preview,
-    create: create,
-    isNew: true
+    create: create
   });
 })();
