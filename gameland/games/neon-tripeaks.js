@@ -1264,6 +1264,11 @@
         }
         var top = waste[waste.length - 1];
         var rest = waste.slice(0, waste.length - 1);
+        if (!rest.length) {
+          SFX.warn();
+          addBanner('리필할 카드 없음', '웨이스트에 되돌릴 카드가 없습니다', C.pink, 1.2);
+          return;
+        }
         waste = top ? [top] : [];
         stock = shuffle(rest.concat(stock));
         refills--;
