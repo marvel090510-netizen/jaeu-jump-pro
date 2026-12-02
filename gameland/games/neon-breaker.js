@@ -815,7 +815,7 @@
     /* ---------------- 4-8. 보스 브릭 ---------------- */
     function spawnBoss(kind, waveNo) {
       var kindName = kind === 0 ? '이동' : (kind === 1 ? '실드' : '분열');
-      var hp = Math.min(26, 5 + waveNo * 2);
+      var hp = Math.min(34, 5 + waveNo * 2.4);
       var bw = Math.min(224, 152 + waveNo * 7);
       bosses.push({
         x: VW * 0.5,
@@ -829,7 +829,7 @@
         shieldOn: false,
         shieldT: 1.6,
         dir: Math.random() < 0.5 ? -1 : 1,
-        speed: 42 + waveNo * 7,
+        speed: 42 + waveNo * 9,
         phase: rand(0, TAU),
         flash: 0,
         splitDone: false,

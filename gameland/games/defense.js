@@ -19,7 +19,7 @@
   var COLS = 7, ROWS = 11, CELL = 64;
   var FX0 = 16, FY0 = 72;                 // 전장 좌상단
   var FW = COLS * CELL, FH = ROWS * CELL; // 448 × 704
-  var MAX_WAVE = 10;
+  var MAX_WAVE = 20;
   var START_GOLD = 180, START_LIFE = 10;
   var PREP_FIRST = 16, PREP_NEXT = 12;
 
@@ -128,7 +128,17 @@
     [['drone', 8], ['runner', 7], ['tank', 4]],
     [['runner', 12], ['tank', 5]],
     [['drone', 10], ['runner', 8], ['tank', 6]],
-    [['drone', 8], ['runner', 9], ['tank', 5], ['boss', 2]]
+    [['drone', 8], ['runner', 9], ['tank', 5], ['boss', 2]],
+    [['drone', 10], ['runner', 10], ['tank', 6]],
+    [['runner', 14], ['tank', 7]],
+    [['drone', 12], ['runner', 10], ['tank', 7], ['boss', 1]],
+    [['drone', 12], ['runner', 12], ['tank', 8]],
+    [['runner', 16], ['tank', 9], ['boss', 1]],
+    [['drone', 14], ['runner', 12], ['tank', 8], ['boss', 1]],
+    [['drone', 16], ['runner', 14], ['tank', 9], ['boss', 2]],
+    [['runner', 18], ['tank', 10], ['boss', 2]],
+    [['drone', 18], ['runner', 16], ['tank', 10], ['boss', 2]],
+    [['drone', 20], ['runner', 18], ['tank', 12], ['boss', 3]]
   ];
 
   function waveQueue(w) {

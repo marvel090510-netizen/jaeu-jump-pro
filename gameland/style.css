@@ -348,6 +348,59 @@ b,strong{font-weight:800}
 .gl-multi-end[hidden]{display:none}
 .gl-multi-end .sm{display:none}
 
+/* v5.0 · ⚡ 동시 대전 / 🔄 릴레이 방식 토글 */
+.gl-multi-modes{display:flex;gap:3px;flex:0 0 auto;padding:2px;border-radius:999px;
+  background:rgba(255,255,255,.05);border:1px solid var(--line-soft)}
+.gl-multi-modes[hidden]{display:none}
+.gl-multi-mode{padding:4px 9px;border-radius:999px;font-size:10.5px;font-weight:900;letter-spacing:-.01em;
+  color:var(--ink-dim);white-space:nowrap;background:transparent;border:0;transition:background .15s ease,color .15s ease,transform .12s ease}
+.gl-multi-mode .sm{display:none}
+.gl-multi-mode:active{transform:scale(.95)}
+.gl-multi-mode.is-on{color:#04121a;background:linear-gradient(180deg,#9ff6ff,#3ee7ff);box-shadow:0 5px 14px -10px rgba(62,231,255,.9)}
+.gl-multi-mode[data-mode="relay"].is-on{background:linear-gradient(180deg,#ffe6a8,#ffc23f);box-shadow:0 5px 14px -10px rgba(255,209,102,.9)}
+
+/* v5.0 · ⚡ 동시 대전 분할 그리드 */
+.gl-stage-body.is-sim{padding:0;background:#04060d}
+.gl-sim-grid{position:absolute;inset:0;display:grid;gap:3px;padding:3px;grid-template-columns:1fr;grid-template-rows:1fr 1fr}
+.gl-sim-grid.n3,.gl-sim-grid.n4{grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr}
+@media (min-aspect-ratio:4/3){.gl-sim-grid.n2{grid-template-columns:1fr 1fr;grid-template-rows:1fr}}
+.gl-sim-cell{position:relative;min-width:0;min-height:0;overflow:hidden;border-radius:9px;
+  background:#05070f;border:1px solid var(--pc,rgba(62,231,255,.4));box-shadow:0 0 0 1px rgba(0,0,0,.5) inset}
+.gl-sim-head{position:absolute;top:0;left:0;right:0;height:20px;z-index:3;display:flex;align-items:center;gap:4px;
+  padding:0 5px;pointer-events:none;font-size:9.5px;font-weight:900;
+  background:linear-gradient(180deg,rgba(4,8,16,.88),rgba(4,8,16,.18))}
+.gl-sim-go{pointer-events:auto;flex:0 0 auto;width:17px;height:15px;line-height:1;border-radius:5px;margin-left:4px;
+  font-size:8px;font-weight:900;color:#eafaff;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.18);
+  display:inline-flex;align-items:center;justify-content:center;padding:0}
+.gl-sim-go:active{transform:scale(.92)}
+.gl-sim-tag{color:var(--pc,#3ee7ff);font-size:10px;letter-spacing:.04em;text-shadow:0 0 8px rgba(0,0,0,.8)}
+.gl-sim-sv{margin-left:auto;color:#eaf6ff;font-variant-numeric:tabular-nums;text-shadow:0 1px 4px #000}
+.gl-sim-st{font-style:normal;font-size:8.5px;font-weight:800;color:#a8c6da;padding:1px 5px;border-radius:999px;
+  background:rgba(255,255,255,.1);white-space:nowrap}
+.gl-sim-st.is-live{color:#8affd6;background:rgba(90,255,200,.16)}
+.gl-sim-st.is-done{color:#ffe6a8;background:rgba(255,209,102,.18)}
+.gl-sim-st.is-bad{color:#ff9db5;background:rgba(255,86,209,.18)}
+.gl-sim-frame{position:absolute;width:390px;height:760px;border:0;display:block;background:#05070f;
+  transform-origin:top left;left:0;top:0}
+.gl-sim-cell.is-hud{display:flex;align-items:center;justify-content:center;padding:10px;
+  background:linear-gradient(160deg,rgba(12,20,38,.96),rgba(5,8,16,.99));border-color:rgba(62,231,255,.22)}
+.gl-sim-hud{width:100%;max-width:210px;text-align:center}
+.gl-sim-hud p{margin:0 0 8px;font-size:9px;letter-spacing:.16em;color:var(--ink-mute);font-weight:900}
+.gl-sim-hud small{margin-top:7px;display:block;font-size:8.5px;color:var(--ink-mute)}
+.gl-sim-rrow{display:flex;align-items:center;gap:6px;padding:6px 8px;border-radius:9px;background:rgba(255,255,255,.045);
+  border-left:3px solid var(--pc);margin-bottom:5px;font-size:11px;font-weight:800;color:#dff3ff}
+.gl-sim-rrow span{color:var(--ink-mute);font-size:10px;min-width:8px}
+.gl-sim-rrow b{color:var(--pc)}
+.gl-sim-rrow em{font-style:normal;font-size:8.5px;color:#8fb6cf;margin-left:auto}
+.gl-sim-rrow em.is-out{color:#ffd166}
+.gl-sim-rrow strong{font-variant-numeric:tabular-nums;min-width:32px;text-align:right}
+.gl-sim-count{position:absolute;inset:0;z-index:8;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  gap:6px;pointer-events:none;background:radial-gradient(circle at 50% 45%,rgba(6,14,28,.55),rgba(3,6,14,.78));
+  animation:glMultiIn .18s ease both}
+.gl-sim-count b{font-size:clamp(54px,14vw,96px);font-weight:900;letter-spacing:-.04em;color:#eafaff;
+  text-shadow:0 0 24px rgba(62,231,255,.85),0 0 60px rgba(62,231,255,.4)}
+.gl-sim-count small{font-size:11px;font-weight:900;letter-spacing:.18em;color:#9fe9ff}
+
 /* 멀티 안내 · 전환 · 결과 오버레이 */
 .gl-multi-ov{
   position:absolute;inset:0;z-index:999;display:flex;align-items:center;justify-content:center;padding:16px;
@@ -1164,6 +1217,14 @@ b,strong{font-weight:800}
   .gl-multi-end{padding:4px 8px;font-size:9.5px}
   .gl-multi-end .lg{display:none}
   .gl-multi-end .sm{display:inline}
+  .gl-multi-modes{padding:1px;gap:2px}
+  .gl-multi-mode{padding:3px 6px;font-size:9.5px}
+  .gl-multi-mode .lg{display:none}
+  .gl-multi-mode .sm{display:inline}
+  .gl-sim-head{height:18px;font-size:9px;padding:0 4px}
+  .gl-sim-tag{font-size:9px}
+  .gl-sim-st{font-size:8px;padding:1px 4px}
+  .gl-multi-turn{max-width:42vw;overflow:hidden;text-overflow:ellipsis}
   .gl-multi-card{padding:17px 14px 15px}
   .gl-panel{padding:8px}
   .gl-panel-card{width:100%;max-height:92vh;border-radius:18px}

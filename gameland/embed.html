@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#05070f">
+<meta name="robots" content="noindex">
+<title>GameLand 동시 대전 슬롯</title>
+<style>
+  html,body{margin:0;padding:0;height:100%;width:100%;background:#05070f;color:#dff3ff;overflow:hidden;
+    -webkit-tap-highlight-color:transparent;font-family:'Pretendard','Apple SD Gothic Neo',system-ui,sans-serif}
+  #glEmbedRoot{position:absolute;inset:0;display:flex;overflow:hidden}
+  #glEmbedRoot>*{flex:1 1 auto;min-width:0;min-height:0}
+  .gl-embed-boot{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+    font-size:11px;font-weight:800;letter-spacing:.1em;color:#6fa6c8;background:#05070f}
+  .gl-embed-boot i{font-style:normal;animation:glEmbedPulse 1s ease-in-out infinite}
+  @keyframes glEmbedPulse{0%,100%{opacity:.35}50%{opacity:1}}
+</style>
+</head>
+<body>
+<div id="glEmbedRoot"><div class="gl-embed-boot"><i>LOADING…</i></div></div>
+<script src="embed-core.js?v=5.0"></script>
+<script>
+(function () {
+  'use strict';
+  var Q = new URLSearchParams(location.search);
+  var GAME = (Q.get('game') || '').replace(/[^a-z0-9\-]/g, '');
+  var SLOT = Math.max(1, Math.min(4, parseInt(Q.get('slot') || '1', 10) || 1));
+  var TOTAL = Math.max(2, Math.min(4, parseInt(Q.get('n') || '2', 10) || 2));
+  var MUTED = Q.get('mute') === '1' || Q.get('mute') === 'true';
+  var BEST0 = Math.max(0, parseInt(Q.get('best') || '0', 10) || 0);
+
+  var root = document.getElementById('glEmbedRoot');
+  var GLE = window.GLE;
+  var STORE = { coins: 0, best: BEST0, sound: !MUTED, plays: 0, favs: [], bests: {} };
+  var def = null, inst = null, api = null;
+  var lastScore = 0, overSent = false, paused = false, pauseH = null;
+  var started = false;
+
+  function send(t, data) {
+    var msg = { gl: 'sim', t: t, slot: SLOT, game: GAME };
+    if (data) for (var k in data) if (Object.prototype.hasOwnProperty.call(data, k)) msg[k] = data[k];
+    try { if (parent && parent !== window) parent.postMessage(msg, '*'); } catch (e) { }
+  }
+  function num(v) { v = Math.round(Number(v) || 0); return isFinite(v) ? Math.max(0, v) : 0; }
+  function report(v) {
+    v = num(v);
+    if (v > lastScore) { lastScore = v; send('score', { score: v }); }
+    return v;
+  }
+
+  /* ---------------- 최소 GameLand 셰임 ---------------- */
+  var GL = {
+    version: '5.0',
+    register: function (d) { def = d; },
+    state: STORE,
+    sfx: GLE.SFX,
+    fx: GLE.FX,
+    U: GLE.U,
+    toast: function () { },
+    save: function () { },
+    addCoins: function () { },
+    addPlay: function () { },
+    getBest: function () { return STORE.best; },
+    setBest: function (id, v) {
+      var n = num(v);
+      if (n > STORE.best) STORE.best = n;
+      return report(n);
+    },
+    games: [],
+    meta: {}
+  };
+  window.GameLand = GL;
+
+  function makeApi() {
+    var a = {
+      gameId: GAME,
+      version: '5.0',
+      el: root,
+      sfx: GLE.SFX,
+      fx: GLE.FX,
+      U: GLE.U,
+      toast: function () { },
+      addCoins: function (n) { send('coin', { n: num(n) }); },
+      addPlay: function () { },
+      getBest: function () { return STORE.best; },
+      setBest: function (v) {
+        var n = num(v);
+        if (n > STORE.best) STORE.best = n;
+        report(n);
+        return STORE.best;
+      },
+      bestLabel: function (v) { return GLE.U.num(v); },
+      back: function () { send('exit', { score: lastScore }); },
+      exit: function () { send('exit', { score: lastScore }); },
+      close: function () { send('exit', { score: lastScore }); },
+      setPauseHandler: function (fn) { pauseH = (typeof fn === 'function') ? fn : null; },
+      multiPlayers: TOTAL,
+      multiKind: 'simul',
+      multiSlot: SLOT,
+      onMultiFinish: function (scores) {
+        var best = 0;
+        if (scores && scores.length) for (var i = 0; i < scores.length; i++) best = Math.max(best, num(scores[i]));
+        markOver(best);
+      },
+      onResize: function () { if (inst && typeof inst.resize === 'function') { try { inst.resize(); } catch (e) { } } },
+      isPaused: function () { return paused; },
+      done: false
+    };
+    try {
+      Object.defineProperty(a, 'paused', { get: function () { return paused; }, enumerable: true });
+      Object.defineProperty(a, 'soundOn', { get: function () { return !MUTED; }, enumerable: true });
+      Object.defineProperty(a, 'best', { get: function () { return STORE.best; }, enumerable: true });
+    } catch (e) { }
+    return a;
+  }
+
+  /* ---------------- 결과 오버레이 감지 ---------------- */
+  var RETRY_RE = /(다시\s*하기|다시하기|재도전|한\s*번\s*더|다시\s*도전|재시작|RETRY|Retry|retry|AGAIN|Again|PLAY\s*AGAIN)/;
+  function overlayScore() {
+    var nodes = root.querySelectorAll('.gm-overlay, .gm-result-card');
+    var best = 0;
+    for (var i = 0; i < nodes.length; i++) {
+      var r = nodes[i].getBoundingClientRect();
+      if (r.width < 4 || r.height < 4) continue;
+      var txt = nodes[i].textContent || '';
+      var m = txt.match(/([\d][\d,]{2,})\s*(?:점|pts?|POINTS?)/i);
+      if (m) best = Math.max(best, parseInt(m[1].replace(/,/g, ''), 10) || 0);
+      var m2 = txt.match(/SCORE[^0-9]{0,8}([\d,]{2,})/i);
+      if (m2) best = Math.max(best, parseInt(m2[1].replace(/,/g, ''), 10) || 0);
+    }
+    return best;
+  }
+  function markOver(score) {
+    if (overSent) return;
+    var s = Math.max(num(score), lastScore, overlayScore());
+    lastScore = s;
+    overSent = true;
+    send('over', { score: s });
+  }
+  function checkOver() {
+    if (overSent) return;
+    var nodes = root.querySelectorAll('.gm-overlay, .gm-result-card');
+    for (var i = 0; i < nodes.length; i++) {
+      var el = nodes[i];
+      var r = el.getBoundingClientRect();
+      if (r.width < 4 || r.height < 4) continue;
+      if (!RETRY_RE.test(el.textContent || '')) continue;
+      markOver(0);
+      return;
+    }
+  }
+
+  /* ---------------- 시작 · 재시작 ---------------- */
+  function destroy() {
+    if (inst && typeof inst.destroy === 'function') {
+      try { inst.destroy(); } catch (e) { console.warn('[embed] destroy', e); }
+    }
+    inst = null; pauseH = null; paused = false;
+  }
+  function create() {
+    destroy();
+    root.textContent = '';
+    api = makeApi();
+    try {
+      inst = (def.create(root, api) || {});
+    } catch (e) {
+      console.error('[embed] create 실패', GAME, e);
+      root.innerHTML = '<div class="gm-overlay" style="position:absolute;inset:0"><div class="gm-overlay-card"><h3 class="gm-result-title">게임을 열 수 없어요</h3><p class="gm-result-sub">' +
+        (def && def.title ? def.title : GAME) + '</p></div></div>';
+      send('fail', { msg: String(e && e.message || e).slice(0, 120) });
+      return;
+    }
+    send('ready', {});
+  }
+  function restart() {
+    overSent = false; lastScore = 0;
+    GLE.SFX.setMute(MUTED);
+    create();
+  }
+
+  /* v5.0 — 포털이 동시 출발을 알리면 게임의 시작 버튼을 자동으로 누른다.
+     단계형 시작(시작 → 웨이브 1)도 있으므로 같은 라벨은 한 번만, 최대 3회까지 눌러 본다. */
+  var autoClicked = {};
+  function clickStart() {
+    var cands = root.querySelectorAll('button, .gm-btn, .gm-btn-primary, [role="button"]');
+    for (var i = 0; i < cands.length; i++) {
+      var b = cands[i];
+      if (b.disabled) continue;
+      var t = (b.textContent || '').replace(/\s+/g, ' ').trim();
+      if (!/(\W*)(시작|START|Start|start|플레이|PLAY|도전|출발|GO|웨이브|WAVE|Wave|라운드|ROUND|Round)(\W*)/.test(t)) continue;
+      if (t.length > 20 || autoClicked[t]) continue;
+      autoClicked[t] = 1;
+      try { b.click(); return true; } catch (e) { }
+    }
+    return false;
+  }
+  function autoStart() {
+    if (clickStart()) {
+      setTimeout(function () { clickStart(); }, 420);
+      setTimeout(function () { clickStart(); }, 980);
+    }
+  }
+
+  function start() {
+    if (started) return;
+    started = true;
+    GLE.SFX.setMute(MUTED);
+    create();
+    /* 결과 오버레이가 DOM 으로 뜨는 게임은 MutationObserver 로 즉시 감지 */
+    if (window.MutationObserver) {
+      var t = null;
+      new MutationObserver(function () {
+        if (t) clearTimeout(t);
+        t = setTimeout(checkOver, 160);
+      }).observe(root, { childList: true, subtree: true });
+    }
+    setInterval(checkOver, 700);
+  }
+
+  /* ---------------- 부모(포털) 메시지 ---------------- */
+  window.addEventListener('message', function (e) {
+    if (e.source !== parent) return;
+    var d = e.data;
+    if (!d || d.gl !== 'sim') return;
+    if (d.t === 'pause') {
+      var v = !!d.v;
+      if (paused === v) return;
+      paused = v;
+      if (pauseH) { try { pauseH(v); } catch (err) { } return; }
+      if (!inst) return;
+      try {
+        if (v && typeof inst.pause === 'function') inst.pause();
+        else if (!v && typeof inst.resume === 'function') inst.resume();
+      } catch (err) { }
+    } else if (d.t === 'sound') {
+      GLE.SFX.setMute(!!d.v);
+    } else if (d.t === 'restart') {
+      restart();
+    } else if (d.t === 'autostart') {
+      autoStart();
+    } else if (d.t === 'settle') {
+      markOver(0);
+      send('settle', { score: lastScore });
+    } else if (d.t === 'key') {
+      /* 키보드 라우팅: 부모가 지정한 슬롯에만 합성 키 이벤트 전달 */
+      try {
+        var ev = new KeyboardEvent(d.down ? 'keydown' : 'keyup', {
+          key: d.key, code: d.code, which: d.which, keyCode: d.which,
+          bubbles: true, cancelable: true, shiftKey: !!d.shift
+        });
+        (document.activeElement && document.activeElement !== document.body ? document.activeElement : window).dispatchEvent(ev);
+      } catch (err) { }
+    }
+  });
+
+  /* ---------------- 게임 모듈 로드 ---------------- */
+  if (!GAME) {
+    root.innerHTML = '<div class="gl-embed-boot"><i>NO GAME</i></div>';
+    send('fail', { msg: 'no-game' });
+  } else {
+    var sc = document.createElement('script');
+    sc.src = 'games/' + GAME + '.js?v=5.0';
+    sc.async = false;
+    sc.onload = function () {
+      if (!def || typeof def.create !== 'function') { send('fail', { msg: 'not-registered' }); return; }
+      start();
+    };
+    sc.onerror = function () { send('fail', { msg: 'load-error' }); };
+    document.head.appendChild(sc);
+  }
+
+  /* QA 훅 */
+  window.__GL_EMBED = {
+    game: GAME, slot: SLOT, total: TOTAL,
+    state: function () { return { game: GAME, slot: SLOT, started: started, over: overSent, score: lastScore, paused: paused, hasInst: !!inst }; },
+    settle: function () { markOver(0); },
+    inst: function () { return inst; },
+    api: function () { return api; }
+  };
+})();
+</script>
+</body>
+</html>

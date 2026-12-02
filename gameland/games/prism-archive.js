@@ -41,7 +41,18 @@
         { n: 7, fill: .51, title: "반사층의 밤", sector: "정밀 분석", warning: 0, gaps: 5, floor: 21 },
         { n: 7, fill: .56, title: "진공 펄스", sector: "전력 위기", warning: 38, gaps: 6, floor: 23 },
         { n: 8, fill: .51, title: "심층 프리즘", sector: "심층 분석", warning: 0, gaps: 7, floor: 27 },
-        { n: 8, fill: .57, title: "기록소 코어", sector: "최종 위기", warning: 45, gaps: 8, floor: 30 }
+        { n: 8, fill: .57, title: "기록소 코어", sector: "최종 위기", warning: 45, gaps: 8, floor: 30 },
+        { n: 6, fill: .54, title: "재점화 프로토콜", sector: "재가동", warning: 32, gaps: 4, floor: 17 },
+        { n: 7, fill: .53, title: "야간 복원", sector: "재가동", warning: 0, gaps: 5, floor: 22 },
+        { n: 7, fill: .58, title: "간섭 파형", sector: "정밀 분석", warning: 40, gaps: 6, floor: 24 },
+        { n: 8, fill: .52, title: "분광 폭풍", sector: "정밀 분석", warning: 0, gaps: 7, floor: 28 },
+        { n: 8, fill: .56, title: "붕괴 직전", sector: "최종 위기", warning: 46, gaps: 8, floor: 30 },
+        { n: 9, fill: .50, title: "심연의 배열", sector: "심층 분석", warning: 0, gaps: 9, floor: 33 },
+        { n: 9, fill: .54, title: "코어 임계점", sector: "최종 위기", warning: 50, gaps: 10, floor: 36 },
+        { n: 9, fill: .58, title: "마지막 증명", sector: "최종 위기", warning: 54, gaps: 11, floor: 38 },
+        { n: 10, fill: .50, title: "제로 아카이브", sector: "엔드게임", warning: 0, gaps: 10, floor: 42 },
+        { n: 10, fill: .53, title: "특이점 기록", sector: "엔드게임", warning: 56, gaps: 11, floor: 44 },
+        { n: 10, fill: .56, title: "프리즘 종언", sector: "엔드게임", warning: 60, gaps: 12, floor: 46 }
     ];
 
     const grid = (() => {

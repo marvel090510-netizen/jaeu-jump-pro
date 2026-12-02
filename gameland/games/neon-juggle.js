@@ -67,15 +67,15 @@
     if (st >= 4) pool.push('pin');
     if (st >= 7) pool.push('pin', 'torch');
     return {
-      count: Math.min(7, 2 + Math.floor(s * 0.75)),       // 동시에 띄워야 하는 개수
-      need: st === 1 ? 10 : 12 + s * 4,                   // 스테이지 클리어 토스 수
-      gravMul: st === 1 ? 0.9 : Math.min(1.35, 1 + s * 0.035),  // 점점 빨라지는 중력
+      count: Math.min(8, 2 + Math.floor(s * 0.8)),       // 동시에 띄워야 하는 개수
+      need: st === 1 ? 10 : 12 + s * 5,                   // 스테이지 클리어 토스 수
+      gravMul: st === 1 ? 0.9 : Math.min(1.5, 1 + s * 0.04),  // 점점 빨라지는 중력
       pool: pool,
-      bombEvery: st >= 2 ? Math.max(3.2, 8.5 - s * 0.45) : 0,
+      bombEvery: st >= 2 ? Math.max(2.6, 8.5 - s * 0.5) : 0,
       starEvery: Math.max(7, 13 - s * 0.3),
       wind: st >= 3,
-      windEvery: Math.max(5.5, 12 - s * 0.5),
-      windPow: Math.min(340, 140 + s * 18)
+      windEvery: Math.max(4.6, 12 - s * 0.55),
+      windPow: Math.min(380, 140 + s * 20)
     };
   }
 

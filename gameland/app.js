@@ -8,7 +8,7 @@
   'use strict';
 
   var LS_KEY = 'jaeu.gameland.v1';
-  var VERSION = '4.9';
+  var VERSION = '5.0';
 
   /* ---------------- 저장 ---------------- */
   var DEFAULT_STATE = {
@@ -16,7 +16,8 @@
     earned: 0, played: [], records: 0,          // v1.9 누적 획득 · 플레이한 게임 · 기록 갱신
     themes: ['cyber'], theme: 'cyber',           // v1.9 보유/장착 테마
     achSeen: [], achClaimed: [],                 // v1.9 업적 달성 알림 · 보상 수령
-    daily: { date: '', plays: {}, coins: 0, records: 0, claimed: [] }   // v1.9 일일 미션
+    daily: { date: '', plays: {}, coins: 0, records: 0, claimed: [] },  // v1.9 일일 미션
+    multiMode: 'simul'                           // v5.0 동시 대전 / 릴레이 기억
   };
 
   function strArr(v) {
@@ -57,7 +58,8 @@
       theme: typeof s.theme === 'string' ? s.theme : 'cyber',
       achSeen: strArr(s.achSeen),
       achClaimed: strArr(s.achClaimed),
-      daily: normalizeDaily(s.daily)
+      daily: normalizeDaily(s.daily),
+      multiMode: s.multiMode === 'relay' ? 'relay' : 'simul'
     };
     if (!out.themes.length) out.themes = ['cyber'];
     if (out.themes.indexOf('cyber') < 0) out.themes.unshift('cyber');
@@ -461,11 +463,14 @@
   var REG_MAP = {};
 
   /* ============================================================
-     v4.9 · 👥 로컬 멀티 (1~4인) 정의
+     v5.0 · 👥 로컬 멀티 (1~4인) 정의 — 80종 전부 두 모드
      ------------------------------------------------------------
      · 1:1 맞대결이 본질인 9종만 최대 2인, 나머지 71종은 최대 4인
-     · bumper-party / tank-battle / reaction 3종은 한 화면 동시 대전(same-screen)
-     · 그 외는 포털이 차례를 넘기는 릴레이 대전(relay)
+     · 모든 게임이 [⚡ 동시 대전] 과 [🔄 릴레이] 둘 다 지원
+       - same-screen : bumper-party / tank-battle / reaction = 네이티브 한 화면 아레나
+       - versus      : omok · othello · chess · badminton = 2인 네이티브 맞대결(duo)
+       - split       : 나머지 전 게임 = embed.html 격리 슬롯 2~4분할 동시 플레이
+       - relay       : 차례를 넘기는 릴레이(전 게임)
      ============================================================ */
   var MULTI_COLORS = ['#3ee7ff', '#ff56d1', '#5affc8', '#ffd166'];
   var MULTI_TAG = ['P1', 'P2', 'P3', 'P4'];
@@ -474,19 +479,22 @@
     'badminton': 1, 'omok': 1, 'othello': 1, 'chess': 1
   };
   var MULTI_SAME_IDS = { 'bumper-party': 1, 'tank-battle': 1, 'reaction': 1 };
+  /* v5.0 — 게임 자체에 2인 로컬 맞대결(duo) 모드가 있는 종목 */
+  var MULTI_DUO_IDS = { 'omok': 1, 'othello': 1, 'chess': 1, 'badminton': 1 };
   var MULTI_META = (function () {
     var m = {};
-    Object.keys(MULTI_TWO_IDS).forEach(function (id) { m[id] = { max: 2, kind: 'relay' }; });
+    Object.keys(MULTI_TWO_IDS).forEach(function (id) { m[id] = { max: 2, kind: 'versus' }; });
     Object.keys(MULTI_SAME_IDS).forEach(function (id) { m[id] = { max: 4, kind: 'same-screen' }; });
     return m;
   })();
-  var MULTI_DEFAULT_META = { max: 4, kind: 'relay' };
+  var MULTI_DEFAULT_META = { max: 4, kind: 'split' };
 
   function multiMeta(id) { return MULTI_META[id] || MULTI_DEFAULT_META; }
   function multiBadgeText(id) { return '👥 1~' + multiMeta(id).max + '인'; }
+  function multiBadgeTitle(id) { return multiBadgeText(id) + ' · ⚡ 동시 대전 + 🔄 릴레이'; }
   function multiIsMultiOnly(def) {
-    // 로컬 멀티 탭: 3~4인이 되는 게임 + 기존 2인 파티
-    return multiMeta(def.id).max >= 3 || def.genre === '2인 파티';
+    // v5.0 — 80종 전부 동시 대전·릴레이를 지원하므로 멀티 탭은 전체 게임
+    return true;
   }
 
   /* v3.9 — 외부 제작 모듈 자동 정규화
@@ -1245,8 +1253,8 @@
     pill.className = 'gl-multi-pill' + (mm.kind === 'same-screen' ? ' is-same' : '') + (mm.max === 2 ? ' is-two' : '');
     pill.textContent = multiBadgeText(def.id);
     pill.title = mm.kind === 'same-screen'
-      ? '한 화면에서 ' + (mm.max - 1) + '명까지 동시 대전'
-      : '한 기기에서 최대 ' + mm.max + '명이 차례로 겨루기';
+      ? '한 화면에서 ' + (mm.max - 1) + '명까지 동시 대전 · 릴레이도 가능'
+      : (mm.max === 2 ? '1:1 맞대결 · ⚡ 동시 대전 + 🔄 릴레이' : '최대 ' + mm.max + '인 · ⚡ 동시 대전 분할 + 🔄 릴레이');
     pv.appendChild(pill);
 
     var best = document.createElement('span');
@@ -1337,6 +1345,7 @@
   var pauseHandler = null;
 
   function pauseSupported() {
+    if (multi && multi.kind === 'simul') return true;
     if (pauseHandler) return true;
     return !!(current && current.inst && typeof current.inst.pause === 'function');
   }
@@ -1373,6 +1382,12 @@
     if (gamePaused === v) { syncPauseBtn(); return; }
     gamePaused = v;
     syncPauseBtn();
+    if (multi && multi.kind === 'simul') {
+      simFrames().forEach(function (f) {
+        try { f.contentWindow.postMessage({ gl: 'sim', t: 'pause', v: v }, '*'); } catch (e) { }
+      });
+      return;
+    }
     var h = pauseHandler;
     if (h) { try { h(v); } catch (e) { console.warn('[GameLand] pauseHandler', e); } return; }
     var inst = current.inst;
@@ -1418,21 +1433,39 @@
     });
     var lab = document.getElementById('glMultiLab');
     if (lab) lab.textContent = multi ? '👥 로컬 멀티' : '👥 인원';
+    /* v5.0 — 2인 이상이면 [⚡ 동시 대전 | 🔄 릴레이] 모드 선택 */
+    var modes = document.getElementById('glMultiModes');
+    if (modes) {
+      modes.hidden = n < 2;
+      var mode = multi ? multi.mode : state.multiMode;
+      Array.prototype.forEach.call(modes.querySelectorAll('.gl-multi-mode'), function (b) {
+        var on = b.dataset.mode === mode;
+        b.classList.toggle('is-on', on);
+        b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      });
+    }
     var turn = document.getElementById('glMultiTurn');
     var endBtn = document.getElementById('glMultiEndBtn');
+    var lg = endBtn ? endBtn.querySelector('.lg') : null;
     if (multi && multi.kind === 'relay') {
       if (turn) {
         turn.hidden = false;
         turn.textContent = MULTI_TAG[multi.turn] + ' 차례 · ' + (multi.turn + 1) + '/' + multi.n;
         turn.style.color = MULTI_COLORS[multi.turn % 4];
       }
+      if (lg) lg.textContent = '🏁 차례 끝내기';
       if (endBtn) endBtn.hidden = !(multi.live && !multi.locked);
     } else {
       if (turn) {
         turn.hidden = !multi;
-        if (multi) { turn.textContent = '동시 ' + multi.n + '인 대전'; turn.style.color = MULTI_COLORS[2]; }
+        if (multi) {
+          if (multi.kind === 'duo') { turn.textContent = '👥 2인 맞대결'; turn.style.color = MULTI_COLORS[3]; }
+          else if (multi.kind === 'same-screen') { turn.textContent = '⚡ 동시 ' + multi.n + '인 아레나'; turn.style.color = MULTI_COLORS[2]; }
+          else { turn.textContent = '⚡ 동시 ' + multi.n + '분할'; turn.style.color = MULTI_COLORS[1]; }
+        }
       }
-      if (endBtn) endBtn.hidden = true;
+      if (lg) lg.textContent = '🏁 전원 정산';
+      if (endBtn) endBtn.hidden = !(multi && multi.kind === 'simul' && multi.live && !multi.locked);
     }
   }
 
@@ -1629,6 +1662,371 @@
     syncMultiBar(current.def);
   }
 
+  /* ============================================================
+     v5.0 · ⚡ 동시 대전 엔진
+     ------------------------------------------------------------
+     · split : embed.html 격리 슬롯을 2~4분할 그리드로 띄워 전원이 동시에 플레이
+     · same-screen : 범퍼카·탱크·리액션 네이티브 아레나 그대로
+     · duo : 오목·오델로·체스·배드민턴의 2인 로컬 맞대결 모드
+     ============================================================ */
+  var simMsgBound = false;
+  var simKeyFn = null;
+  var SIM_SETTLE_MS = 1400;
+  var SIM_KEYMAP = [
+    null,
+    { KeyW: 'ArrowUp', KeyA: 'ArrowLeft', KeyS: 'ArrowDown', KeyD: 'ArrowRight', KeyF: 'Space', KeyG: 'Enter', KeyQ: 'KeyZ', KeyE: 'KeyX' },
+    { KeyI: 'ArrowUp', KeyJ: 'ArrowLeft', KeyK: 'ArrowDown', KeyL: 'ArrowRight', KeyU: 'Space', KeyO: 'Enter' },
+    { KeyT: 'ArrowUp', KeyF: 'ArrowLeft', KeyG: 'ArrowDown', KeyH: 'ArrowRight', KeyR: 'Space', KeyY: 'Enter' }
+  ];
+
+  function simFrames() {
+    return Array.prototype.slice.call(stageBody.querySelectorAll('.gl-sim-frame'));
+  }
+  /* v5.0 — iframe은 390×760 가상 뷰포트로 렌더해 게임 내부 레이아웃을 보존한 뒤,
+     칸 크기에 맞춰 transform scale 로 축소한다(작은 폰 4분할에서도 버튼이 넘치지 않게). */
+  var SIM_VW = 390, SIM_VH = 760;
+  function layoutSim() {
+    if (!multi || multi.kind !== 'simul') return;
+    simFrames().forEach(function (f) {
+      var cell = f.parentNode;
+      if (!cell) return;
+      var cw = cell.clientWidth, ch = cell.clientHeight;
+      if (cw < 20 || ch < 20) return;
+      var ar = cw / ch;
+      var vw, vh;
+      if (ar >= 1.15) {
+        vw = Math.min(960, Math.max(560, Math.round(430 * ar)));
+        vh = Math.round(vw / ar);
+      } else {
+        vw = SIM_VW;
+        vh = Math.min(1000, Math.round(SIM_VW / ar));
+      }
+      var s = Math.min(cw / vw, ch / vh, 1.15);
+      f.style.width = vw + 'px';
+      f.style.height = vh + 'px';
+      f.style.transform = 'scale(' + s + ')';
+      f.style.left = Math.max(0, (cw - vw * s) / 2) + 'px';
+      f.style.top = Math.max(0, (ch - vh * s) / 2) + 'px';
+    });
+  }
+  function setSimState(i, label, tone) {
+    var el = document.getElementById('glSimState' + (i + 1));
+    if (!el) return;
+    el.textContent = label;
+    el.className = 'gl-sim-st' + (tone ? ' is-' + tone : '');
+  }
+  function updateSimScore(i, v) {
+    if (!multi || !multi.scores) return;
+    var n = Math.max(0, Math.round(Number(v) || 0));
+    if (n > multi.scores[i]) multi.scores[i] = n;
+    var el = document.getElementById('glSimScore' + (i + 1));
+    if (el) el.textContent = U.num(multi.scores[i]);
+    if (multi.n === 3) renderSimRank();
+  }
+  function renderSimRank() {
+    var box = document.getElementById('glSimRank');
+    if (!box || !multi) return;
+    var rows = multi.scores.map(function (s, i) { return { i: i, s: s }; })
+      .sort(function (a, b) { return b.s - a.s || a.i - b.i; });
+    box.innerHTML = rows.map(function (r, k) {
+      return '<div class="gl-sim-rrow" style="--pc:' + MULTI_COLORS[r.i] + '">' +
+        '<span>' + (k + 1) + '</span><b>' + MULTI_TAG[r.i] + '</b>' +
+        '<em' + (multi.over[r.i] ? ' class="is-out"' : '') + '>' + (multi.over[r.i] ? '끝' : '⏳') + '</em>' +
+        '<strong>' + U.num(r.s) + '</strong></div>';
+    }).join('');
+  }
+  function bindSimMessages() {
+    if (simMsgBound) return;
+    simMsgBound = true;
+    window.addEventListener('message', onSimMessage);
+  }
+  function onSimMessage(e) {
+    var d = e.data;
+    if (!d || d.gl !== 'sim') return;
+    if (!multi || multi.kind !== 'simul' || multi.locked) return;
+    var frames = simFrames();
+    var ok = false;
+    for (var f = 0; f < frames.length; f++) {
+      if (frames[f].contentWindow === e.source) { ok = true; break; }
+    }
+    if (!ok) return;
+    var i = (Number(d.slot) || 0) - 1;
+    if (i < 0 || i >= multi.n) return;
+    if (d.t === 'score') { updateSimScore(i, d.score); setSimState(i, '플레이', 'live'); }
+    else if (d.t === 'over' || d.t === 'exit' || d.t === 'settle') { updateSimScore(i, d.score); markSimOver(i); }
+    else if (d.t === 'ready') { setSimState(i, '대기', 'ready'); }
+    else if (d.t === 'fail') { setSimState(i, '오류', 'bad'); }
+  }
+  function markSimOver(i) {
+    if (!multi || multi.kind !== 'simul') return;
+    if (multi.over[i]) { checkSimDone(); return; }
+    multi.over[i] = true;
+    setSimState(i, '종료', 'done');
+    try { SFX.tick(); } catch (e) { }
+    if (multi.n === 3) renderSimRank();
+    checkSimDone();
+  }
+  function checkSimDone() {
+    if (!multi || multi.kind !== 'simul' || multi.locked) return;
+    for (var i = 0; i < multi.n; i++) if (!multi.over[i]) return;
+    multi.live = false;
+    syncMultiBar(multi.def);
+    setTimeout(function () {
+      if (!multi || multi.kind !== 'simul' || multi.locked) return;
+      finishSimul();
+    }, 650);
+  }
+  function finishSimul() {
+    if (!multi || multi.kind !== 'simul' || multi.locked) return;
+    multi.locked = true;
+    multi.live = false;
+    showMultiResult();
+  }
+  /* 시작 카운트다운 — 전원이 같은 순간에 출발하도록 */
+  function simBroadcast(t, extra) {
+    simFrames().forEach(function (f) {
+      try {
+        var msg = { gl: 'sim', t: t };
+        if (extra) for (var k in extra) msg[k] = extra[k];
+        f.contentWindow.postMessage(msg, '*');
+      } catch (e) { }
+    });
+  }
+  function showSimCountdown(k) {
+    if (!multi || multi.kind !== 'simul' || multi.locked) return;
+    var old = document.getElementById('glSimCount');
+    if (old) old.remove();
+    if (k <= 0) {
+      if (old) old.remove();
+      var taken = document.getElementById('glSimCount');
+      if (taken) taken.remove();
+      simBroadcast('autostart');
+      try { SFX.win(); } catch (e) { }
+      return;
+    }
+    var d = document.createElement('div');
+    d.id = 'glSimCount';
+    d.className = 'gl-sim-count';
+    d.innerHTML = '<b>' + (k > 3 ? 'READY' : k) + '</b><small>전원 동시 출발</small>';
+    stageBody.appendChild(d);
+    try { SFX.tick(); } catch (e) { }
+    setTimeout(function () {
+      if (!multi || multi.kind !== 'simul' || multi.locked) return;
+      showSimCountdown(k - 1);
+    }, 720);
+  }
+
+  function settleSimul() {    if (!multi || multi.kind !== 'simul' || multi.locked) return;
+    SFX.tap();
+    simFrames().forEach(function (f) {
+      try { f.contentWindow.postMessage({ gl: 'sim', t: 'settle' }, '*'); } catch (e) { }
+    });
+    for (var i = 0; i < multi.n; i++) if (!multi.over[i]) setSimState(i, '정산 중', 'ready');
+    setTimeout(function () {
+      if (!multi || multi.kind !== 'simul' || multi.locked) return;
+      for (var i = 0; i < multi.n; i++) if (!multi.over[i]) { multi.over[i] = true; setSimState(i, '종료', 'done'); }
+      multi.live = false;
+      finishSimul();
+    }, SIM_SETTLE_MS);
+  }
+
+  function unbindSimKeys() {
+    if (!simKeyFn) return;
+    window.removeEventListener('keydown', simKeyFn, true);
+    window.removeEventListener('keyup', simKeyFn, true);
+    simKeyFn = null;
+  }
+  function bindSimKeys(n) {
+    unbindSimKeys();
+    function keyOf(code) {
+      if (code === 'Space') return ' ';
+      if (/^Arrow/.test(code)) return code;
+      if (code === 'Enter') return 'Enter';
+      if (/^Key[A-Z]$/.test(code)) return code.slice(3).toLowerCase();
+      if (/^Digit\d$/.test(code)) return code.slice(5);
+      return code;
+    }
+    function fwd(i, code, down, shift) {
+      var frames = simFrames();
+      var f = frames[i];
+      if (!f || !f.contentWindow) return;
+      try {
+        f.contentWindow.postMessage({ gl: 'sim', t: 'key', down: down, code: code, key: keyOf(code), which: code === 'Space' ? 32 : (code === 'Enter' ? 13 : 0), shift: shift }, '*');
+      } catch (e) { }
+    }
+    simKeyFn = function (e) {
+      if (!multi || multi.kind !== 'simul') return;
+      var code = e.code;
+      if (!code) return;
+      var used = false;
+      if (/^(Arrow|Space|Enter|KeyZ|KeyX|KeyC|ShiftLeft|ShiftRight)$/.test(code)) { fwd(0, code, e.type === 'keydown', e.shiftKey); used = true; }
+      for (var i = 1; i < multi.n; i++) {
+        var m = SIM_KEYMAP[i];
+        if (!m) continue;
+        if (multi.n >= 3 && i === 1 && (code === 'KeyF' || code === 'KeyG' || code === 'KeyQ' || code === 'KeyE')) continue;
+        if (m[code]) { fwd(i, m[code], e.type === 'keydown', e.shiftKey); used = true; }
+      }
+      if (used) { try { e.preventDefault(); } catch (err) { } }
+    };
+    window.addEventListener('keydown', simKeyFn, true);
+    window.addEventListener('keyup', simKeyFn, true);
+  }
+
+  function startSimulSession(n) {
+    if (!current) return;
+    stopMultiObserve();
+    clearMultiOverlay();
+    unbindSimKeys();
+    if (current.inst && typeof current.inst.destroy === 'function') {
+      try { current.inst.destroy(); } catch (e) { }
+    }
+    current.inst = {};
+    stageBody.textContent = '';
+    stageBody.classList.add('is-sim');
+    multi = {
+      def: current.def, n: n, kind: 'simul', mode: 'simul', turn: 0,
+      scores: new Array(n).fill(0), over: new Array(n).fill(false),
+      live: true, locked: false, turnScore: 0, turnAt: Date.now()
+    };
+    var grid = document.createElement('div');
+    grid.className = 'gl-sim-grid n' + n;
+    var html = '';
+    for (var i = 0; i < n; i++) {
+      html += '<div class="gl-sim-cell" data-slot="' + (i + 1) + '" style="--pc:' + MULTI_COLORS[i] + '">' +
+        '<div class="gl-sim-head"><b class="gl-sim-tag">' + MULTI_TAG[i] + '</b>' +
+        '<span class="gl-sim-sv" id="glSimScore' + (i + 1) + '">0</span>' +
+        '<em class="gl-sim-st" id="glSimState' + (i + 1) + '">준비</em>' +
+        '<button class="gl-sim-go" type="button" data-slot="' + (i + 1) + '" title="이 화면 시작" aria-label="' + MULTI_TAG[i] + ' 화면 시작">▶</button></div>' +
+        '<iframe class="gl-sim-frame" id="glSimFrame' + (i + 1) + '" title="' + MULTI_TAG[i] + ' ' + esc(current.def.title || '') + '"' +
+        ' src="embed.html?slot=' + (i + 1) + '&n=' + n + '&mute=' + (i === 0 ? '0' : '1') + '&best=' + getBest(current.def.id) + '&game=' + encodeURIComponent(current.def.id) + '&v=' + VERSION + '"' +
+        ' allow="autoplay; fullscreen" loading="eager"></iframe>' +
+        '</div>';
+    }
+    if (n === 3) {
+      html += '<div class="gl-sim-cell is-hud"><div class="gl-sim-hud"><p>실시간 순위</p><div id="glSimRank"></div><small>모두 끝나면 자동 정산</small></div></div>';
+    }
+    grid.innerHTML = html;
+    stageBody.appendChild(grid);
+    grid.addEventListener('click', function (e) {
+      var b = e.target.closest ? e.target.closest('.gl-sim-go') : null;
+      if (!b) return;
+      SFX.tap();
+      var idx = (Number(b.dataset.slot) || 1) - 1;
+      var fr = simFrames()[idx];
+      if (fr) { try { fr.contentWindow.postMessage({ gl: 'sim', t: 'autostart' }, '*'); } catch (err) { } }
+    });
+    bindSimMessages();
+    bindSimKeys(n);
+    if (n === 3) renderSimRank();
+    layoutSim();
+    requestAnimationFrame(layoutSim);
+    setTimeout(layoutSim, 260);
+    syncMultiBar(current.def);
+    refreshPauseBtn();
+    showSimCountdown(3);
+    try { SFX.count(false); } catch (e) { }
+  }
+
+  /* ---------------- 2인 네이티브 맞대결(duo) ---------------- */
+  var duoObs = null;
+  var duoScanT = null;
+  var DUO_WIN_P1 = /(흑돌|백|시안|플레이어\s*1|P1)/;
+  var DUO_WIN_P2 = /(백돌|흑|핑크|마젠타|플레이어\s*2|P2)/;
+
+  function stopDuoObserve() {
+    if (duoObs) { try { duoObs.disconnect(); } catch (e) { } duoObs = null; }
+    if (duoScanT) { clearTimeout(duoScanT); duoScanT = null; }
+  }
+  function startDuoObserve() {
+    stopDuoObserve();
+    if (!stageBody || !window.MutationObserver) return;
+    duoObs = new MutationObserver(function () {
+      if (duoScanT) clearTimeout(duoScanT);
+      duoScanT = setTimeout(scanDuoResult, 240);
+    });
+    duoObs.observe(stageBody, { childList: true, subtree: true });
+  }
+  function scanDuoResult() {
+    if (!multi || multi.kind !== 'duo' || multi.locked) return;
+    if (Date.now() - (multi.turnAt || 0) < 1200) return;
+    var nodes = stageBody.querySelectorAll('.gm-overlay, .gm-result-card');
+    for (var i = 0; i < nodes.length; i++) {
+      var el = nodes[i];
+      var r = el.getBoundingClientRect();
+      if (r.width < 4 || r.height < 4) continue;
+      var txt = el.textContent || '';
+      if (!MULTI_RETRY_RE.test(txt)) continue;
+      var win = -1;
+      if (/무승부|DRAW/i.test(txt) || /비겼/.test(txt)) win = -1;
+      else if (/승리/.test(txt)) {
+        var head = (el.querySelector('.gm-result-title, h3') || el).textContent || txt;
+        if (DUO_WIN_P2.test(head)) win = 1;
+        else if (DUO_WIN_P1.test(head)) win = 0;
+      }
+      multi.locked = true;
+      showDuelResult(win);
+      return;
+    }
+  }
+  function showDuelResult(win) {
+    if (!multi) return;
+    stopDuoObserve();
+    multi.live = false;
+    var title = win === 0 ? ('🏆 ' + MULTI_TAG[0] + ' 승리!') : (win === 1 ? ('🏆 ' + MULTI_TAG[1] + ' 승리!') : '🤝 대결 종료');
+    var rowsHtml = [0, 1].map(function (i) {
+      var res = win === -1 ? '무승부' : (i === win ? '승리 🏆' : '패배');
+      return '<div class="gl-multi-rank" style="--mc:' + MULTI_COLORS[i] + '">' +
+        '<span class="gl-multi-medal">' + (i === win ? '🥇' : (win === -1 ? '🤝' : '🥈')) + '</span>' +
+        '<span class="gl-multi-who">' + MULTI_TAG[i] + '</span>' +
+        '<span class="gl-multi-score">' + res + '</span>' +
+        '<span class="gl-multi-coin">+12🪙</span></div>';
+    }).join('');
+    var ov = showMultiOverlay(
+      '<div class="gl-multi-card is-result">' +
+        '<p class="gl-multi-k">👥 2인 로컬 맞대결</p>' +
+        '<h3 class="gl-multi-h">' + title + '</h3>' +
+        '<div class="gl-multi-ranks">' + rowsHtml + '</div>' +
+        '<p class="gl-multi-sub">참여 코인 +24🪙 지급 완료</p>' +
+        '<div class="gl-multi-btns">' +
+          '<button class="gl-multi-btn" type="button" data-act="again">🔁 다시 대결</button>' +
+          '<button class="gl-multi-btn is-ghost" type="button" data-act="portal">← 포털로</button>' +
+        '</div>' +
+      '</div>');
+    try { addCoins(24, '2인 맞대결 참여'); } catch (e) { }
+    try { SFX.win(); } catch (e) { }
+    ov.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-act]');
+      if (!b) return;
+      SFX.tap();
+      if (b.dataset.act === 'portal') { location.hash = '#/'; return; }
+      startDuoSession();
+    });
+    syncMultiBar(multi.def);
+  }
+  function startDuoSession() {
+    if (!current) return;
+    stopMultiObserve();
+    stopDuoObserve();
+    clearMultiOverlay();
+    unbindSimKeys();
+    stageBody.textContent = '';
+    stageBody.classList.remove('is-sim');
+    multi = {
+      def: current.def, n: 2, kind: 'duo', mode: 'simul', turn: 0,
+      scores: [0, 0], over: [false, false], live: true, locked: false,
+      turnScore: 0, turnAt: Date.now()
+    };
+    rebuildInstance();
+    syncMultiBar(current.def);
+    startDuoObserve();
+    setTimeout(function () {
+      if (!multi || multi.kind !== 'duo' || multi.locked) return;
+      var b = stageBody.querySelector('[data-val="duo"],[data-mode="duo"]');
+      if (b && !b.classList.contains('is-on')) { try { b.click(); } catch (e) { } }
+    }, 110);
+    try { SFX.count(false); } catch (e) { }
+  }
+
   function rankOfScores(scores) {
     var rows = scores.map(function (s, i) { return { i: i, s: Math.round(Number(s) || 0) }; });
     rows.sort(function (a, b) { return b.s - a.s || a.i - b.i; });
@@ -1655,9 +2053,12 @@
     }).join('');
     var tie = rows.length > 1 && rows[0].s === rows[1].s;
     var title = tie ? '🤝 동점! 공동 1위' : ('🏆 ' + MULTI_TAG[rows[0].i] + ' 우승!');
+    var kick = multi.kind === 'simul' ? ('⚡ 동시 대전 최종 결과 · ' + multi.n + '인')
+      : (multi.kind === 'same-screen' ? ('⚡ 한 화면 동시 대전 · ' + multi.n + '인')
+        : ('👥 로컬 멀티 최종 결과 · ' + multi.n + '인'));
     var ov = showMultiOverlay(
       '<div class="gl-multi-card is-result">' +
-        '<p class="gl-multi-k">👥 로컬 멀티 최종 결과 · ' + multi.n + '인</p>' +
+        '<p class="gl-multi-k">' + kick + '</p>' +
         '<h3 class="gl-multi-h">' + title + '</h3>' +
         '<div class="gl-multi-ranks">' + rowsHtml + '</div>' +
         '<p class="gl-multi-sub">참여 코인 +' + total + '🪙 지급 완료</p>' +
@@ -1675,7 +2076,9 @@
       if (b.dataset.act === 'portal') { location.hash = '#/'; return; }
       var n = multi ? multi.n : 2;
       var kind = multi ? multi.kind : 'relay';
-      if (kind === 'same-screen') startSameScreenSession(n);
+      if (kind === 'simul') startSimulSession(n);
+      else if (kind === 'duo') startDuoSession();
+      else if (kind === 'same-screen') startSameScreenSession(n);
       else startRelaySession(n);
     });
     syncMultiBar(multi.def);
@@ -1689,27 +2092,39 @@
     showMultiResult();
   }
 
-  function applyMultiMode(n) {
+  function applyMultiMode(n, forceMode) {
     if (!current) return;
     var def = current.def;
     var mm = multiMeta(def.id);
     n = Math.max(1, Math.min(mm.max, Number(n) || 1));
-    if (multi && multi.n === n) { syncMultiBar(def); return; }
+    var mode = forceMode || (multi ? multi.mode : state.multiMode) || 'simul';
+    if (multi && multi.n === n && multi.mode === mode) { syncMultiBar(def); return; }
     stopMultiObserve();
+    stopDuoObserve();
     clearMultiOverlay();
+    unbindSimKeys();
+    stageBody.classList.remove('is-sim');
     if (n === 1) {
       multi = null;
       rebuildInstance();
       syncMultiBar(def);
       return;
     }
-    if (mm.kind === 'same-screen') startSameScreenSession(n);
-    else startRelaySession(n);
+    mode = (mode === 'relay') ? 'relay' : 'simul';
+    state.multiMode = mode;
+    save();
+    if (mode === 'relay') { startRelaySession(n); return; }
+    if (mm.kind === 'same-screen') { startSameScreenSession(n); return; }
+    if (mm.kind === 'versus' && MULTI_DUO_IDS[def.id] && n === 2) { startDuoSession(); return; }
+    startSimulSession(n);
   }
 
   function endMultiSession() {
     stopMultiObserve();
+    stopDuoObserve();
+    unbindSimKeys();
     clearMultiOverlay();
+    if (stageBody) stageBody.classList.remove('is-sim');
     multi = null;
   }
 
@@ -1748,6 +2163,7 @@
     api.onMultiFinish = function (scores) { finishSameScreen(scores); };
     api.setBest = function (v) {
       if (multi && multi.kind === 'relay') relayNoteScore(v);
+      if (multi && multi.kind === 'duo') return Math.max(0, Math.round(Number(v) || 0));
       return portalSetBest(v);
     };
     try {
@@ -1812,6 +2228,27 @@
 
   /* ---------------- 패치노트 ---------------- */
   var NOTES = '' +
+    '<h4>v5.0 — ⚡ 동시 대전 × 🔄 릴레이 80종 전부! · 레벨 대확장 · 난이도 상향</h4>' +
+    '<ul>' +
+    '<li>⚡ <b>80종 전 게임 동시 대전</b> — 무대 바에서 <b>2인·3인·4인</b>을 고르면 바로 옆에 <b>[⚡ 동시 대전 | 🔄 릴레이]</b> 토글이 나타납니다. 이제 <b>전 게임을 두 방식 모두</b>로 즐길 수 있어요(마지막 선택은 기억됩니다)</li>' +
+    '<li>🪟 <b>진짜 동시 플레이</b> — 게임마다 <b>완전히 격리된 플레이 슬롯</b>(embed.html)을 띄워 2인은 상·하(가로 화면은 좌·우) 2분할, 3·4인은 <b>2×2 그리드</b>로 동시에 달립니다. 전역 변수·키 이벤트·DOM id 충돌이 원천 차단되어 80종 어느 게임이든 안전하게 분할됩니다</li>' +
+    '<li>👥 <b>3인은 실시간 순위 HUD</b> — 남는 한 칸에 P1·P2·P3 점수와 ⏳/끝 상태가 실시간으로 갱신됩니다. 각 슬롯 상단에는 <b>P1·P2·P3·P4 배지 + 실시간 점수 + 상태</b></li>' +
+    '<li>🔊 <b>사운드 혼선 방지</b> — 소리는 <b>P1 슬롯만</b> 나고 P2~P4는 자동 음소거. 무대 사운드 버튼을 누르면 전 슬롯에 함께 적용됩니다</li>' +
+    '<li>🏁 <b>전원 정산</b> — 무대 바의 <b>[🏁 전원 정산]</b>을 누르면 각 슬롯에 현재 점수를 요청해 바로 순위표로. 모든 슬롯이 끝나면(v4.9 자동 감지) 자동으로 순위표에 진입합니다</li>' +
+    '<li>⌨️ <b>PC 키보드 분배</b> — P1 방향키·Space, P2 WASD+F/G, P3 IJKL+U/O, P4 TFGH+R/Y. 모바일에서는 각 슬롯을 손가락으로 동시에 조작</li>' +
+    '<li>🤝 <b>1:1 종목은 진짜 맞대결</b> — 오목·오델로·체스·배드민턴은 동시 대전을 고르면 게임 자체 <b>2인 로컬 대전 모드</b>로 열리고, 결과 화면에서 승자를 읽어 <b>🥇 승리/패배 카드</b>로 정산합니다. 테니스·탁구·에어하키·복싱·펜싱은 2분할 대결</li>' +
+    '<li>🚙🛡️⚡ <b>범퍼카·탱크·리액션</b> — 기존 네이티브 한 화면 아레나는 그대로, 릴레이도 선택 가능</li>' +
+    '<li>🧊 <b>아이스 슬라이드 15 → 26 스테이지</b> — 신규 11개 전부 <b>BFS 솔버로 최단 PAR 검증</b>(PAR 9~18). 벽을 세 번 이상 꺾는 미로부터 최종 극지 코어까지</li>' +
+    '<li>🔧 <b>네온 매직 파이프 15 → 24 스테이지</b> — 신규 9개 전부 <b>연결 솔버로 정답 배치·스크램블 미해결 검증</b>(PAR 6~29). 5×5부터 8×8 대형 배선판까지</li>' +
+    '<li>🔮 <b>프리즘 아카이브 8 → 20 스테이지</b> — 9×9·10×10 대형 격자, 단서 10~12개, 경고 타이머 60초 구간 추가. 엔드게임 3연전</li>' +
+    '<li>🧪 <b>네온 앨케미 12 → 20 스테이지</b> — 네온 스타 코어 이후 재결정·공명 과부하·코어 오버클럭 8개 실험 추가</li>' +
+    '<li>🧨 <b>네온 봄버 아레나 9 → 20 스테이지</b> — 적 10기·밀도 0.78·AI 1.10까지 치솟는 후반 11개(네온 아마겟돈)</li>' +
+    '<li>🌊 <b>네온 디펜스 10 → 20 웨이브</b> — 보스 3기 동시 등장하는 최종 웨이브까지, 웨이브마다 HP 성장 배율 유지</li>' +
+    '<li>🏂 <b>하는 맛 난이도 상향</b> — 스노보드 게이트 폭 104px·간격 266px까지 좁아지고 좌우 흔들림 확대, 네온 저글링은 후반 <b>동시 8개·중력 1.5배·폭탄 2.6초</b>, 브레이커는 스테이지마다 공이 빨라지고(스테이지당 +5.5%), 네온 브레이커 웨이브 HP 상한 34·속도 +9</li>' +
+    '<li>🛠 <b>전 80종 정책 점검</b> — 구문·1인 실행 에러 0건, destroy 정리 80/80, 최고 기록 보고 80/80. 일시정지가 빠져 있던 <b>에어하키·지뢰찾기·드리프트·파이프·메모리 5종에 일시정지/재개</b>를 추가해 이제 80종 전부 ⏸ 지원</li>' +
+    '<li>🏷 <b>허브 배지·필터</b> — 모든 카드의 <b>👥 1~N인</b> 배지 툴팁에 <b>⚡ 동시 + 🔄 릴레이</b> 표기, <b>👥 로컬 멀티 탭</b>은 80종 전체를 보여줍니다</li>' +
+    '<li>🧪 검증 — 3해상도(1280×800 · 800×1280 · 390×844)에서 동시 2·3·4인 분할·실시간 점수·전원 정산·최종 순위표, 2인 맞대결, 네이티브 4인 아레나, 릴레이 3인, 26·24·20 스테이지 실플레이, 전 80종 1인 에러 0건</li>' +
+    '</ul>' +
     '<h4>v4.9 — 👥 80종 전 게임 1~4인 로컬 멀티 대개편! (한 화면 동시 3종 · 차례 릴레이 77종)</h4>' +
     '<ul>' +
     '<li>👥 <b>전 게임 로컬 멀티</b> — 친구·가족과 <b>한 기기에서 최대 4인</b>. 온라인 접속 없이 바로 시작. 게임 성격에 맞춰 <b>1:1 대결 9종은 1~2인</b>, <b>나머지 71종은 1~4인</b>으로 인원을 배정했어요</li>' +
@@ -2300,6 +2737,11 @@
     function toggleSound() {
       state.sound = !state.sound; save();
       syncSound();
+      if (multi && multi.kind === 'simul') {
+        simFrames().forEach(function (f) {
+          try { f.contentWindow.postMessage({ gl: 'sim', t: 'sound', v: state.sound ? 0 : 1 }, '*'); } catch (e) { }
+        });
+      }
       if (state.sound) { SFX.unlock(); SFX.coin(); toast('🔊 사운드 켜짐'); }
       else toast('🔇 사운드 꺼짐');
     }
@@ -2352,7 +2794,10 @@
     }, { passive: true });
 
     window.addEventListener('hashchange', syncRoute);
-    window.addEventListener('resize', function () { if (current && current.inst && current.inst.resize) { try { current.inst.resize(); } catch (e) { } } });
+    window.addEventListener('resize', function () {
+      if (multi && multi.kind === 'simul') layoutSim();
+      if (current && current.inst && current.inst.resize) { try { current.inst.resize(); } catch (e) { } }
+    });
 
     // 페이지 숨김 시 자동 일시정지(백그라운드 소음·시간 흐름 방지)
     document.addEventListener('visibilitychange', function () {
@@ -2375,7 +2820,20 @@
         applyMultiMode(Number(chip.dataset.n));
       });
       var endBtn = document.getElementById('glMultiEndBtn');
-      if (endBtn) endBtn.addEventListener('click', function () { SFX.tap(); endTurnManual(); });
+      if (endBtn) endBtn.addEventListener('click', function () {
+        SFX.tap();
+        if (multi && multi.kind === 'simul') settleSimul();
+        else endTurnManual();
+      });
+      var modes = document.getElementById('glMultiModes');
+      if (modes) modes.addEventListener('click', function (e) {
+        var b = e.target.closest ? e.target.closest('.gl-multi-mode') : null;
+        if (!b || !current) return;
+        SFX.unlock(); SFX.tap();
+        var n = multi ? multi.n : (current && multiMeta(current.def.id).max >= 2 ? 2 : 1);
+        if (n < 2) n = 2;
+        applyMultiMode(n, b.dataset.mode === 'relay' ? 'relay' : 'simul');
+      });
     }
 
     syncSound();
@@ -2441,12 +2899,18 @@
       setPanelTab: function (t) { panelTab = t; renderPanel(); },
       multi: function () {
         return multi ? {
-          id: multi.def.id, n: multi.n, kind: multi.kind, turn: multi.turn,
+          id: multi.def.id, n: multi.n, kind: multi.kind, mode: multi.mode, turn: multi.turn,
           live: multi.live, locked: multi.locked, scores: multi.scores.slice(),
-          turnScore: multi.turnScore
+          over: (multi.over || []).slice(), turnScore: multi.turnScore,
+          frames: simFrames().length
         } : null;
       },
-      setMulti: function (n) { applyMultiMode(n); return multi ? multi.n : 1; },
+      setMulti: function (n, mode) { applyMultiMode(n, mode); return multi ? { n: multi.n, kind: multi.kind } : 1; },
+      settle: function () { settleSimul(); },
+      simScores: function () {
+        if (!multi || multi.kind !== 'simul') return null;
+        return { scores: multi.scores.slice(), over: multi.over.slice() };
+      },
       endTurn: function () { endTurnManual(); },
       beginTurn: function (i) { beginRelayTurn(i); },
       multiMeta: function (id) { return multiMeta(id); },

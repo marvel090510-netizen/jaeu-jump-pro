@@ -566,11 +566,15 @@
         }
       }
 
+      let paused = false;
+
       function loop(timestamp) {
         if (destroyed) return;
-        const dt = lastTime
-          ? Math.min((timestamp - lastTime) / 1000, 0.033)
-          : 0;
+        const dt = paused
+          ? 0
+          : lastTime
+            ? Math.min((timestamp - lastTime) / 1000, 0.033)
+            : 0;
         lastTime = timestamp;
         state.time += dt;
         state.shake = Math.max(0, state.shake - 23 * dt);
@@ -609,6 +613,7 @@
       }
 
       function pointerDown(event) {
+        if (paused) return;
         event.preventDefault();
         canvas.focus({ preventScroll: true });
         if (canvas.setPointerCapture) canvas.setPointerCapture(event.pointerId);
@@ -946,6 +951,8 @@
           reset() { reset(); }
         },
         resize() { layout(); },
+        pause() { paused = true; },
+        resume() { paused = false; lastTime = 0; },
         destroy() {
           if (destroyed) return;
           destroyed = true;

@@ -161,7 +161,7 @@
 
     /* ---------------- 공/패들 ---------------- */
     function newBall(extra) {
-      var sp = STAGE_SPEED * (W / 420);
+      var sp = STAGE_SPEED * (W / 420) * (1 + (stage - 1) * 0.055); /* v5.0 — 스테이지마다 공이 빨라진다 */
       var ang = -Math.PI / 2 + U.rand(-0.42, 0.42);
       var b = {
         x: paddle.x, y: paddle.y - paddle.h / 2 - 10,

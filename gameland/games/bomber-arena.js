@@ -254,7 +254,17 @@
     { name: '고압 지대', enemies: 4, density: 0.60, ai: 0.60, power: 2 },
     { name: '봄버 트랩', enemies: 5, density: 0.62, ai: 0.66, power: 2 },
     { name: '네온 코어', enemies: 5, density: 0.64, ai: 0.73, power: 3 },
-    { name: '최종 폭파전', enemies: 6, density: 0.66, ai: 0.82, power: 3 }
+    { name: '최종 폭파전', enemies: 6, density: 0.66, ai: 0.82, power: 3 },
+    { name: '과열 반응로', enemies: 6, density: 0.68, ai: 0.86, power: 3 },
+    { name: '봄버 캐논', enemies: 7, density: 0.69, ai: 0.88, power: 3 },
+    { name: '네온 크레이터', enemies: 7, density: 0.70, ai: 0.90, power: 4 },
+    { name: '연쇄 폭심', enemies: 7, density: 0.71, ai: 0.92, power: 4 },
+    { name: '철벽 미궁', enemies: 8, density: 0.72, ai: 0.94, power: 4 },
+    { name: '폭풍의 심장', enemies: 8, density: 0.73, ai: 0.96, power: 4 },
+    { name: '과부하 지대', enemies: 8, density: 0.74, ai: 0.98, power: 4 },
+    { name: '봄버 오버드라이브', enemies: 9, density: 0.75, ai: 1.00, power: 4 },
+    { name: '최후의 폭파전', enemies: 9, density: 0.76, ai: 1.05, power: 4 },
+    { name: '네온 아마겟돈', enemies: 10, density: 0.78, ai: 1.10, power: 4 }
   ];
 
   /* ==========================================================================

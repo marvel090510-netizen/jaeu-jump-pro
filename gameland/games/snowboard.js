@@ -650,13 +650,13 @@ function create(root, api) {
   /* ==========================================================================
      SPAWNING
      ========================================================================== */
-  function gateWidth() { return Math.max(118, 205 - 11 * (stage_ - 1)); }
-  function spacing() { return Math.max(300, 470 - 20 * stage_); }
+  function gateWidth() { return Math.max(104, 208 - 13 * (stage_ - 1)); }
+  function spacing() { return Math.max(266, 470 - 24 * stage_); }
   function mkStar(wx, d) { ents.push({ k: 'item', t: 'star', wx: clamp(wx, 36, W - 36), d: d, age: 0 }); }
   function mkRock(wx, d) { ents.push({ k: 'rock', wx: wx, d: d, r: 20, seed: Math.random() * 100, age: 0 }); }
   function mkTree(wx, d) { ents.push({ k: 'tree', wx: wx, d: d, r: 20, age: 0 }); }
   function mkGate(bd, w, power) {
-    const half = w / 2, maxShift = Math.min(170, 90 + 14 * stage_);
+    const half = w / 2, maxShift = Math.min(196, 92 + 17 * stage_);
     let gx = lastGx + rand(-maxShift, maxShift);
     gx = clamp(gx, half + 35, W - half - 35);
     const prev = lastGx; lastGx = gx;
