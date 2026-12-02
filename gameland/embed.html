@@ -21,7 +21,7 @@
 </head>
 <body>
 <div id="glEmbedRoot" class="gl-embed-stage"><div class="gl-embed-boot"><i>LOADING…</i></div></div>
-<script src="embed-core.js?v=5.8"></script>
+<script src="embed-core.js?v=5.9"></script>
 <script>
 (function () {
   'use strict';
@@ -53,7 +53,7 @@
 
   /* ---------------- 최소 GameLand 셰임 ---------------- */
   var GL = {
-    version: '5.8',
+    version: '5.9',
     register: function (d) { def = d; },
     state: STORE,
     sfx: GLE.SFX,
@@ -77,7 +77,7 @@
   function makeApi() {
     var a = {
       gameId: GAME,
-      version: '5.8',
+      version: '5.9',
       el: root,
       sfx: GLE.SFX,
       fx: GLE.FX,
@@ -262,7 +262,7 @@
     send('fail', { msg: 'no-game' });
   } else {
     var sc = document.createElement('script');
-    sc.src = 'games/' + GAME + '.js?v=5.8';
+    sc.src = 'games/' + GAME + '.js?v=5.9';
     sc.async = false;
     sc.onload = function () {
       if (!def || typeof def.create !== 'function') { send('fail', { msg: 'not-registered' }); return; }
