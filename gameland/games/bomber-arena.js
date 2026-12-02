@@ -264,7 +264,8 @@
     { name: '과부하 지대', enemies: 8, density: 0.74, ai: 0.98, power: 4 },
     { name: '봄버 오버드라이브', enemies: 9, density: 0.75, ai: 1.00, power: 4 },
     { name: '최후의 폭파전', enemies: 9, density: 0.76, ai: 1.05, power: 4 },
-    { name: '네온 아마겟돈', enemies: 10, density: 0.78, ai: 1.10, power: 4 }
+    { name: '네온 아마겟돈', enemies: 10, density: 0.78, ai: 1.10, power: 4 },
+    { name: '오버로드 코어', enemies: 11, density: 0.80, ai: 1.15, power: 5 }
   ];
 
   /* ==========================================================================
@@ -441,7 +442,7 @@
     var startCard = el('div', 'nba-card');
     startCard.appendChild(el('div', 'nba-ico', '\uD83E\uDDE8'));
     startCard.appendChild(el('div', 'nba-title', '네온 봄버 아레나'));
-    startCard.appendChild(el('div', 'nba-sub', 'MAZE BLAST · 9 STAGES'));
+    startCard.appendChild(el('div', 'nba-sub', 'MAZE BLAST · 20 STAGES'));
     startCard.appendChild(el('div', 'nba-desc',
       '네온 미로에서 폭탄을 설치해 적 봇을 폭파하세요. ' +
       '블록을 부수면 파워업이 나오고, 연쇄 폭발로 한 번에 쓸어버릴수록 점수가 터집니다.'));
@@ -467,7 +468,7 @@
     selBtn.type = 'button';
     startCard.appendChild(selBtn);
     startCard.appendChild(el('div', 'nba-note',
-      '9 스테이지 · 하트 3 · 한 판 최대 ' + MAX_COINS + '코인'));
+      '20 스테이지 · 하트 3 · 한 판 최대 ' + MAX_COINS + '코인'));
     startVeil.appendChild(startCard);
     host.appendChild(startVeil);
 
@@ -2467,7 +2468,7 @@
     name: '네온 봄버 아레나: 미로 폭파',
     icon: '\uD83E\uDDE8',
     genre: '액션',
-    desc: '네온 미로에서 폭탄을 설치해 적 봇을 폭파하는 아케이드. 블록을 부수면 FIRE+1·BOMB+1·SPEED 파워업, 폭탄이 폭탄을 맞으면 즉시 유폭, 3킬 콤보로 CHAIN BLAST FEVER(8초 ×2·관통 슈퍼 폭탄). 9개 스테이지, 점점 똑똑해지는 적 AI.',
+    desc: '네온 미로에서 폭탄을 설치해 적 봇을 폭파하는 아케이드. 블록을 부수면 FIRE+1·BOMB+1·SPEED 파워업, 폭탄이 폭탄을 맞으면 즉시 유폭, 3킬 콤보로 CHAIN BLAST FEVER(8초 ×2·관통 슈퍼 폭탄). 20개 스테이지, 점점 똑똑해지는 적 AI.',
     accents: ['#ff4fd8', '#ff9a3c'],
     keywords: '봄버 봄버맨 폭탄 폭파 미로 아레나 네온 bomber bomb maze blast chain fever',
     best: function (v) {

@@ -457,7 +457,7 @@
     var startCard = el('div', 'nal-card');
     startCard.appendChild(el('div', 'nal-ico', '\uD83E\uDDEA'));
     startCard.appendChild(el('div', 'nal-title', '네온 앨케미 랩'));
-    startCard.appendChild(el('div', 'nal-sub', 'ELEMENT FUSION · 12 STAGES'));
+    startCard.appendChild(el('div', 'nal-sub', 'ELEMENT FUSION · 20 STAGES'));
     startCard.appendChild(el('div', 'nal-desc',
       '네온 비커 격자에서 같은 등급 원소를 한붓그리기로 이어 ' +
       '더 높은 원소를 합성하세요. 마지막 칸에 +1단계 원소가 탄생합니다.'));
@@ -487,7 +487,7 @@
     selBtn2.type = 'button';
     startCard.appendChild(selBtn2);
     startCard.appendChild(el('div', 'nal-note',
-      '12 스테이지 · 한 판 최대 ' + MAX_COINS + '코인 · 최고 기록은 포털에 저장'));
+      '20 스테이지 · 한 판 최대 ' + MAX_COINS + '코인 · 최고 기록은 포털에 저장'));
     startVeil.appendChild(startCard);
     host.appendChild(startVeil);
 
@@ -2337,7 +2337,7 @@
     name: '네온 앨케미 랩: 원소 합성',
     icon: '\uD83E\uDDEA',
     genre: '퍼즐',
-    desc: '6×7 네온 비커 격자에서 같은 등급 원소 구슬을 8방향 한붓그리기로 이어 손을 떼면 마지막 칸에 +1단계 원소가 탄생. 4개 이상 연결 시 주변 4칸 스플래시, 6개 이상은 같은 등급 공명 폭발. H₂→He→Li→…→네온 스타 코어 10단계 · 12 스테이지 · 무한 연금 · 4연속 FUSION FEVER(3턴·2개 합성·×2·골든 비커).',
+    desc: '6×7 네온 비커 격자에서 같은 등급 원소 구슬을 8방향 한붓그리기로 이어 손을 떼면 마지막 칸에 +1단계 원소가 탄생. 4개 이상 연결 시 주변 4칸 스플래시, 6개 이상은 같은 등급 공명 폭발. H₂→He→Li→…→네온 스타 코어 10단계 · 20 스테이지 · 무한 연금 · 4연속 FUSION FEVER(3턴·2개 합성·×2·골든 비커).',
     accents: ['#a98bff', '#4de8ff'],
     keywords: '원소 합성 퍼즐 앨케미 연금술 비커 2048 머지 머지 퍼즐 네온 원소 연결 one stroke connect element fusion alchemy puzzle match',
     best: function (v) {

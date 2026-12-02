@@ -1368,7 +1368,7 @@
     var startCard = el('div', 'nmp-card');
     startCard.appendChild(el('div', 'nmp-ico', '\uD83D\uDD27'));
     startCard.appendChild(el('div', 'nmp-title', '네온 매직 파이프'));
-    startCard.appendChild(el('div', 'nmp-sub', 'ENERGY CONDUIT · 15 STAGES'));
+    startCard.appendChild(el('div', 'nmp-sub', 'ENERGY CONDUIT · 24 STAGES'));
     startCard.appendChild(el('div', 'nmp-desc',
       '코어에서 출구까지 전력 도관을 이어라. 파이프를 탭해 90°씩 돌리고, ' +
       '💎 보너스 노드까지 모두 연결하면 전류가 흐르며 클리어!'));
@@ -1394,7 +1394,7 @@
     selBtn.type = 'button';
     startCard.appendChild(selBtn);
     startCard.appendChild(el('div', 'nmp-note',
-      '15 스테이지 · 파이프 4종(직선·ㄱ자·T자·십자) · 한 판 최대 ' + MAX_COINS + '코인'));
+      '24 스테이지 · 파이프 4종(직선·ㄱ자·T자·십자) · 한 판 최대 ' + MAX_COINS + '코인'));
     startVeil.appendChild(startCard);
     host.appendChild(startVeil);
 
@@ -2759,7 +2759,7 @@
     name: '네온 매직 파이프: 에너지 도관',
     icon: '\uD83D\uDD27',
     genre: '퍼즐',
-    desc: '코어에서 출구까지 회전 파이프로 전력을 잇는 네온 도관 퍼즐. 직선·ㄱ자·T자·십자 파이프를 탭해 90° 회전, 15개 BFS 검증 스테이지, 💎 보너스 노드, 실시간 전류 애니메이션, PAR 이내 2연속 FEVER OVERCHARGE(×2·골든 보더).',
+    desc: '코어에서 출구까지 회전 파이프로 전력을 잇는 네온 도관 퍼즐. 직선·ㄱ자·T자·십자 파이프를 탭해 90° 회전, 24개 BFS 검증 스테이지, 💎 보너스 노드, 실시간 전류 애니메이션, PAR 이내 2연속 FEVER OVERCHARGE(×2·골든 보더).',
     accents: ['#4de8ff', '#a98bff'],
     keywords: '파이프 퍼즐 도관 전력 연결 회전 매직 파이프 에너지 네온 pipe puzzle rotate connect conduit',
     best: function (v) {

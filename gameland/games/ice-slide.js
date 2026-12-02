@@ -867,7 +867,7 @@
     var startCard = el('div', 'ics-card');
     startCard.appendChild(el('div', 'ics-ico', '\uD83E\uDDCA'));
     startCard.appendChild(el('div', 'ics-title', '네온 아이스 슬라이드'));
-    startCard.appendChild(el('div', 'ics-sub', 'CORE ESCAPE · 15 STAGES'));
+    startCard.appendChild(el('div', 'ics-sub', 'CORE ESCAPE · 26 STAGES'));
     startCard.appendChild(el('div', 'ics-desc',
       '네온 코어 큐브를 밀면 벽에 부딪힐 때까지 얼음 위를 미끄러집니다. ' +
       '한 번의 방향으로 최대한 멀리 — 길을 미리 그려 탈출하세요.'));
@@ -2391,7 +2391,7 @@
     name: '네온 아이스 슬라이드: 코어 탈출',
     icon: '\uD83E\uDDCA',
     genre: '퍼즐',
-    desc: '네온 코어 큐브를 밀어 벽까지 미끄러지는 아이스 슬라이드 퍼즐. 15개 BFS 검증 스테이지, 열쇠→잠긴 문, 지나가면 깨지는 얼음, 워프 포탈. 무제한 UNDO와 PAR 이내 2연속 FEVER CLEAR(×2)까지.',
+    desc: '네온 코어 큐브를 밀어 벽까지 미끄러지는 아이스 슬라이드 퍼즐. 26개 BFS 검증 스테이지, 열쇠→잠긴 문, 지나가면 깨지는 얼음, 워프 포탈. 무제한 UNDO와 PAR 이내 2연속 FEVER CLEAR(×2)까지.',
     accents: ['#4de8ff', '#ff5ad8'],
     keywords: '아이스 슬라이드 얼음 미끄러짐 퍼즐 슬라이딩 퍼즐 코어 탈출 펭귄 큐브 열쇠 문 포탈 크랙 ice slide puzzle',
     best: function (v) {

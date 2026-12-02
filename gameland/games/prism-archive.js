@@ -52,7 +52,8 @@
         { n: 9, fill: .58, title: "마지막 증명", sector: "최종 위기", warning: 54, gaps: 11, floor: 38 },
         { n: 10, fill: .50, title: "제로 아카이브", sector: "엔드게임", warning: 0, gaps: 10, floor: 42 },
         { n: 10, fill: .53, title: "특이점 기록", sector: "엔드게임", warning: 56, gaps: 11, floor: 44 },
-        { n: 10, fill: .56, title: "프리즘 종언", sector: "엔드게임", warning: 60, gaps: 12, floor: 46 }
+        { n: 10, fill: .56, title: "프리즘 종언", sector: "엔드게임", warning: 60, gaps: 12, floor: 46 },
+        { n: 10, fill: .58, title: "제로 아카이브: 종언 이후", sector: "엔드게임", warning: 62, gaps: 13, floor: 48 }
     ];
 
     const grid = (() => {
