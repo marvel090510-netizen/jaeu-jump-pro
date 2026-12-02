@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#070a16">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="description" content="🎮 재우의 게임랜드 v5.4 — 네온 아케이드 미니게임 포털 88종 전 게임 1~4인 로컬 멀티 · 업적 12종 · 일일 미션 · 네온 테마 상점 5종. ⚡ 동시 대전 + 🔄 릴레이 둘 다(88종 전부) · 네온 버블 슈터 프리즘 팝 & 갤럭시 인베이더 편대 격추 신작 · 최종 순위표 · 참여 코인!">
+<title>🌟 재우의 게임랜드 · Jaeu GameLand</title>
+<link rel="stylesheet" href="style.css?v=5.4">
+</head>
+<body>
+<div class="gl-app" id="glApp">
+
+  <header class="gl-header" id="glHeader">
+    <a class="gl-brand" href="#/" id="glBrand" aria-label="재우의 게임랜드 홈">
+      <span class="gl-brand-star" aria-hidden="true">🌟</span>
+      <span class="gl-brand-txt">
+        <strong>재우의 게임랜드</strong>
+        <small>JAEU GAMELAND <i>v5.4</i></small>
+      </span>
+    </a>
+    <div class="gl-top-actions">
+      <div class="gl-chip gl-chip-coin" id="glCoinChip" title="보유 코인">
+        <span aria-hidden="true">🪙</span><b id="glCoins">0</b>
+      </div>
+      <div class="gl-chip gl-chip-play" title="총 플레이 수">
+        <span aria-hidden="true">🎮</span><b id="glPlays">0</b>
+      </div>
+      <button class="gl-icon-btn" id="glSoundBtn" type="button" aria-pressed="true" title="사운드 켜기/끄기">
+        <span id="glSoundIco" aria-hidden="true">🔊</span>
+      </button>
+      <button class="gl-icon-btn gl-icon-btn-note" id="glNotesBtn" type="button" title="패치노트">
+        <span aria-hidden="true">📜</span><em>v5.4</em>
+      </button>
+    </div>
+  </header>
+
+  <section class="gl-hero" id="glHero">
+    <div class="gl-hero-glow" aria-hidden="true"></div>
+    <div class="gl-hero-copy">
+      <p class="gl-hero-kicker"><span class="gl-dot" aria-hidden="true"></span> NEON ARCADE PORTAL · V5.4 · 88 GAMES · ⚡SIMUL + 🔄RELAY</p>
+      <h2>한 화면에서 즐기는 <span class="gl-neon">네온 미니게임</span></h2>
+      <p class="gl-hero-sub">디펜스 · 리듬 · 보드 · 퍼즐 · 스포츠 · 방치까지 한 화면에. 이번 <b>v5.4</b>는 신작 2종 — <b>🫧 네온 버블 슈터: 프리즘 팝</b>과 <b>👾 네온 갤럭시 인베이더: 편대 격추</b>로 <b>88종</b> 돌파! 전 게임이 <b>⚡ 동시 대전 + 🔄 릴레이</b>를 그대로 지원하고, 마지막엔 <b>🏆 최종 순위표</b>와 참여 코인.</p>
+      <div class="gl-hero-btns">
+        <button class="gl-cta" id="glFeaturedPlay" type="button"><span>🫧</span> 네온 버블 슈터 바로 하기</button>
+        <button class="gl-ghost" id="glRandomBtn" type="button">🎲 아무거나</button>
+      </div>
+      <div class="gl-hero-tools" id="glHeroTools">
+        <button class="gl-tool" id="glMissionBtn" type="button">
+          <span class="gl-tool-ico" aria-hidden="true">📋</span>
+          <span class="gl-tool-txt"><b>일일 미션</b><em id="glMisMini">0/3</em></span>
+          <i class="gl-badge" id="glMisBadge" aria-hidden="true" hidden></i>
+        </button>
+        <button class="gl-tool" id="glAchBtn" type="button">
+          <span class="gl-tool-ico" aria-hidden="true">🏆</span>
+          <span class="gl-tool-txt"><b>업적</b><em id="glAchMini">0/12</em></span>
+          <i class="gl-badge" id="glAchBadge" aria-hidden="true" hidden></i>
+        </button>
+        <button class="gl-tool" id="glShopBtn" type="button">
+          <span class="gl-tool-ico" aria-hidden="true">🎨</span>
+          <span class="gl-tool-txt"><b>테마 상점</b><em id="glShopMini">네온 사이버</em></span>
+          <i class="gl-badge" id="glShopBadge" aria-hidden="true" hidden></i>
+        </button>
+      </div>
+    </div>
+    <div class="gl-hero-stats">
+      <div class="gl-stat"><small>보유 코인</small><b id="glHeroCoins">0</b></div>
+      <div class="gl-stat"><small>총 플레이</small><b id="glHeroPlays">0</b></div>
+      <div class="gl-stat"><small>오픈 게임</small><b id="glHeroGames">88</b></div>
+    </div>
+  </section>
+
+  <nav class="gl-toolbar" id="glToolbar" aria-label="게임 찾기">
+    <div class="gl-tabs" id="glTabs" role="tablist">
+      <button class="gl-tab is-on" role="tab" aria-selected="true" data-filter="all" type="button"><span class="lg">전체</span><span class="sm">전체</span></button>
+      <button class="gl-tab" role="tab" aria-selected="false" data-filter="board" type="button"><span class="lg">보드·전략</span><span class="sm">보드</span></button>
+      <button class="gl-tab" role="tab" aria-selected="false" data-filter="action" type="button"><span class="lg">액션·아케이드</span><span class="sm">액션</span></button>
+      <button class="gl-tab" role="tab" aria-selected="false" data-filter="puzzle" type="button"><span class="lg">퍼즐·두뇌</span><span class="sm">퍼즐</span></button>
+      <button class="gl-tab" role="tab" aria-selected="false" data-filter="방치/타이쿤" type="button"><span class="lg">방치·타이쿤</span><span class="sm">방치</span></button>
+      <button class="gl-tab" role="tab" aria-selected="false" data-filter="speed" type="button"><span class="lg">스피드</span><span class="sm">스피드</span></button>
+      <button class="gl-tab" role="tab" aria-selected="false" data-filter="스포츠" type="button"><span class="lg">스포츠</span><span class="sm">스포츠</span></button>
+      <button class="gl-tab" role="tab" aria-selected="false" data-filter="multi" type="button"><span class="lg">👥 로컬 멀티</span><span class="sm">👥 멀티</span></button>
+      <button class="gl-tab" role="tab" aria-selected="false" data-filter="fav" type="button" aria-label="즐겨찾기"><span class="lg">★ 즐겨찾기</span><span class="sm">★</span></button>
+    </div>
+    <label class="gl-search" for="glSearch">
+      <span aria-hidden="true">🔍</span>
+      <input id="glSearch" type="search" placeholder="게임 검색" autocomplete="off" enterkeyhint="search">
+    </label>
+  </nav>
+
+  <main class="gl-grid" id="glGrid" aria-live="polite"></main>
+  <p class="gl-empty" id="glEmpty" hidden>조건에 맞는 게임이 없어요. 다른 장르를 눌러 보세요!</p>
+
+  <footer class="gl-footer">
+    <p>🌟 재우의 게임랜드 · 2026 Jaeu GameLand</p>
+    <p class="gl-footer-sub">기록·코인·즐겨찾기는 이 기기에 저장됩니다.</p>
+  </footer>
+</div>
+
+<!-- 게임 무대 -->
+<section class="gl-stage" id="glStage" hidden aria-label="게임 화면">
+  <div class="gl-stage-bar">
+    <button class="gl-back" id="glBackBtn" type="button"><span aria-hidden="true">←</span> 포털</button>
+    <div class="gl-stage-title" id="glStageTitle">
+      <span id="glStageIcon">🎮</span><b id="glStageName">게임</b>
+    </div>
+    <div class="gl-stage-right">
+      <div class="gl-chip gl-chip-coin gl-chip-sm"><span>🪙</span><b id="glStageCoins">0</b></div>
+      <button class="gl-icon-btn gl-icon-btn-sm" id="glStagePauseBtn" type="button" title="일시정지" aria-label="일시정지" aria-pressed="false" hidden>
+        <span id="glStagePauseIco" aria-hidden="true">⏸</span>
+      </button>
+      <button class="gl-icon-btn gl-icon-btn-sm" id="glStageSoundBtn" type="button" title="사운드">
+        <span id="glStageSoundIco" aria-hidden="true">🔊</span>
+      </button>
+    </div>
+  </div>
+  <div class="gl-multi-bar" id="glMultiBar" hidden>
+    <span class="gl-multi-lab" id="glMultiLab">👥 인원</span>
+    <div class="gl-multi-chips" id="glMultiChips" role="group" aria-label="플레이 인원 선택">
+      <button class="gl-multi-chip is-on" type="button" data-n="1" aria-pressed="true"><span class="lg">👤 1인</span><span class="sm">1인</span></button>
+      <button class="gl-multi-chip" type="button" data-n="2" aria-pressed="false"><span class="lg">👥 2인</span><span class="sm">2인</span></button>
+      <button class="gl-multi-chip" type="button" data-n="3" aria-pressed="false"><span class="lg">👥 3인</span><span class="sm">3인</span></button>
+      <button class="gl-multi-chip" type="button" data-n="4" aria-pressed="false"><span class="lg">👥 4인</span><span class="sm">4인</span></button>
+    </div>
+    <span class="gl-multi-turn" id="glMultiTurn" hidden></span>
+    <div class="gl-multi-modes" id="glMultiModes" role="group" aria-label="대전 방식" hidden>
+      <button class="gl-multi-mode is-on" type="button" data-mode="simul" aria-pressed="true"><span class="lg">⚡ 동시 대전</span><span class="sm">⚡동시</span></button>
+      <button class="gl-multi-mode" type="button" data-mode="relay" aria-pressed="false"><span class="lg">🔄 릴레이</span><span class="sm">🔄릴레이</span></button>
+    </div>
+    <button class="gl-multi-end" id="glMultiEndBtn" type="button" hidden><span class="lg">🏁 차례 끝내기</span><span class="sm" aria-label="차례 끝내기">🏁</span></button>
+  </div>
+  <div class="gl-stage-body" id="glStageBody"></div>
+</section>
+
+<!-- 모달 -->
+<div class="gl-modal" id="glModal" hidden>
+  <div class="gl-modal-card" role="dialog" aria-modal="true" aria-labelledby="glModalTitle">
+    <div class="gl-modal-head">
+      <h3 id="glModalTitle">패치노트</h3>
+      <button class="gl-icon-btn gl-icon-btn-sm" id="glModalClose" type="button" aria-label="닫기">✕</button>
+    </div>
+    <div class="gl-modal-body" id="glModalBody"></div>
+  </div>
+</div>
+
+<div class="gl-toast-wrap" id="glToastWrap" aria-live="polite"></div>
+
+<!-- v1.9 메타 패널: 업적 · 일일 미션 · 테마 상점 -->
+<div class="gl-panel" id="glPanel" hidden>
+  <div class="gl-panel-card" role="dialog" aria-modal="true" aria-labelledby="glPanelTitle">
+    <div class="gl-panel-head">
+      <h3 id="glPanelTitle">🏆 업적</h3>
+      <div class="gl-panel-coins" id="glPanelCoins"><span aria-hidden="true">🪙</span><b id="glPanelCoinsVal">0</b></div>
+      <button class="gl-icon-btn gl-icon-btn-sm" id="glPanelClose" type="button" aria-label="닫기">✕</button>
+    </div>
+    <div class="gl-panel-tabs" id="glPanelTabs" role="tablist" aria-label="메타 메뉴">
+      <button class="gl-ptab" role="tab" aria-selected="false" data-tab="mission" type="button">📋 일일 미션<i class="gl-badge" id="glTabMisBadge" aria-hidden="true" hidden></i></button>
+      <button class="gl-ptab" role="tab" aria-selected="false" data-tab="ach" type="button">🏆 업적<i class="gl-badge" id="glTabAchBadge" aria-hidden="true" hidden></i></button>
+      <button class="gl-ptab" role="tab" aria-selected="false" data-tab="shop" type="button">🎨 상점</button>
+    </div>
+    <div class="gl-panel-body" id="glPanelBody"></div>
+  </div>
+</div>
+
+<script src="app.js?v=5.4"></script>
+<script src="games/defense.js?v=1.5"></script>
+<script src="games/rhythm.js?v=1.5"></script>
+<script src="games/orbit.js?v=1.5"></script>
+<script src="games/dodge.js?v=1.5"></script>
+<script src="games/fishing.js?v=1.5"></script>
+<script src="games/omok.js?v=1.0"></script>
+<script src="games/breaker.js?v=1.0"></script>
+<script src="games/merge.js?v=1.0"></script>
+<script src="games/snake.js?v=1.5"></script>
+<script src="games/comet-courier.js?v=1.6"></script>
+<script src="games/air-hockey.js?v=1.6"></script>
+<script src="games/mines.js?v=1.6"></script>
+<script src="games/drift.js?v=1.6"></script>
+<script src="games/pipe.js?v=1.6"></script>
+<script src="games/memory.js?v=1.6"></script>
+<script src="games/neon-blade.js?v=1.8"></script>
+<script src="games/neon-stacker.js?v=1.8"></script>
+<script src="games/grapple-run.js?v=1.8"></script>
+<script src="games/flappy.js?v=1.8"></script>
+<script src="games/blackjack.js?v=2.0"></script>
+<script src="games/vampire.js?v=2.0"></script>
+<script src="games/othello.js?v=2.1"></script>
+<script src="games/dice-poker.js?v=2.2"></script>
+<script src="games/reaction.js?v=5.0"></script>
+<script src="games/orbital-shooter.js?v=2.4"></script>
+<script src="games/boxing.js?v=2.5"></script>
+<script src="games/chef.js?v=2.6"></script>
+<script src="games/chess.js?v=2.7"></script>
+<script src="games/archery.js?v=2.8"></script>
+<script src="games/relay.js?v=3.0"></script>
+<script src="games/golf.js?v=3.1"></script>
+<script src="games/badminton.js?v=3.2"></script>
+<script src="games/bowling.js?v=3.6"></script>
+<script src="games/pinball.js?v=3.6"></script>
+<script src="games/chosung-quiz.js?v=3.6"></script>
+<script src="games/tower-climb.js?v=3.6"></script>
+<script src="games/block-drop.js?v=3.6"></script>
+<script src="games/basketball.js?v=3.5"></script>
+<script src="games/miner-idle.js?v=3.7"></script>
+<script src="games/table-tennis.js?v=3.7"></script>
+<script src="games/bumper-party.js?v=5.0"></script>
+<script src="games/neon-drift.js?v=3.8"></script>
+<script src="games/neon-laser.js?v=3.8"></script>
+<script src="games/neon-territory.js?v=3.8"></script>
+<script src="games/neon-rail.js?v=3.8"></script>
+<script src="games/neon-juggle.js?v=3.8"></script>
+<script src="games/neon-fencing.js?v=3.8"></script>
+<script src="games/neon-cargo-sort.js?v=3.8"></script>
+<script src="games/snowboard.js?v=3.9"></script>
+<script src="games/tennis.js?v=3.9"></script>
+<script src="games/hexa-merge.js?v=3.9"></script>
+<script src="games/bullet-boss.js?v=3.9"></script>
+<script src="games/curling.js?v=3.9"></script>
+<script src="games/pirate-cannon.js?v=3.9"></script>
+<script src="games/polarity-core.js?v=3.9"></script>
+<script src="games/neon-grid.js?v=3.9"></script>
+<script src="games/mole.js?v=3.8"></script>
+<script src="games/shadow-echo.js?v=4.0"></script>
+<script src="games/prism-archive.js?v=4.0"></script>
+<script src="games/starlight-pulse.js?v=4.0"></script>
+<script src="games/ring-sync.js?v=4.0"></script>
+<script src="games/tank-battle.js?v=5.0"></script>
+<script src="games/starline-quest.js?v=4.1"></script>
+<script src="games/neon-moon-lander.js?v=4.1"></script>
+<script src="games/kite-cutter.js?v=4.1"></script>
+<script src="games/claw-drop.js?v=4.1"></script>
+<script src="games/neon-breaker.js?v=4.2"></script>
+<script src="games/neon-sushi.js?v=4.2"></script>
+<script src="games/watermelon-merge.js?v=4.3"></script>
+<script src="games/piano-tiles.js?v=4.3"></script>
+<script src="games/mahjong-connect.js?v=4.4"></script>
+<script src="games/coin-pusher.js?v=4.4"></script>
+<script src="games/ice-slide.js?v=4.5"></script>
+<script src="games/meteor-cannon.js?v=4.5"></script>
+<script src="games/bomber-arena.js?v=4.6"></script>
+<script src="games/magic-pipes.js?v=4.6"></script>
+<script src="games/neon-surfer.js?v=4.7"></script>
+<script src="games/neon-alchemy.js?v=4.7"></script>
+<script src="games/neon-slash.js?v=4.8"></script>
+<script src="games/neon-railway.js?v=4.8"></script>
+<script src="games/baseball-strike.js?v=5.2"></script>
+<script src="games/neon-pet-arena.js?v=5.2"></script>
+<script src="games/neon-archer.js?v=5.2"></script>
+<script src="games/neon-gravity-run.js?v=5.2"></script>
+<script src="games/neon-billiards.js?v=5.3"></script>
+<script src="games/neon-skate.js?v=5.3"></script>
+<script src="games/neon-bubble.js?v=5.4"></script>
+<script src="games/neon-invaders.js?v=5.4"></script>
+<script src="games/neon-invaders.js?v=dev"></script>
+</body>
+</html>
