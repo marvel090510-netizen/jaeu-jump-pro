@@ -11,6 +11,8 @@
     -webkit-tap-highlight-color:transparent;font-family:'Pretendard','Apple SD Gothic Neo',system-ui,sans-serif}
   #glEmbedRoot{position:absolute;inset:0;display:flex;overflow:hidden}
   #glEmbedRoot>*{flex:1 1 auto;min-width:0;min-height:0}
+  /* v5.1 — 4분할 슬롯 안전 영역: 게임 카드/버튼이 슬롯 경계에 붙지 않게 여유를 둔다 */
+  .gl-embed-stage{box-sizing:border-box;padding:0;overflow:hidden;contain:layout paint}
   .gl-embed-boot{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
     font-size:11px;font-weight:800;letter-spacing:.1em;color:#6fa6c8;background:#05070f}
   .gl-embed-boot i{font-style:normal;animation:glEmbedPulse 1s ease-in-out infinite}
@@ -18,8 +20,8 @@
 </style>
 </head>
 <body>
-<div id="glEmbedRoot"><div class="gl-embed-boot"><i>LOADING…</i></div></div>
-<script src="embed-core.js?v=5.0"></script>
+<div id="glEmbedRoot" class="gl-embed-stage"><div class="gl-embed-boot"><i>LOADING…</i></div></div>
+<script src="embed-core.js?v=5.1"></script>
 <script>
 (function () {
   'use strict';
@@ -51,7 +53,7 @@
 
   /* ---------------- 최소 GameLand 셰임 ---------------- */
   var GL = {
-    version: '5.0',
+    version: '5.1',
     register: function (d) { def = d; },
     state: STORE,
     sfx: GLE.SFX,
@@ -75,7 +77,7 @@
   function makeApi() {
     var a = {
       gameId: GAME,
-      version: '5.0',
+      version: '5.1',
       el: root,
       sfx: GLE.SFX,
       fx: GLE.FX,
@@ -260,7 +262,7 @@
     send('fail', { msg: 'no-game' });
   } else {
     var sc = document.createElement('script');
-    sc.src = 'games/' + GAME + '.js?v=5.0';
+    sc.src = 'games/' + GAME + '.js?v=5.1';
     sc.async = false;
     sc.onload = function () {
       if (!def || typeof def.create !== 'function') { send('fail', { msg: 'not-registered' }); return; }
