@@ -814,87 +814,133 @@
   function preview(c2, w, h, time) {
     var t = time || 0;
     var g = c2.createLinearGradient(0, 0, 0, h);
-    g.addColorStop(0, '#071026');
+    g.addColorStop(0, '#081228');
     g.addColorStop(1, '#04060f');
     c2.fillStyle = g;
     c2.fillRect(0, 0, w, h);
 
     var cols = 5, rows = 5;
-    var cell = Math.min(w / (cols + 1.2), h / (rows + 1.2));
+    var cell = Math.min(w / 5.9, h / 6.2);
     var ox = (w - cell * cols) / 2;
-    var oy = (h - cell * rows) / 2;
+    var oy = (h - cell * rows) / 2 - cell * 0.18;
 
-    /* 보드 */
-    c2.fillStyle = 'rgba(20,32,58,0.55)';
-    roundRect(c2, ox - 4, oy - 4, cell * cols + 8, cell * rows + 8, 10);
-    c2.fill();
-
-    /* 회로 경로 */
-    var pts = [
-      [2, 0], [2, 1], [2, 2], [1, 2], [0, 2], [0, 3], [0, 4]
-    ];
-    c2.save();
-    c2.shadowColor = 'rgba(77,232,255,0.85)';
-    c2.shadowBlur = cell * 0.45;
-    c2.strokeStyle = 'rgba(77,232,255,0.92)';
-    c2.lineWidth = Math.max(2, cell * 0.16);
-    c2.lineCap = 'round';
-    c2.lineJoin = 'round';
-    c2.beginPath();
-    for (var i = 0; i < pts.length; i++) {
-      var x = ox + pts[i][1] * cell + cell / 2;
-      var y = oy + pts[i][0] * cell + cell / 2;
-      if (i === 0) { c2.moveTo(x, y); } else { c2.lineTo(x, y); }
+    /* 타일 바닥 */
+    for (var r = 0; r < rows; r++) {
+      for (var c = 0; c < cols; c++) {
+        c2.fillStyle = (r + c) % 2 === 0 ? 'rgba(18,32,56,0.75)' : 'rgba(13,24,44,0.75)';
+        roundRect(c2, ox + c * cell + 1.2, oy + r * cell + 1.2, cell - 2.4, cell - 2.4, cell * 0.14);
+        c2.fill();
+      }
     }
+
+    function px(c) { return ox + c * cell + cell / 2; }
+    function py(r) { return oy + r * cell + cell / 2; }
+
+    /* 꺼진 파이프 몇 개 */
+    var off = [
+      [[0, 1], [0, 2]], [[2, 0], [3, 0]], [[4, 1], [4, 2]],
+      [[1, 4], [1, 3]], [[4, 3], [4, 4]]
+    ];
+    c2.strokeStyle = 'rgba(120,145,190,0.42)';
+    c2.lineWidth = cell * 0.14;
+    c2.lineCap = 'round';
+    for (var i = 0; i < off.length; i++) {
+      c2.beginPath();
+      c2.moveTo(px(off[i][0][1]), py(off[i][0][0]));
+      c2.lineTo(px(off[i][1][1]), py(off[i][1][0]));
+      c2.stroke();
+    }
+
+    /* 전력 경로 */
+    var path = [[1, 0], [1, 1], [1, 2], [2, 2], [3, 2], [3, 3], [2, 3], [1, 3], [1, 4]];
+    c2.save();
+    c2.lineJoin = 'round';
+    c2.lineCap = 'round';
+    c2.globalAlpha = 0.20;
+    c2.strokeStyle = C.cyan;
+    c2.lineWidth = cell * 0.36;
+    c2.beginPath();
+    for (var j = 0; j < path.length; j++) {
+      if (j === 0) { c2.moveTo(px(path[j][1]), py(path[j][0])); }
+      else { c2.lineTo(px(path[j][1]), py(path[j][0])); }
+    }
+    c2.stroke();
+    c2.globalAlpha = 1;
+    c2.strokeStyle = 'rgba(12,40,60,0.95)';
+    c2.lineWidth = cell * 0.28;
+    c2.stroke();
+    var lg = c2.createLinearGradient(ox, oy, ox + cell * cols, oy + cell * rows);
+    lg.addColorStop(0, '#eaffff');
+    lg.addColorStop(0.5, C.cyan);
+    lg.addColorStop(1, C.violet);
+    c2.strokeStyle = lg;
+    c2.lineWidth = cell * 0.15;
     c2.stroke();
     c2.restore();
 
     /* 전류 점 */
-    var seg = (t * 1.6) % 1;
-    var idx = Math.floor(seg * (pts.length - 1));
-    var f = seg * (pts.length - 1) - idx;
-    var ax = ox + pts[idx][1] * cell + cell / 2;
-    var ay = oy + pts[idx][0] * cell + cell / 2;
-    var bx = ox + pts[Math.min(idx + 1, pts.length - 1)][1] * cell + cell / 2;
-    var by = oy + pts[Math.min(idx + 1, pts.length - 1)][0] * cell + cell / 2;
+    var total = path.length - 1;
+    var pos = ((t * 1.4) % 1) * total;
+    var i0 = Math.floor(pos);
+    var f = pos - i0;
+    var ax = px(path[i0][1]), ay = py(path[i0][0]);
+    var bx2 = px(path[Math.min(i0 + 1, total)][1]), by2 = py(path[Math.min(i0 + 1, total)][0]);
     c2.save();
     c2.shadowColor = '#ffffff';
     c2.shadowBlur = 12;
     c2.fillStyle = '#ffffff';
     c2.beginPath();
-    c2.arc(lerp(ax, bx, f), lerp(ay, by, f), Math.max(2.4, cell * 0.1), 0, TAU);
+    c2.arc(lerp(ax, bx2, f), lerp(ay, by2, f), Math.max(2.2, cell * 0.09), 0, TAU);
     c2.fill();
     c2.restore();
 
     /* 코어 */
     c2.save();
-    c2.translate(ox + 2 * cell + cell / 2, oy + 0 * cell + cell / 2);
+    c2.translate(px(0), py(1));
     c2.shadowColor = C.gold;
-    c2.shadowBlur = 16;
-    c2.fillStyle = 'rgba(255,212,92,0.95)';
+    c2.shadowBlur = 14;
+    c2.fillStyle = 'rgba(20,14,2,0.95)';
     c2.beginPath();
-    c2.arc(0, 0, cell * 0.26, 0, TAU);
+    c2.arc(0, 0, cell * 0.27, 0, TAU);
     c2.fill();
-    c2.fillStyle = '#1a1200';
-    c2.font = '800 ' + Math.round(cell * 0.3) + 'px ' + FONT;
-    c2.textAlign = 'center';
-    c2.textBaseline = 'middle';
-    c2.fillText('\u26A1', 0, 1);
+    c2.strokeStyle = C.gold;
+    c2.lineWidth = 2.2;
+    c2.stroke();
+    c2.fillStyle = '#fff3c0';
+    c2.beginPath();
+    c2.moveTo(cell * 0.02, -cell * 0.15);
+    c2.lineTo(-cell * 0.09, cell * 0.02);
+    c2.lineTo(-cell * 0.01, cell * 0.02);
+    c2.lineTo(-cell * 0.04, cell * 0.15);
+    c2.lineTo(cell * 0.09, -cell * 0.02);
+    c2.lineTo(cell * 0.01, -cell * 0.02);
+    c2.closePath();
+    c2.fill();
+    c2.restore();
+
+    /* 보너스 💎 */
+    c2.save();
+    c2.translate(px(1), py(3));
+    c2.rotate(Math.PI / 4);
+    c2.shadowColor = C.violet;
+    c2.shadowBlur = 10;
+    c2.fillStyle = 'rgba(169,139,255,0.85)';
+    c2.fillRect(-cell * 0.13, -cell * 0.13, cell * 0.26, cell * 0.26);
     c2.restore();
 
     /* 출구 */
     c2.save();
-    c2.translate(ox + 4 * cell + cell / 2, oy + 0 * cell + cell / 2);
+    c2.translate(px(4), py(1));
     c2.rotate(Math.PI / 4);
     c2.shadowColor = C.lime;
-    c2.shadowBlur = 16;
+    c2.shadowBlur = 12;
     c2.strokeStyle = C.lime;
-    c2.lineWidth = 2.4;
+    c2.lineWidth = 2.2;
     c2.strokeRect(-cell * 0.18, -cell * 0.18, cell * 0.36, cell * 0.36);
     c2.restore();
 
-    c2.fillStyle = 'rgba(194,248,255,0.85)';
-    c2.font = '700 ' + Math.round(cell * 0.28) + 'px ' + FONT;
+    c2.fillStyle = 'rgba(194,248,255,0.8)';
+    c2.font = '700 ' + Math.round(cell * 0.26) + 'px ' + FONT;
     c2.textAlign = 'center';
     c2.fillText('CONNECT', w / 2, oy + cell * rows + cell * 0.55);
   }
