@@ -8,7 +8,7 @@
   'use strict';
 
   var LS_KEY = 'jaeu.gameland.v1';
-  var VERSION = '4.5';
+  var VERSION = '4.6';
 
   /* ---------------- 저장 ---------------- */
   var DEFAULT_STATE = {
@@ -1442,6 +1442,17 @@
 
   /* ---------------- 패치노트 ---------------- */
   var NOTES = '' +
+    '<h4>v4.6 — 🧨🔧 신작 2종 · 74종 → 76종! (네온 봄버 아레나: 미로 폭파 · 네온 매직 파이프: 에너지 도관)</h4>' +
+    '<ul>' +
+    '<li>🧨 <b>네온 봄버 아레나: 미로 폭파</b> — 11×9 네온 미로에서 폭탄을 설치해 적 AI 봇을 폭파하는 <b>액션 아케이드</b>. D-PAD · 스와이프 · 방향키/WASD 이동, <b>BOMB 버튼/Space</b>로 폭탄 설치</li>' +
+    '<li>💥 <b>십자 네온 폭발 · 연쇄 유폭</b> — 폭발이 폭탄을 맞으면 <b>즉시 유폭</b>, 블록 파괴 시 <b>FIRE+1 · BOMB+1 · SPEED</b> 파워업 드롭. 3킬 콤보 → <b>CHAIN BLAST FEVER 8초(관통 슈퍼 폭탄 + 점수 ×2)</b></li>' +
+    '<li>🤖 <b>적 AI 9단계</b> — 스테이지가 오를수록 BFS 추격·폭발 지대 회피·거리 두기가 똑똑해지는 적 봇. 모든 적 처치 → <b>출구 게이트 개방</b> → 진입 시 클리어</li>' +
+    '<li>🔧 <b>네온 매직 파이프: 에너지 도관</b> — 코어(⚡)에서 출구(💠)까지 회전 파이프(직선·ㄱ자·T자·십자)를 <b>탭해 90°씩</b> 돌려 전력을 잇는 퍼즐. <b>15개 스테이지 전부 파이썬 BFS로 정답 연결 + 스크램블 미해결 검증</b></li>' +
+    '<li>💎 <b>보너스 노드 · 실시간 전류</b> — 💎 보너스 노드까지 모두 연결해야 클리어. 연결되면 코어→출구까지 <b>네온 전류가 파이프를 타고 흐르는 애니메이션</b> 후 클리어</li>' +
+    '<li>🔥 <b>FEVER OVERCHARGE</b> — 최소 회전 <b>PAR 이내 2연속 클리어</b> 시 <b>점수 ×2 + 골든 네온 보더</b>. HINT(판당 3회) · RESET · 15스테이지 선택</li>' +
+    '<li>🏷 <b>NEW</b> 배지는 이번 v4.6 2종에만 · <b>76종</b> 기념 허브 문구·통계 갱신 · 히어로 대표작은 🧨 네온 봄버 아레나(핸들러까지 일치)</li>' +
+    '<li>🧪 검증 — 3해상도(1280×800 · 800×1280 · 390×844)에서 허브 + 신작 2종 실플레이, 콘솔 에러·404·가로 넘침 0건 · 60fps</li>' +
+    '</ul>' +
     '<h4>v4.5 — 🧊🛸 신작 2종 · 72종 → 74종! (네온 아이스 슬라이드: 코어 탈출 · 네온 유성 캐논: 웨이브 서바이벌)</h4>' +
     '<ul>' +
     '<li>🧊 <b>네온 아이스 슬라이드: 코어 탈출</b> (2,2xx줄) — 네온 코어 큐브를 밀면 벽에 부딪힐 때까지 끝까지 미끄러지는 <b>아이스 슬라이드 퍼즐</b>. <b>15개 스테이지 전부 BFS 솔버로 클리어 가능 + 최단 PAR 검증</b></li>' +
@@ -1910,7 +1921,7 @@
     });
 
     // 히어로 버튼
-    document.getElementById('glFeaturedPlay').addEventListener('click', function () { openGame('meteor-cannon', true); });
+    document.getElementById('glFeaturedPlay').addEventListener('click', function () { openGame('bomber-arena', true); });
     document.getElementById('glRandomBtn').addEventListener('click', function () {
       var pool = REG.filter(function (d) { return d.id !== (current && current.def.id); });
       if (!pool.length) pool = REG;
