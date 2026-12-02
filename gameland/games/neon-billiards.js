@@ -48,7 +48,7 @@
     { x: L, y: B }, { x: CX, y: B }, { x: R, y: B }
   ];
 
-  var START_SHOTS = 12;
+  var START_SHOTS = 16;
   var FEVER_TIME = 10;
   var MAX_SPEED = 2300;
   var FRICTION = 168;                  /* 구름 저항 px/s^2 */
@@ -461,7 +461,7 @@
     var startBtn = el('button', 'nb-btn', '\u25B6 브레이크 샷 시작');
     startBtn.type = 'button';
     startCard.appendChild(startBtn);
-    startCard.appendChild(el('div', 'nb-note', '샷 12개로 시작 · 랙을 모두 비우면 샷 3개 추가'));
+    startCard.appendChild(el('div', 'nb-note', '샷 16개로 시작 · 랙을 모두 비우면 샷 3개 추가'));
     startVeil.appendChild(startCard);
     host.appendChild(startVeil);
 
@@ -2161,7 +2161,7 @@
         if (!best) { return null; }
         aimAngle = best.angle;
         aimPower = best.power;
-        fire(best.angle, best.power);
+        if (!fire(best.angle, best.power)) { return null; }
         return best;
       },
       __qaOver: function () { shotsLeft = 0; endRun(); return over; },

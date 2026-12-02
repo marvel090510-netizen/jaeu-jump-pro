@@ -1159,7 +1159,7 @@
       var chainMult = 1 + 0.3 * Math.max(0, chain - 1);
       var fev = feverT > 0 ? 2 : 1;
       var landMult = 1;
-      var perfect = diff < 0.55;
+      var perfect = diff < 0.42;
       var good = diff < 0.95;
 
       if (!perfect && !good) {
@@ -1302,7 +1302,7 @@
     }
 
     /* ---------------- 3-10. 그리기 ---------------- */
-    function drawSkater(px, py, angle, alpha) {
+    function drawSkater(px, py, angle, alpha, simple) {
       ctx.save();
       ctx.translate(px, py);
       ctx.rotate(angle);
@@ -1315,8 +1315,10 @@
 
       /* 보드 */
       ctx.save();
-      ctx.shadowColor = glowCol;
-      ctx.shadowBlur = 14;
+      if (!simple) {
+        ctx.shadowColor = glowCol;
+        ctx.shadowBlur = 14;
+      }
       ctx.strokeStyle = C.pink;
       ctx.lineWidth = 4;
       ctx.lineCap = 'round';
@@ -1336,7 +1338,6 @@
       ctx.stroke();
       /* 휠 */
       ctx.fillStyle = C.gold;
-      ctx.shadowBlur = 8;
       ctx.beginPath(); ctx.arc(-8, 0, 2.2 * Math.abs(flip), 0, TAU); ctx.fill();
       ctx.beginPath(); ctx.arc(8, 0, 2.2 * Math.abs(flip), 0, TAU); ctx.fill();
       ctx.restore();
@@ -1346,8 +1347,10 @@
       if (trickId === 'grab' && trickT < trickMax) { crouch = 5 * Math.sin((trickT / trickMax) * Math.PI); }
       if (!air) { crouch = Math.max(crouch, Math.min(4, Math.abs(v) / 260)); }
       ctx.save();
-      ctx.shadowColor = glowCol;
-      ctx.shadowBlur = 10;
+      if (!simple) {
+        ctx.shadowColor = glowCol;
+        ctx.shadowBlur = 10;
+      }
       ctx.strokeStyle = bodyCol;
       ctx.lineWidth = 2.6;
       ctx.lineCap = 'round';
@@ -1627,7 +1630,7 @@
         ctx.globalCompositeOperation = 'lighter';
         for (var q = 1; q <= 3; q++) {
           ctx.globalAlpha = 0.12 / q;
-          drawSkater(px - q * 9 * Math.sign(avx || 1), py + q * 3, angle - q * 0.2, 1);
+          drawSkater(px - q * 9 * Math.sign(avx || 1), py + q * 3, angle - q * 0.2, 1, true);
         }
         ctx.restore();
       }
