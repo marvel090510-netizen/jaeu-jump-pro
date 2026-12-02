@@ -2125,24 +2125,6 @@
       drawLauncher();
       drawHUD();
 
-      /* 피버 배너 */
-      if (feverBannerT > 0) {
-        var fk = feverBannerT / 1.9;
-        ctx.save();
-        ctx.globalAlpha = Math.min(1, fk * 2.2);
-        ctx.textAlign = 'center';
-        var gg = ctx.createLinearGradient(60, 0, VW - 60, 0);
-        gg.addColorStop(0, '#ffd45c');
-        gg.addColorStop(0.5, '#ff4fd8');
-        gg.addColorStop(1, '#34e6ff');
-        ctx.fillStyle = gg;
-        ctx.font = '900 32px ' + FONT;
-        ctx.shadowColor = 'rgba(255,212,92,0.9)';
-        ctx.shadowBlur = 22;
-        ctx.fillText('PRISM FEVER', VW / 2, 236);
-        ctx.restore();
-      }
-
       /* 플래시 */
       if (flashT > 0) {
         ctx.save();
