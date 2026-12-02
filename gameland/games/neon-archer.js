@@ -237,14 +237,14 @@
     /* 달 */
     c2.save();
     c2.globalCompositeOperation = 'lighter';
-    var mg = c2.createRadialGradient(w * 0.78, h * 0.2, 2, w * 0.78, h * 0.2, w * 0.3);
-    mg.addColorStop(0, 'rgba(255,90,220,0.5)');
+    var mg = c2.createRadialGradient(w * 0.74, h * 0.16, 2, w * 0.74, h * 0.16, w * 0.2);
+    mg.addColorStop(0, 'rgba(255,90,220,0.38)');
     mg.addColorStop(1, 'rgba(255,90,220,0)');
     c2.fillStyle = mg;
-    c2.fillRect(0, 0, w, h * 0.6);
-    c2.fillStyle = 'rgba(255,220,250,0.9)';
+    c2.fillRect(0, 0, w, h * 0.5);
+    c2.fillStyle = 'rgba(255,226,252,0.82)';
     c2.beginPath();
-    c2.arc(w * 0.78, h * 0.2, Math.max(6, w * 0.075), 0, TAU);
+    c2.arc(w * 0.74, h * 0.16, Math.max(5, w * 0.05), 0, TAU);
     c2.fill();
     c2.restore();
 
@@ -274,7 +274,7 @@
     c2.restore();
 
     /* 과녁 */
-    var tx = w * 0.8, ty = h * 0.42 + Math.sin(t * 1.7) * h * 0.02;
+    var tx = w * 0.8, ty = h * 0.46 + Math.sin(t * 1.7) * h * 0.02;
     var R = Math.max(10, w * 0.115);
     c2.save();
     c2.shadowColor = 'rgba(255,79,216,0.9)';
