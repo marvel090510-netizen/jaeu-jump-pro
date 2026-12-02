@@ -2456,6 +2456,23 @@
         aiming = false;
         return fire(aimAngle);
       },
+      __qaFindAim: function () {
+        /* 실제 드래그 입력 검증용: 발사하지 않고 가장 잘 맞는 각도만 찾는다 */
+        var bestA = null;
+        var bestN = -1;
+        for (var i = 0; i < 42; i++) {
+          var a = -Math.PI + 0.24 + (Math.PI - 0.48) * (i / 41);
+          aiming = true;
+          aimAngle = a;
+          aimKey = '';
+          updateAim();
+          var n = aimMatch ? aimMatch.length : 0;
+          if (n > bestN) { bestN = n; bestA = a; }
+        }
+        aiming = false;
+        aimKey = '';
+        return { angle: bestA, match: bestN };
+      },
       __qaBestShot: function () {
         /* 가장 많은 매칭을 만드는 각도를 찾아 발사 */
         var bestA = null;
