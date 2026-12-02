@@ -2080,7 +2080,16 @@
         });
       },
       __qaPads: function () { return padRects; },
-      __qaTurn: function (d) { setDir(typeof d === 'number' ? d : 0); return cycles[0] ? cycles[0].dir : -1; },
+      __qaTurn: function (d) {
+        if (cycles[0]) { cycles[0].turnCd = 0; }
+        setDir(typeof d === 'number' ? d : 0);
+        return cycles[0] ? cycles[0].dir : -1;
+      },
+      __qaTrail: function (cx, cy, owner) {
+        mark(cx, cy, owner == null ? 2 : owner);
+        blockDirty = true;
+        return occAt(cx, cy);
+      },
       __qaBoost: function (v) { boostHeld = !!v; if (v && cycles[0]) { cycles[0].boost = 1; } return boostHeld; },
       __qaCore: function (cx, cy) {
         var x = cellX(cx == null ? 20 : cx), y = cellY(cy == null ? 20 : cy);
