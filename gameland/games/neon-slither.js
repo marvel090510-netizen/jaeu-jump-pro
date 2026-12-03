@@ -2,7 +2,7 @@
  * ============================================================================
  *  재우의 게임랜드 · NEON SLITHER WARS — CROWN BATTLE  (id: neon-slither)
  * ----------------------------------------------------------------------------
- *  v5.9 신작 1호 (97번째). 순수 자바스크립트 모듈 — window.GameLand.register().
+ *  v5.9 신작 1호 (97번째 · v6.0에서 NEW 해제). 순수 자바스크립트 모듈 — window.GameLand.register().
  *
  *  가상 해상도 : 480 x 854 (세로 9:16) · dpr<=2 · 레터박스 · 60fps
  *
@@ -2302,6 +2302,6 @@
       c2.textBaseline = 'alphabetic';
     },
     create: create,
-    isNew: true
+    isNew: false
   });
 })();
