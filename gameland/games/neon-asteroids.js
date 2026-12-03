@@ -1953,7 +1953,7 @@
     name: '네온 아스테로이드: 하이퍼 웨이브',
     icon: '\uD83D\uDEF8',
     genre: 'action',
-    isNew: true,
+    isNew: false,
     create: create,
     desc: '관성으로 미끄러지는 360도 네온 우주선으로 거대 소행성을 대 → 중 → 소 3단으로 분열시키는 아케이드 슈터! 좌측 가상 조이스틱(방향 + 추진)과 화면 드래그 조향, 우측 대형 FIRE(꾹 누르면 연사)·⚡ HYPERSPACE(긴급 워프) 버튼, 그리고 WASD/화살표 + Space + Shift 키를 모두 지원합니다. 매 3웨이브마다 난입하는 UFO 보스, 하트 3개와 2초 무적 리스폰, 그리고 10연속 격파에서 터지는 ⚡ NOVA OVERDRIVE(6초 관통 3갈래 플라즈마 빔 + 무적 실드 + 점수 ×2)!',
     accents: ['#3ee7ff', '#ffd166'],

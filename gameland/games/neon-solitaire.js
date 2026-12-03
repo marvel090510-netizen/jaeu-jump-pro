@@ -1838,7 +1838,7 @@
     name: '네온 솔리테어: 사이버 클론다이크',
     icon: '\uD83C\uDCCF',
     genre: 'board',
-    isNew: true,
+    isNew: false,
     create: create,
     desc: '정통 클론다이크를 네온 벡터 카드로 즐기는 보드 게임! 7열 태블로 + 4 파운데이션 + 스톡/웨이스트, 카드를 탭하면 파운데이션 우선으로 알아서 날아가는 원탭 자동 이동과 스택 드래그 이동을 모두 지원합니다. UNDO · HINT · AUTO FINISH 버튼으로 손맛 편하게, 파운데이션에 연속 4장을 올리면 8초간 점수 ×2 + 네온 카드 트레일이 터지는 👑 ROYAL CASCADE FEVER! 클리어 시 시간·이동 효율 보너스까지.',
     accents: ['#c9a7ff', '#3ee7ff'],

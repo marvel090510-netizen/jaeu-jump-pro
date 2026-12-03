@@ -1,4 +1,4 @@
-# 🎱 재우의 게임랜드 (Jaeu GameLand) v6.1
+# 🎱 재우의 게임랜드 (Jaeu GameLand) v6.2
 
 네온 아케이드 미니게임 포털. `https://marvel090510-netizen.github.io/jaeu-jump-pro/gameland/`
 
