@@ -1864,7 +1864,7 @@
     name: '네온 타이코 드럼: 마츠리 비트',
     icon: '\uD83E\uDD41',
     genre: 'speed',
-    isNew: true,
+    isNew: false,
     create: create,
     desc: '마츠리 밤의 네온 북을 두드리는 2버튼 리듬 액션! 하단 대형 DON(빨강)·KAT(파랑) 패드와 D/F · J/K 키로 횡스크롤 노트를 정확히 타격합니다. 일반 돈/카츠, 양쪽 아무 버튼이나 통하는 대형 황금 노트, 지나가는 동안 폭풍 연타하는 드럼롤 연타 노트까지. 3곡 스테이지(BPM 110 → 135 → 160) · PERFECT/GOOD/MISS 판정 · 콤보 배수 · 라이프 게이지, 그리고 15콤보에서 6초간 황금 레인 + 점수 ×2 + 폭죽이 터지는 MATSURI FEVER!',
     accents: ['#ffd166', '#ff56d1'],
