@@ -904,6 +904,8 @@ let toast = null, toastT = 0;
 let keyHintT = 0;
 
 const FIXED = 1/120;
+// 조작 반전 구간(revZones): 경계 히스테리시스 48px · 전환 직후 입력 유지 버퍼 0.16s
+const REV_HYST = 48, REV_GRACE = 0.16;
 // ── 조작감 튜닝: 지상 가속·제동 즉각(정지 ~0.055s), 공중 미세 컨트롤, 정점 체공 + 하강 1.36배 중력
 const GRAV = 2100, RUN = 335, ACC = 8200, AIR_ACC = 3600, FRIC = 6800, AIR_FRIC = 1900;
 const JUMP = 890, JUMP_CUT_G = 1.12, MAXFALL = 1260, COYOTE = 0.095, BUFFER = 0.105;
@@ -987,7 +989,8 @@ function addShake(v){ shake = Math.max(shake, v); }
 function makePlayer(x, yBase){
   return { x, y: yBase-PHt, prevX:x, prevY:yBase-PHt, w:PW, h:PHt, vx:0, vy:0, grounded:false, ground:null, coyote:0, buffer:0,
     jumping:false, jumpHeld:false, facing:1, gravitySign:1, flipCd:0, dead:false, squash:0, squashV:0,
-    blinkT: 2.0, blink:0, invuln:0.2, mood:'smile', runT:0, turnCd:0, airPeak:false };
+    blinkT: 2.0, blink:0, invuln:0.2, mood:'smile', runT:0, turnCd:0, airPeak:false,
+    revActive:false, revIdx:-1, revFlip:false, revT:0, revHold:0 };
 }
 
 /* ───────────────────────────── stage lifecycle ───────────────────────────── */
@@ -1045,6 +1048,7 @@ function placeAtRespawn(){
   camY = camClampY(p.y + p.h/2 - 0.06*visH);
   camLook = 0; camLookY = 0;
   flipA = 0; tiltA = 0; flipLocked = false;
+  p.revActive = false; p.revIdx = -1; p.revFlip = false; p.revT = 0; p.revHold = 0;
 }
 function p_respawnFx(){
   sfx('respawn');
@@ -1310,10 +1314,51 @@ function onPointerUp(e){
    UPDATE
    ══════════════════════════════════════════════════════════════════ */
 function inRevZone(p){
-  const s = stData; if(!s.revZones) return false;
+  const s = stData; if(!s || !s.revZones || !p) return false;
+  if(p.revActive != null) return !!p.revActive;
   const cx = p.x + p.w/2;
   for(const z of s.revZones){ if(cx >= z[0] && cx <= z[1]) return true; }
   return false;
+}
+/* 조작 반전 구간 판정 — 경계 진동 방지
+   · 켜짐: 몸통 중심 cx가 존 안( z[0] <= cx <= z[1] )에 들어오는 순간
+   · 꺼짐: 켜진 뒤 존 양끝에서 48px 이상 벗어날 때까지 유지(히스테리시스)
+   · 전환(entered/exited) 직후 0.16s 동안은 이전 조작 방향(revFlip)을 유지해
+     경계를 밀려나며 깔끔하게 지나가게 한다. 리스폰·스테이지 시작 시 리셋.
+   · 존을 끝까지 통과해 오른쪽으로 빠져나갈 때는, 누르고 있던 입력을 계속 유지하는 한
+     반전을 풀지 않는다(revHold). 손을 떼거나 입력 방향을 바꾸면 그때 정상 조작으로 복귀. */
+function updateRevZone(p, dt, rawIx){
+  const s = stData;
+  if(!s || !s.revZones){ p.revActive = false; p.revIdx = -1; p.revFlip = false; p.revT = 0; p.revHold = 0; return; }
+  const cx = p.x + p.w/2;
+  let changed = false;
+  if(p.revIdx < 0){
+    for(let i=0;i<s.revZones.length;i++){
+      const z = s.revZones[i];
+      if(cx >= z[0] && cx <= z[1]){ p.revIdx = i; p.revActive = true; p.revHold = 0; changed = true; break; }
+    }
+  } else {
+    const z = s.revZones[p.revIdx];
+    if(cx < z[0] - REV_HYST || cx > z[1] + REV_HYST){
+      const farSide = cx > z[1] + REV_HYST;
+      p.revIdx = -1; p.revActive = false; changed = true;
+      const outwardIx = p.revFlip ? -1 : 1;
+      p.revHold = (farSide && p.revFlip && rawIx === outwardIx) ? rawIx : 0;
+      // 왼쪽(진입 쪽)으로 밀려나올 때는 유예 없이 즉시 정상 조작으로 복귀한다.
+      // 0.16s 더 미끄러지면 3스테이지처럼 경계 뒤에 낭떠러지가 가까운 곳에서 떨어져 죽는다.
+      if(!farSide){ p.revFlip = false; p.revT = 0; changed = false; }
+    }
+  }
+  if(changed) p.revT = REV_GRACE;
+  if(p.revT > 0){
+    p.revT -= dt;
+    if(p.revT <= 0){ p.revT = 0; if(!p.revHold) p.revFlip = p.revActive; }
+  } else if(p.revHold){
+    if(rawIx !== p.revHold){ p.revHold = 0; p.revFlip = p.revActive; }
+    else p.revFlip = true;   // 유지 중에는 반전 상태 그대로
+  } else {
+    p.revFlip = p.revActive;
+  }
 }
 
 function spikeUpProg(h){ return easeOutCubic(Math.min(1, h.t/0.08)); }
@@ -1805,9 +1850,10 @@ function stepPhysics(dt){
   if(p.flipCd > 0) p.flipCd -= dt;
 
   // horizontal input
-  let ix = (input.left ? -1 : 0) + (input.right ? 1 : 0);
-  const reversed = inRevZone(p);
-  if(reversed) ix = -ix;
+  const rawIx = (input.left ? -1 : 0) + (input.right ? 1 : 0);
+  updateRevZone(p, dt, rawIx);
+  let ix = rawIx;
+  if(p.revFlip) ix = -ix;
   if(p.dead) ix = 0;
 
   const acc = p.grounded ? ACC : AIR_ACC;
@@ -3237,6 +3283,45 @@ function drawFakeUiOverlay(t){
     }
   }
 }
+/* 조작 반전 구간 양끝 표시 — 아주 은은한 보라색 존 틴트 + 세로 물결선 */
+function drawRevZoneEdges(t){
+  const s = stData; if(!s.revZones) return;
+  const vx0 = camX - visW/2 - 30, vx1 = camX + visW/2 + 30;
+  const vy0 = camY - visH/2 - 16, vy1 = camY + visH/2 + 16;
+  ctx.save();
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  for(const z of s.revZones){
+    for(let e=0; e<2; e++){
+      const ex = z[e];
+      if(ex < vx0 || ex > vx1) continue;
+      const dirIn = e === 0 ? 1 : -1;
+      const pulse = 0.64 + 0.24*Math.sin(t*2.6 + e*1.9 + ex*0.01);
+      // 존 안쪽으로 옅게 스며드는 틴트 (12px × 4겹, 그라디언트 없이 저비용)
+      for(let k=0;k<4;k++){
+        const bw = 12;
+        const x = dirIn > 0 ? ex + k*bw : ex - (k+1)*bw;
+        ctx.fillStyle = 'rgba(186,130,255,' + (0.10*pulse*(1 - k*0.22)).toFixed(3) + ')';
+        ctx.fillRect(x, vy0, bw + 0.5, vy1 - vy0);
+      }
+      // 세로 물결선 3겹 — 가운데가 가장 밝고 양옆은 희미하게
+      for(let k=0;k<3;k++){
+        const off = (k-1)*7;
+        const amp = k === 1 ? 4.6 : 2.6;
+        const sp = k === 1 ? 5.2 : 4.1;
+        ctx.beginPath();
+        for(let y = vy0; y <= vy1; y += 14){
+          const ph = y*0.038 + t*sp + k*2.3 + e*1.1;
+          const x = ex + off + Math.sin(ph)*amp + Math.sin(y*0.013 - t*1.7 + k)*amp*0.35;
+          if(y === vy0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        }
+        ctx.strokeStyle = 'rgba(208,166,255,' + ((k === 1 ? 0.50 : 0.23)*pulse).toFixed(3) + ')';
+        ctx.lineWidth = k === 1 ? 2.4 : 1.2;
+        ctx.stroke();
+      }
+    }
+  }
+  ctx.restore();
+}
 function drawWorld(){
   const s = stData, t = levelT, A = BG_ART[s.theme];
   const left = camX - visW/2 - 90, right = camX + visW/2 + 90;
@@ -3250,6 +3335,7 @@ function drawWorld(){
     if(o.kind === 'ghost'){ if(o.hitT > 0) drawGhost(o, t); continue; }
     drawSolid(o, A, t);
   }
+  drawRevZoneEdges(t);
   for(const pd of s.pads){ if(pd.x + pd.w > left && pd.x < right) drawPad(pd, t); }
   for(const h of s.hazards){
     if(h.kind === 'spike'){ if(h.x + h.w > left && h.x < right) drawSpikes(h.x,h.y,h.w,h.h,h.dir,A.spike,A.spikeDark); }
@@ -4922,7 +5008,7 @@ function drawHUD(t){
   let chip = null, chipCol = 'rgba(199,125,255,.85)';
   if(lag && lag.active) chip = '렉...?';
   else if(fc && fc.active && fc.phase === 'banner') chip = null;
-  else if(inRevZone(player) && !player.dead){ chip = '← → 조작 반전!'; chipCol = 'rgba(255,120,120,.9)'; }
+  else if(player && player.revFlip && !player.dead){ chip = '← → 조작 반전!'; chipCol = 'rgba(255,120,120,.9)'; }
   else if(flipA > 0.5){ chip = '화면 뒤집힘 · 조작 반대'; chipCol = 'rgba(120,180,255,.9)'; }
   else if(toast){ chip = toast.text; }
   if(chip){
@@ -5809,7 +5895,8 @@ window.__IM = {
   sim(n, o){ dbgInp = Object.assign({left:false, right:false, jump:false}, o||{}); computeInput(); for(let i=0;i<(n||1);i++){ if(clearing) break; stepPhysics(FIXED); } return { dead: player.dead, x: Math.round(player.x*10)/10, y: Math.round(player.y*10)/10, vy: Math.round(player.vy), vx: Math.round(player.vx), grounded: player.grounded, g: player.gravitySign, deaths: deathsStage }; },
   pointer(id, btn, down, x, y){ if(down){ pointers.set(id, btn); } else pointers.delete(id); },
   snap(){ return { state:S.state, paused:S.paused, stage:curStageIdx, px:player&&player.x, py:player&&player.y, vx:player&&player.vx, vy:player&&player.vy,
-    grounded:player&&player.grounded, dead:player&&player.dead, deaths:deathsStage, g:player&&player.gravitySign, flipA, touch: touchMode, unlocked, muted, camX:Math.round(camX), camLook:Math.round(camLook) }; }
+    grounded:player&&player.grounded, dead:player&&player.dead, deaths:deathsStage, g:player&&player.gravitySign, flipA, touch: touchMode, unlocked, muted, camX:Math.round(camX), camLook:Math.round(camLook),
+    revActive: player&&!!player.revActive, revFlip: player&&!!player.revFlip, revIdx: player?player.revIdx:-1, revT: player?player.revT:0, revHold: player?player.revHold:0 }; }
 };
 
 })();
