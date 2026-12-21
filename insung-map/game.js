@@ -567,6 +567,7 @@ const STAGES = [
     SPKG(s, 2820, 2910);
     PL(s, 2862, -200, 70, 'ghost', {h:50});
     SAWTRAP(s, 3410, 3500, 1, 1.05);
+    SIGN(s, 3560, 0, '↑ 뒤쪽 위 발판으로!');
     FLAG(s, 2520, 0, 'flee', {pos:[[2520,0],[3120,0],[3880,-440],[4640,-440],[5330,-460]], next:1, ground:true});
     // C · 숨겨진 상단 루트 (지그재그)
     PL(s, 3160, -100, 78, 'plat', {faint:true});
@@ -1049,6 +1050,18 @@ function placeAtRespawn(){
   camLook = 0; camLookY = 0;
   flipA = 0; tiltA = 0; flipLocked = false;
   p.revActive = false; p.revIdx = -1; p.revFlip = false; p.revT = 0; p.revHold = 0;
+  // 도망치는 깃발(flee): 부활 지점보다 뒤에 있는 대기 위치는 건너뛰고 바로 앞 위치에 대기시킨다
+  // (3스테이지 체크포인트 3340 부활 → 2520/3120을 건너뛰어 pos[2]=[3880,-440]에서 대기)
+  if(stData && stData.flags){
+    for(const f of stData.flags){
+      if(f.type !== 'flee' || !f.pos || !f.pos.length) continue;
+      let k = 0;
+      while(k < f.pos.length && f.pos[k][0] <= respawn.x + 120) k++;
+      if(k >= f.pos.length) k = f.pos.length - 1;
+      f.x = f.pos[k][0]; f.yBase = f.pos[k][1]; f.next = Math.min(f.pos.length, k + 1);
+      f.state = 'idle'; f.hopTo = null; f.hopT = 0;
+    }
+  }
 }
 function p_respawnFx(){
   sfx('respawn');
@@ -1751,8 +1764,12 @@ function updateDynamics(dt){
         f.yBase = lerp(f.hopFrom[1], f.hopTo[1], eh) - arc;
         if(k >= 1){ f.x = f.hopTo[0]; f.yBase = f.hopTo[1]; f.hopTo = null; f.hopT = 0; burstDust(f.x, f.yBase, 6, 0); burstRing(f.x, f.yBase - 20, '#ffe066', 22); }
       } else if(!p.dead && f.next < f.pos.length){
-        const cx = p.x + p.w/2;
-        if(Math.abs(cx - f.x) < 330){
+        const cx = p.x + p.w/2, cy = p.y + p.h/2;
+        // 2D 거리로 판정: 아래 바닥을 걸을 때 위쪽 발판의 깃발이 미리 도망가지 않는다
+        const near = Math.hypot(cx - f.x, cy - f.yBase) < 330;
+        // 깃발을 지나쳐 앞서 나갔는데 높이 차이가 크지 않으면 그때도 다음 위치로 도망친다
+        const overtaken = (cx > f.x + 140) && (Math.abs(cy - f.yBase) < 260);
+        if(near || overtaken){
           f.hopFrom = [f.x, f.yBase]; f.hopTo = f.pos[f.next]; f.next++; f.hopT = 0;
           f.hopDur = (Math.abs(f.hopTo[1]-f.hopFrom[1]) > 100) ? 0.62 : 0.24;
           sfx('launch', 0.8);
