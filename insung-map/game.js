@@ -4,7 +4,9 @@
    인성맵 😈 — full-screen canvas arcade (king-bad trap platformer)
    ══════════════════════════════════════════════════════════════════ */
 const cv = document.getElementById('cv');
-const CTX_OPTS = { alpha: false, desynchronized: true };
+// No `desynchronized` on purpose: on iOS Safari/WKWebView it hands the canvas to a
+// software path and causes visible hitching. Opaque + plain accelerated 2D is fastest.
+const CTX_OPTS = { alpha: false };
 const mainCtx = cv.getContext('2d', CTX_OPTS);
 let ctx = mainCtx; // swapped to an offscreen ctx only while baking static background layers
 const sabEl = document.getElementById('sab');
@@ -55,11 +57,19 @@ function computeBtns(){
 }
 let safeL = 0, safeR = 0;
 let _lastW = 0, _lastH = 0, _lastDPR = 0;
+let lowFx = false;   // touch devices: 1:1 CSS pixels + lighter per-frame FX
+function isTouchDevice(){
+  if(touchMode) return true;
+  try{ if(window.matchMedia && window.matchMedia('(pointer: coarse)').matches) return true; }catch(e){}
+  return (navigator.maxTouchPoints || 0) > 0;
+}
 function resize(){
   const nw = Math.max(280, window.innerWidth || 390);
   const nh = Math.max(360, window.innerHeight || 844);
-  // DPR cap 1.5 — iPhone DPR 3 @2x was 4x the fill-rate for no visible gain on this art style
-  const ndpr = Math.min(1.5, window.devicePixelRatio || 1);
+  // Touch devices render at 1:1 CSS pixels (iPhone DPR 3 @1.5x was 2.25x the pixel fill-rate
+  // for an art style that cannot show the difference); desktop keeps a modest 1.5 cap.
+  lowFx = isTouchDevice();
+  const ndpr = Math.min(lowFx ? 1 : 1.5, window.devicePixelRatio || 1);
   if(nw === _lastW && nh === _lastH && ndpr === _lastDPR) return;
   _lastW = nw; _lastH = nh; _lastDPR = ndpr;
   W = nw; H = nh; DPR = ndpr;
@@ -76,85 +86,227 @@ function resize(){
   computeBtns();
 }
 
-/* ───────────────────────────── audio (<audio> only: works on iPhone WKWebView) ───────────────────────────── */
+/* ───────────────────────────── audio ─────────────────────────────
+   WebAudio path (Safari/Chrome on GitHub Pages): each .m4a is fetched once and
+   decoded into an AudioBuffer; playback is AudioBufferSourceNode.start(0) — zero
+   latency, nothing on the <audio> media pipeline that blocks the main thread.
+   Element path (<audio> only, for WKWebViews without AudioContext): one element per
+   sound, unlocked one at a time instead of 25 play()+pause() calls in a single tap. */
 const SFX_NAMES = ['ui','jump','land','bonk','trap','crumble','death','respawn','checkpoint','fake','coin','saw','gravity','launch','clear'];
 const SFX_VOL = { ui:.35, jump:.42, land:.4, bonk:.5, trap:.5, crumble:.45, death:.62, respawn:.4, checkpoint:.5, fake:.5, coin:.42, saw:.45, gravity:.5, launch:.48, clear:.6 };
-// Pooled <audio> elements only (created once in initAudio — never `new Audio()` per play).
-// Sounds that overlap need 2 voices; single-shot ones use 1, which also halves the iOS unlock work.
-const SFX_POOL = { ui:2, jump:2, land:2, trap:2, death:2, fake:2, coin:2, saw:2, launch:2, clear:2 };
-// Minimum gap (ms) between two plays of the same sound — blocks machine-gun retriggers that stutter iOS audio
 const SFX_GAP = { ui:30, jump:45, land:50, bonk:40, trap:50, crumble:60, death:20, respawn:60, checkpoint:60, fake:80, coin:60, saw:70, gravity:80, launch:60, clear:150 };
+const SFX_CORE = ['ui','jump','land','trap','death','respawn'];   // unlocked first on the element path
+const BGM_VOL = { main:.34, hell:.36 };
 const SFX_LAST = {};
-const SFX = {};
-const BGMS = {};
+const SFX = {};          // element path: { list:[audio] }
+const BGMS = {};         // element path: BGM <audio> elements
 let bgmCur = null, muted = false, audioReady = false, unlocked = false;
 let audioClock = (typeof performance !== 'undefined' ? performance.now() : 0);
 
-function initAudio(){
+const AC_CTOR = (typeof window !== 'undefined') ? (window.AudioContext || window.webkitAudioContext) : null;
+let audioMode = null;    // 'webaudio' | 'element'
+let actx = null, wbuf = {}, wload = {}, wDead = false;
+let bgmName = null, bgmSrc = null, bgmGain = null, bgmStartedAt = 0;
+
+/* ---- WebAudio path ---- */
+function decodeBuf(ab){
+  return new Promise((res, rej) => {
+    let done = false;
+    const ok = b => { if(!done && b){ done = true; res(b); } };
+    const bad = e => { if(!done){ done = true; rej(e || new Error('decode')); } };
+    try{
+      const p = actx.decodeAudioData(ab, ok, bad);
+      if(p && p.then) p.then(ok, bad);
+    }catch(e){ bad(e); }
+  });
+}
+function loadBuf(name){
+  if(wbuf[name]) return Promise.resolve(wbuf[name]);
+  if(wload[name]) return wload[name];
+  const pr = fetch(new URL('sfx/'+name+'.m4a', document.baseURI).href)
+    .then(r => { if(!r.ok) throw new Error('http '+r.status); return r.arrayBuffer(); })
+    .then(ab => decodeBuf(ab))
+    .then(b => { wbuf[name] = b; return b; });
+  wload[name] = pr;
+  pr.catch(() => { delete wload[name]; });
+  return pr;
+}
+function stopBgmBuf(){
+  if(bgmSrc){ try{ bgmSrc.stop(); }catch(e){} try{ bgmSrc.disconnect(); }catch(e){} bgmSrc = null; }
+  if(bgmGain){ try{ bgmGain.disconnect(); }catch(e){} bgmGain = null; }
+}
+function startBgmBuf(){
+  if(audioMode !== 'webaudio' || !actx || wDead || !bgmName || muted || !unlocked || bgmSrc) return;
+  const buf = wbuf['bgm_'+bgmName];
+  if(!buf){
+    loadBuf('bgm_'+bgmName).then(()=>{ if(bgmName && !bgmSrc && !muted && unlocked) startBgmBuf(); }).catch(webAudioFallback);
+    return;
+  }
+  try{
+    const src = actx.createBufferSource(); src.buffer = buf; src.loop = true;
+    const g = actx.createGain(); g.gain.value = BGM_VOL[bgmName] || 0.34;
+    src.connect(g); g.connect(actx.destination);
+    src.start(0);
+    bgmSrc = src; bgmGain = g; bgmStartedAt = actx.currentTime;
+  }catch(e){}
+}
+
+/* ---- <audio> fallback path (no AudioContext) ---- */
+let _elUnlockIdx = 0, _elUnlockTimer = 0, _elUnlockOrder = null;
+function initElementAudio(){
+  if(audioMode === 'element') return;
+  audioMode = 'element';
   try{
     for(const n of SFX_NAMES){
-      const cnt = SFX_POOL[n] || 1;
-      const list = [];
-      for(let i=0;i<cnt;i++){ const a = new Audio('sfx/'+n+'.m4a'); a.preload='auto'; list.push(a); }
-      SFX[n] = { i:0, list };
+      const a = new Audio('sfx/'+n+'.m4a'); a.preload = 'auto';
+      SFX[n] = { list: [a] };   // single voice each: no 2-voice pools, no currentTime churn
     }
-    BGMS.main = new Audio('sfx/bgm_main.m4a'); BGMS.main.loop = true; BGMS.main.preload='auto'; BGMS.main.volume = 0.34;
-    BGMS.hell = new Audio('sfx/bgm_hell.m4a'); BGMS.hell.loop = true; BGMS.hell.preload='auto'; BGMS.hell.volume = 0.36;
-    muted = (readStr('insung.mute') === '1');
+    BGMS.main = new Audio('sfx/bgm_main.m4a'); BGMS.main.loop = true; BGMS.main.preload = 'auto'; BGMS.main.volume = BGM_VOL.main;
+    BGMS.hell = new Audio('sfx/bgm_hell.m4a'); BGMS.hell.loop = true; BGMS.hell.preload = 'auto'; BGMS.hell.volume = BGM_VOL.hell;
     audioReady = true;
   }catch(e){ audioReady = false; }
 }
+function webAudioFallback(){
+  if(audioMode !== 'webaudio') return;
+  wDead = true;
+  stopBgmBuf();
+  try{ if(actx && actx.close) actx.close(); }catch(e){}
+  actx = null;
+  const name = bgmName;
+  initElementAudio();
+  if(name){
+    bgmCur = BGMS[name] || null;
+    if(bgmCur && unlocked && !muted){ try{ bgmCur.currentTime = 0; const pr = bgmCur.play(); if(pr && pr.catch) pr.catch(()=>{}); }catch(e){} }
+  }
+}
+// iOS gives each <audio> one play() per gesture. Unlocking 25 of them at once stalled the
+// main thread, so they are unlocked one at a time, chained on the previous play() settling.
+function unlockElementStep(){
+  if(audioMode !== 'element' || !audioReady || !unlocked) return;
+  if(_elUnlockIdx >= _elUnlockOrder.length) return;
+  const n = _elUnlockOrder[_elUnlockIdx++];
+  const s = SFX[n], a = s && s.list[0];
+  if(!a) return;
+  let advanced = false;
+  const next = () => {
+    if(advanced) return; advanced = true;
+    if(_elUnlockIdx >= _elUnlockOrder.length) return;
+    _elUnlockTimer = setTimeout(unlockElementStep, _elUnlockIdx < SFX_CORE.length ? 0 : 55);
+  };
+  try{
+    a.muted = true;
+    const pr = a.play();
+    if(pr && pr.then){
+      pr.then(()=>{ try{ a.pause(); a.currentTime = 0; a.muted = false; }catch(e){} next(); })
+        .catch(()=>{ try{ a.muted = false; }catch(e){} next(); });
+    } else {
+      try{ a.pause(); a.currentTime = 0; a.muted = false; }catch(e){}
+      next();
+    }
+  }catch(e){ try{ a.muted = false; }catch(_){} next(); }
+}
+
+function initAudio(){
+  try{ muted = (readStr('insung.mute') === '1'); }catch(e){ muted = false; }
+  if(AC_CTOR && !wDead){
+    try{
+      actx = new AC_CTOR();
+      audioMode = 'webaudio'; audioReady = true;
+      for(const n of SFX_NAMES) loadBuf(n).catch(webAudioFallback);
+      loadBuf('bgm_main').catch(webAudioFallback);
+      loadBuf('bgm_hell').catch(webAudioFallback);
+      return;
+    }catch(e){ actx = null; wDead = true; }
+  }
+  initElementAudio();
+}
 function sfx(name, vol){
-  if(muted || !audioReady) return;
-  const s = SFX[name]; if(!s) return;
+  if(muted || !audioReady || !unlocked) return;
+  const s = SFX[name];
+  if(audioMode !== 'webaudio' && !s) return;
   const now = audioClock;
   if(now - (SFX_LAST[name] || -1e9) < (SFX_GAP[name] || 40)) return;
   SFX_LAST[name] = now;
-  const list = s.list;
-  let a = null;
-  for(let k=0;k<list.length;k++){
-    const cand = list[(s.i + k) % list.length];
-    if(cand.paused || cand.ended){ a = cand; s.i = (s.i + k + 1) % list.length; break; }
+  const v = clamp((SFX_VOL[name]||0.45) * (vol==null?1:vol), 0, 1);
+  if(audioMode === 'webaudio'){
+    if(!actx || wDead) return;
+    const buf = wbuf[name];
+    if(!buf){ if(!wload[name]) loadBuf(name).catch(webAudioFallback); return; }
+    try{
+      const src = actx.createBufferSource(); src.buffer = buf;
+      const g = actx.createGain(); g.gain.value = v;
+      src.connect(g); g.connect(actx.destination);
+      src.start(0);
+    }catch(e){}
+    return;
   }
-  if(!a){ a = list[s.i]; s.i = (s.i + 1) % list.length; }
+  const a = s.list[0];
+  if(!a || (!a.paused && !a.ended)) return;   // one voice: never re-seek an element that is still playing
   try{
-    if(!a.paused){ a.pause(); }
-    a.currentTime = 0;
-    a.volume = clamp((SFX_VOL[name]||0.45) * (vol==null?1:vol), 0, 1);
+    a.volume = v;
+    if(!a.ended && a.currentTime > 0.02) a.currentTime = 0;  // play() restarts ended media by itself
     const pr = a.play();
     if(pr && pr.catch) pr.catch(()=>{});
   }catch(e){}
 }
 function unlockAudio(){
   if(!audioReady) return;
+  if(audioMode === 'webaudio'){
+    if(!actx) return;
+    if(actx.state !== 'running'){ try{ const pr = actx.resume(); if(pr && pr.catch) pr.catch(()=>{}); }catch(e){} }
+    if(!unlocked){
+      unlocked = true;
+      // wake the audio hardware inside the gesture with a 1-sample silent buffer
+      try{ const b = actx.createBuffer(1, 1, 22050); const s = actx.createBufferSource(); s.buffer = b; s.connect(actx.destination); s.start(0); }catch(e){}
+    }
+    if(bgmName && !bgmSrc && !muted) startBgmBuf();
+    return;
+  }
   if(!unlocked){
     unlocked = true;
-    for(const n of SFX_NAMES){
-      for(const a of SFX[n].list){
-        try{
-          a.muted = true;
-          const pr = a.play();
-          if(pr && pr.then){ pr.then(()=>{ try{ a.pause(); a.currentTime=0; a.muted=false; }catch(e){} }).catch(()=>{ try{a.muted=false;}catch(e){} }); }
-          else { a.pause(); a.currentTime = 0; a.muted = false; }
-        }catch(e){ try{ a.muted=false; }catch(_){} }
-      }
-    }
+    _elUnlockOrder = SFX_CORE.concat(SFX_NAMES.filter(n => SFX_CORE.indexOf(n) < 0));
+    _elUnlockIdx = 0;
+    unlockElementStep();
   }
-  if(bgmCur && !muted){ try{ const pr = bgmCur.play(); if(pr&&pr.catch) pr.catch(()=>{}); }catch(e){} }
+  if(bgmCur && !muted && bgmCur.paused){ try{ const pr = bgmCur.play(); if(pr && pr.catch) pr.catch(()=>{}); }catch(e){} }
 }
 function setBgm(which){
   if(!audioReady) return;
-  const next = which ? BGMS[which] : null;
+  const nextName = which || null;
+  if(audioMode === 'webaudio'){
+    if(nextName === bgmName){
+      if(nextName && unlocked && !muted && !bgmSrc) startBgmBuf();
+      return;
+    }
+    bgmName = nextName;
+    stopBgmBuf();
+    if(bgmName && unlocked && !muted) startBgmBuf();
+    return;
+  }
+  const next = nextName ? (BGMS[nextName] || null) : null;
   if(bgmCur === next) return;
   if(bgmCur){ try{ bgmCur.pause(); }catch(e){} }
   bgmCur = next;
-  if(bgmCur && !muted && unlocked){ try{ bgmCur.currentTime = 0; const pr = bgmCur.play(); if(pr&&pr.catch) pr.catch(()=>{}); }catch(e){} }
+  if(bgmCur && !muted && unlocked){ try{ bgmCur.currentTime = 0; const pr = bgmCur.play(); if(pr && pr.catch) pr.catch(()=>{}); }catch(e){} }
 }
 function toggleMute(){
   muted = !muted;
   writeStr('insung.mute', muted ? '1' : '0');
+  if(audioMode === 'webaudio'){
+    if(muted) stopBgmBuf();
+    else if(bgmName) startBgmBuf();
+    return;
+  }
   if(muted){ for(const k in BGMS){ try{ BGMS[k].pause(); }catch(e){} } }
-  else if(bgmCur){ try{ const pr = bgmCur.play(); if(pr&&pr.catch) pr.catch(()=>{}); }catch(e){} }
+  else if(bgmCur){ try{ const pr = bgmCur.play(); if(pr && pr.catch) pr.catch(()=>{}); }catch(e){} }
+}
+function pauseAudioForHide(){
+  if(audioMode === 'webaudio'){ try{ if(actx && actx.state === 'running' && actx.suspend) actx.suspend(); }catch(e){} return; }
+  for(const k in BGMS){ try{ BGMS[k].pause(); }catch(e){} }
+}
+function resumeAudioFromHide(){
+  if(audioMode === 'webaudio'){ try{ if(actx && unlocked && !muted && actx.state === 'suspended'){ const pr = actx.resume(); if(pr && pr.catch) pr.catch(()=>{}); } }catch(e){} return; }
+  if(bgmCur && !muted && unlocked && bgmCur.paused){ try{ const pr = bgmCur.play(); if(pr && pr.catch) pr.catch(()=>{}); }catch(e){} }
 }
 
 /* ───────────────────────────── storage (per-item keys, never written on load) ───────────────────────────── */
@@ -472,7 +624,7 @@ function pickTaunt(cause){
 }
 
 /* ───────────────────────────── particles / tips ───────────────────────────── */
-function addPart(p){ if(stData && stData.parts.length < 420) stData.parts.push(p); }
+function addPart(p){ if(stData && stData.parts.length < (lowFx ? 170 : 420)) stData.parts.push(p); }
 function burstDust(x,y,n,dir){
   for(let i=0;i<(n||5);i++){
     addPart({ x:x+(Math.random()-.5)*10, y:y+(Math.random()-.5)*4, vx:(Math.random()-.5)*80+(dir||0)*40, vy:-Math.random()*90-10,
@@ -1237,6 +1389,7 @@ function startFakeClear(){
 let sconf = [];
 function spawnScreenConfetti(n){
   const cols = ['#ffd23f','#ff5d5d','#4ee1ff','#8be86b','#c77dff','#ff9f43','#ffffff'];
+  if(lowFx) n = Math.ceil(n * 0.45);   // touch devices: fewer rotating quads per frame
   for(let i=0;i<n;i++){
     sconf.push({ x: W*(0.15+Math.random()*0.7), y: H*0.18 + Math.random()*H*0.12, vx:(Math.random()-.5)*460, vy:-120-Math.random()*420,
       rot: Math.random()*6, vr:(Math.random()-.5)*16, w: 5+Math.random()*7, h: 3+Math.random()*6,
@@ -1316,11 +1469,16 @@ function updatePlay(dt){
     return;
   }
   stageTime += dt;
-  acc += dt; let n = 0;
-  while(acc >= FIXED && n < 6 && !p.dead && !clearing && S.state === 'play'){
+  // fixed 120 Hz physics, strictly capped per frame: a slow frame drops leftover time instead
+  // of adding more steps (no spiral of death: lag → bigger dt → more steps → more lag)
+  const MAX_STEPS = 4;
+  acc += dt;
+  if(acc > FIXED * MAX_STEPS) acc = FIXED * MAX_STEPS;
+  let n = 0;
+  while(acc >= FIXED && n < MAX_STEPS && !p.dead && !clearing && S.state === 'play'){
     stepPhysics(FIXED); acc -= FIXED; n++;
   }
-  if(p.dead || clearing || n >= 6) acc = 0;
+  if(p.dead || clearing || n >= MAX_STEPS) acc = 0;
   postStep(dt);
   updateCamera(dt);
   const pf = (flipLocked || (s.flipZone && p.x+p.w/2 >= s.flipZone[0] && p.x+p.w/2 <= s.flipZone[1])) ? 1 : 0;
@@ -1383,8 +1541,20 @@ function drawGlow(x, y, r, key, alpha){
 }
 
 let bgCvCache = {}, bgAnimData = {}, flashGrad = null, titleVigGrad = null;
+let spriteCache = {};   // HUD panel / number / button / logo / card sprites baked once at device resolution
+const _mctx = document.createElement('canvas').getContext('2d');
+function makeSprite(wCss, hCss, drawFn){
+  const c = document.createElement('canvas');
+  c.width = Math.max(1, Math.ceil(wCss*DPR)); c.height = Math.max(1, Math.ceil(hCss*DPR));
+  const g = c.getContext('2d');
+  g.setTransform(DPR, 0, 0, DPR, 0, 0);
+  try{ drawFn(g); }catch(e){}
+  c._wc = wCss; c._hc = hCss;
+  return c;
+}
+function blit(sp, x, y){ ctx.drawImage(sp, x, y, sp._wc, sp._hc); }
 function invalidateRenderCaches(){
-  bgCvCache = {}; bgAnimData = {};
+  bgCvCache = {}; bgAnimData = {}; spriteCache = {};
   flashGrad = null; titleVigGrad = null;
 }
 
@@ -1482,14 +1652,16 @@ function sparkles(t, n){
   }
 }
 
-/* Bake every static backdrop layer of a theme into one offscreen canvas (W×H CSS px).
-   Per frame we then blit that single canvas + draw a handful of cheap animated atoms. */
+/* Bake every static backdrop layer of a theme into one offscreen canvas at full device
+   resolution (W·DPR × H·DPR). Per frame we blit it 1:1 in device pixels (no resampling)
+   + draw a handful of cheap animated atoms (fewer of them on touch devices). */
 function bakeBG(th){
   const off = document.createElement('canvas');
-  off.width = Math.max(1, Math.round(W)); off.height = Math.max(1, Math.round(H));
+  off.width = Math.max(1, Math.round(W*DPR)); off.height = Math.max(1, Math.round(H*DPR));
   const oc = off.getContext('2d');
   const saved = ctx; ctx = oc;
   try{
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
     const g = BG_ART[th] || BG_ART.candy;
     const grad = ctx.createLinearGradient(0,0,0,H);
     for(const s of g.sky) grad.addColorStop(s[0], s[1]);
@@ -1563,12 +1735,16 @@ function bakeBG(th){
 
 function drawBG(th, t, px, py){
   const off = bgCvCache[th] || bakeBG(th);
-  ctx.drawImage(off, 0, 0, W, H);
+  // 1:1 device-pixel blit: identity transform, native bitmap size — no scale filter cost
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.drawImage(off, 0, 0);
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   const anim = bgAnimData[th];
   if(!anim) return;
+  const maxAtoms = lowFx ? 0.5 : 1;   // touch devices draw half the ambient particles
   if(anim.kind === 'candy' && anim.clouds){
     ctx.save(); ctx.fillStyle = '#ffffff'; ctx.globalAlpha = 0.42;
-    for(const c of anim.clouds){
+    for(let ci=0; ci<anim.clouds.length*maxAtoms; ci++){ const c = anim.clouds[ci];
       const x = ((c.x + t*c.sp) % (W + 160)) - 80;
       const y = c.y, sc = c.s;
       ctx.beginPath(); ctx.ellipse(x, y, 60*sc, 20*sc, 0, 0, TAU);
@@ -1578,7 +1754,7 @@ function drawBG(th, t, px, py){
     ctx.restore();
   } else if(anim.kind === 'purple' && anim.fire){
     ctx.save(); ctx.fillStyle = 'rgb(255,170,90)';
-    for(const f of anim.fire){
+    for(let fi=0; fi<anim.fire.length*maxAtoms; fi++){ const f = anim.fire[fi];
       ctx.globalAlpha = 0.5 + 0.3*Math.sin(t*f.sp + f.ph);
       const x = ((f.x + Math.sin(t*0.6 + f.ph)*f.amp*2) % W + W) % W;
       const y = f.y + Math.sin(t*f.sp + f.ph)*8;
@@ -1587,7 +1763,7 @@ function drawBG(th, t, px, py){
     ctx.restore();
   } else if(anim.kind === 'cavern' && anim.motes){
     ctx.save(); ctx.fillStyle = 'rgb(125,249,255)';
-    for(const m of anim.motes){
+    for(let mi=0; mi<anim.motes.length*maxAtoms; mi++){ const m = anim.motes[mi];
       ctx.globalAlpha = 0.3 + 0.3*Math.sin(t*2.5 + m.ph);
       const x = ((m.x + Math.sin(t*0.5 + m.ph)*20) % W + W) % W;
       const y = ((m.y + t*m.dy) % H + H) % H;
@@ -1596,13 +1772,13 @@ function drawBG(th, t, px, py){
     ctx.restore();
   } else if(anim.kind === 'night' && anim.twinkle){
     ctx.save(); ctx.fillStyle = 'rgb(230,240,255)';
-    for(const s of anim.twinkle){
+    for(let si=0; si<anim.twinkle.length*maxAtoms; si++){ const s = anim.twinkle[si];
       ctx.globalAlpha = s.a * (0.5 + 0.5*Math.sin(t*s.sp + s.ph));
       ctx.fillRect(s.x, s.y, 2.4, 2.4);
     }
     ctx.restore();
   } else if(anim.kind === 'hell' && anim.embers){
-    for(const e of anim.embers){
+    for(let ei=0; ei<anim.embers.length*maxAtoms; ei++){ const e = anim.embers[ei];
       const y = H - (((t*60*e.sp + e.y) % (H*1.15)) - H*0.08);
       const x = ((e.x + Math.sin(t*1.3 + e.ph)*22) % (W+40) + W+40) % (W+40);
       ctx.globalAlpha = e.a;
@@ -1627,14 +1803,14 @@ function drawWorld(){
     if(o.kind === 'ghost'){ if(o.hitT > 0) drawGhost(o, t); continue; }
     drawSolid(o, A, t);
   }
-  for(const pd of s.pads) drawPad(pd, t);
+  for(const pd of s.pads){ if(pd.x + pd.w > left && pd.x < right) drawPad(pd, t); }
   for(const h of s.hazards){
     if(h.kind === 'spike'){ if(h.x + h.w > left && h.x < right) drawSpikes(h.x,h.y,h.w,h.h,h.dir,A.spike,A.spikeDark); }
-    else drawHazard(h, A, t);
+    else if(h.x + (h.w||0) > left - 60 && h.x < right + 60) drawHazard(h, A, t);
   }
-  for(const c of s.coins) drawCoin(c, t);
-  for(const f of s.flags) drawFlag(f, t);
-  for(const sw of s.saws) drawSaw(sw.x, sw.y, sw.r, sw.spin, '#dfe8f5', '#3a4466');
+  for(const c of s.coins){ if(!c.used && c.x > left && c.x < right) drawCoin(c, t); }
+  for(const f of s.flags){ if(f.state !== 'gone' && f.x > left - 70 && f.x < right + 70) drawFlag(f, t); }
+  for(const sw of s.saws){ if(sw.x + sw.r > left && sw.x - sw.r < right) drawSaw(sw.x, sw.y, sw.r, sw.spin, '#dfe8f5', '#3a4466'); }
   if(s.chaser && s.chaser.x > left - 80) drawChaser(s.chaser, t);
   if(player && (!player.dead || hitstop > 0)) drawPlayer(t);
   drawParts();
@@ -2484,13 +2660,26 @@ function drawTips(){
 function drawSign(sg){
   ctx.strokeStyle = '#3a2416'; ctx.lineWidth = 6; ctx.lineCap = 'round';
   ctx.beginPath(); ctx.moveTo(sg.x, sg.y); ctx.lineTo(sg.x, sg.y - 40); ctx.stroke();
-  ctx.font = '700 15px '+F_UI; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  if(sg.mw == null) sg.mw = ctx.measureText(sg.text).width + 24;
-  const tw = sg.w || sg.mw;
+  // board + text are static: baked once per sign at the world render scale (DPR·scale)
+  const k = DPR * scale;
+  if(!sg._sp || sg._spK !== k){
+    if(sg.mw == null){ ctx.font = '700 15px '+F_UI; sg.mw = ctx.measureText(sg.text).width + 24; }
+    const tw = sg.w || sg.mw;
+    const wCss = tw + 12, hCss = 42, ox = tw/2 + 4, oy = 22;
+    const c = document.createElement('canvas');
+    c.width = Math.max(1, Math.ceil(wCss*k)); c.height = Math.max(1, Math.ceil(hCss*k));
+    const g = c.getContext('2d');
+    g.setTransform(k, 0, 0, k, 0, 0); g.translate(ox, oy);
+    g.fillStyle = 'rgba(0,0,0,.3)'; rr(g, -tw/2 + 3, -11, tw, 28, 6); g.fill();
+    g.fillStyle = '#f3e0b8'; g.strokeStyle = '#3a2416'; g.lineWidth = 3; rr(g, -tw/2, -14, tw, 28, 6); g.fill(); g.stroke();
+    g.font = '700 15px '+F_UI; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillStyle = '#3a2416'; g.fillText(sg.text, 0, 1, tw - 10);
+    c._wc = wCss; c._hc = hCss; sg._ox = ox; sg._oy = oy;
+    sg._sp = c; sg._spK = k;
+  }
+  const sp = sg._sp;
   ctx.save(); ctx.translate(sg.x, sg.y - 54); ctx.rotate(sg.rot || 0);
-  ctx.fillStyle = 'rgba(0,0,0,.3)'; rr(ctx, -tw/2 + 3, -11, tw, 28, 6); ctx.fill();
-  ctx.fillStyle = '#f3e0b8'; ctx.strokeStyle = '#3a2416'; ctx.lineWidth = 3; rr(ctx, -tw/2, -14, tw, 28, 6); ctx.fill(); ctx.stroke();
-  ctx.fillStyle = '#3a2416'; ctx.fillText(sg.text, 0, 1, tw - 10);
+  ctx.drawImage(sp, -sg._ox, -sg._oy, sp._wc, sp._hc);
   ctx.restore();
 }
 
@@ -2516,26 +2705,33 @@ function drawSkull(c, x, y, r){
 
 function drawRoundBtn(b, icon, pressed, id){
   uiBtns.push({ id: id || 'snd', x: b.x - b.r - 4, y: b.y - b.r - 4, w: b.r*2 + 8, h: b.r*2 + 8 });
-  ctx.save(); ctx.translate(b.x, b.y); if(pressed) ctx.scale(0.9, 0.9);
-  ctx.beginPath(); ctx.arc(0, 0, b.r, 0, TAU);
-  ctx.fillStyle = 'rgba(14,10,28,.78)'; ctx.fill();
-  ctx.lineWidth = 2.2; ctx.strokeStyle = 'rgba(255,255,255,.4)'; ctx.stroke();
-  ctx.fillStyle = '#fff'; ctx.strokeStyle = '#fff'; ctx.lineWidth = b.r*0.13; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-  const s = b.r*0.5;
-  if(icon === 'sound' || icon === 'muted'){
-    ctx.beginPath(); ctx.moveTo(-s*1.0, -s*0.4); ctx.lineTo(-s*0.5, -s*0.4); ctx.lineTo(0, -s*0.9); ctx.lineTo(0, s*0.9); ctx.lineTo(-s*0.5, s*0.4); ctx.lineTo(-s*1.0, s*0.4); ctx.closePath(); ctx.fill();
-    if(icon === 'sound'){
-      ctx.beginPath(); ctx.arc(s*0.1, 0, s*0.55, -0.9, 0.9); ctx.stroke();
-      ctx.beginPath(); ctx.arc(s*0.1, 0, s*0.95, -0.85, 0.85); ctx.stroke();
-    } else {
-      ctx.strokeStyle = '#ff5d5d'; ctx.beginPath(); ctx.moveTo(s*0.4, -s*0.5); ctx.lineTo(s*1.1, s*0.5); ctx.moveTo(s*1.1, -s*0.5); ctx.lineTo(s*0.4, s*0.5); ctx.stroke();
-    }
-  } else if(icon === 'pause'){
-    ctx.fillRect(-s*0.55, -s*0.75, s*0.38, s*1.5); ctx.fillRect(s*0.17, -s*0.75, s*0.38, s*1.5);
-  } else if(icon === 'play'){
-    ctx.beginPath(); ctx.moveTo(-s*0.4, -s*0.7); ctx.lineTo(s*0.7, 0); ctx.lineTo(-s*0.4, s*0.7); ctx.closePath(); ctx.fill();
+  const key = 'rb|' + icon + '|' + (pressed ? 1 : 0) + '|' + b.r.toFixed(1);
+  let sp = spriteCache[key];
+  if(!sp){
+    const r = b.r;
+    sp = spriteCache[key] = makeSprite(r*2 + 4, r*2 + 4, g => {
+      g.translate(r + 2, r + 2); if(pressed) g.scale(0.9, 0.9);
+      g.beginPath(); g.arc(0, 0, r, 0, TAU);
+      g.fillStyle = 'rgba(14,10,28,.78)'; g.fill();
+      g.lineWidth = 2.2; g.strokeStyle = 'rgba(255,255,255,.4)'; g.stroke();
+      g.fillStyle = '#fff'; g.strokeStyle = '#fff'; g.lineWidth = r*0.13; g.lineCap = 'round'; g.lineJoin = 'round';
+      const s = r*0.5;
+      if(icon === 'sound' || icon === 'muted'){
+        g.beginPath(); g.moveTo(-s*1.0, -s*0.4); g.lineTo(-s*0.5, -s*0.4); g.lineTo(0, -s*0.9); g.lineTo(0, s*0.9); g.lineTo(-s*0.5, s*0.4); g.lineTo(-s*1.0, s*0.4); g.closePath(); g.fill();
+        if(icon === 'sound'){
+          g.beginPath(); g.arc(s*0.1, 0, s*0.55, -0.9, 0.9); g.stroke();
+          g.beginPath(); g.arc(s*0.1, 0, s*0.95, -0.85, 0.85); g.stroke();
+        } else {
+          g.strokeStyle = '#ff5d5d'; g.beginPath(); g.moveTo(s*0.4, -s*0.5); g.lineTo(s*1.1, s*0.5); g.moveTo(s*1.1, -s*0.5); g.lineTo(s*0.4, s*0.5); g.stroke();
+        }
+      } else if(icon === 'pause'){
+        g.fillRect(-s*0.55, -s*0.75, s*0.38, s*1.5); g.fillRect(s*0.17, -s*0.75, s*0.38, s*1.5);
+      } else if(icon === 'play'){
+        g.beginPath(); g.moveTo(-s*0.4, -s*0.7); g.lineTo(s*0.7, 0); g.lineTo(-s*0.4, s*0.7); g.closePath(); g.fill();
+      }
+    });
   }
-  ctx.restore();
+  blit(sp, b.x - b.r - 2, b.y - b.r - 2);
 }
 
 function drawSconf(){
@@ -2552,54 +2748,84 @@ function drawHUD(t){
   const us = clamp(W/390, 0.86, 1.18) * (H < 480 ? 0.82 : 1);
   const x0 = 10 + safeL, y0 = 8 + safeT;
   const pw = 194*us, ph = 72*us;
-  ctx.save();
-  rr(ctx, x0, y0, pw, ph, 14*us);
-  ctx.fillStyle = 'rgba(12,8,26,.8)'; ctx.fill();
-  ctx.lineWidth = 2.5; ctx.strokeStyle = 'rgba(255,90,90,.62)'; ctx.stroke();
-  rr(ctx, x0+5, y0+4, pw-10, 3, 2); ctx.fillStyle = 'rgba(255,255,255,.12)'; ctx.fill();
-  // stage line
-  ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-  ctx.font = '700 '+(10*us)+'px '+F_PIX; ctx.fillStyle = '#ffd166';
-  ctx.fillText('STAGE '+def.n, x0 + 12*us, y0 + 16*us);
-  ctx.font = '700 '+(13*us)+'px '+F_UI; ctx.fillStyle = '#ffffff';
-  ctx.fillText(def.name, x0 + 64*us, y0 + 16*us, pw - 70*us);
-  // death row
+  const baseKey = 'hud|' + curStageIdx + '|' + x0 + '|' + y0 + '|' + pw.toFixed(1) + '|' + ph.toFixed(1) + '|' + us.toFixed(3);
+  let sp = spriteCache[baseKey];
+  if(!sp){
+    sp = spriteCache[baseKey] = { dV: -1, tV: -1 };
+    // static panel: rounded bg, border, stage label, skull and "DEATH" caption baked once
+    sp.panel = makeSprite(pw + 12, ph + 12, g => {
+      const ox = 4, oy = 4;
+      rr(g, ox, oy, pw, ph, 14*us); g.fillStyle = 'rgba(12,8,26,.8)'; g.fill();
+      g.lineWidth = 2.5; g.strokeStyle = 'rgba(255,90,90,.62)'; g.stroke();
+      rr(g, ox+5, oy+4, pw-10, 3, 2); g.fillStyle = 'rgba(255,255,255,.12)'; g.fill();
+      g.textAlign = 'left'; g.textBaseline = 'middle';
+      g.font = '700 '+(10*us)+'px '+F_PIX; g.fillStyle = '#ffd166';
+      g.fillText('STAGE '+def.n, ox + 12*us, oy + 16*us);
+      g.font = '700 '+(13*us)+'px '+F_UI; g.fillStyle = '#ffffff';
+      g.fillText(def.name, ox + 64*us, oy + 16*us, pw - 70*us);
+      const rowY = oy + 47*us;
+      drawSkull(g, ox + 23*us, rowY, 11.5*us);
+      g.font = '700 '+(9*us)+'px '+F_PIX; g.fillStyle = '#ff9b9b'; g.textAlign = 'left'; g.textBaseline = 'middle';
+      g.fillText('DEATH', ox + 42*us, rowY - 15*us);
+    });
+  }
+  blit(sp.panel, x0 - 4, y0 - 4);
   const rowY = y0 + 47*us;
-  drawSkull(ctx, x0 + 23*us, rowY, 11.5*us);
-  ctx.font = '700 '+(9*us)+'px '+F_PIX; ctx.fillStyle = '#ff9b9b'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-  ctx.fillText('DEATH', x0 + 42*us, rowY - 15*us);
+  // death count: sprite per value (stroked Black Han Sans text is the costliest per-frame call on iOS)
+  if(sp.dV !== deathsStage){ sp.dV = deathsStage; sp.deathN = null; sp.deathF = null; }
+  if(!sp.deathN){
+    const numStr = String(deathsStage);
+    const fpx = 27*us;
+    _mctx.font = '900 ' + fpx + 'px ' + F_NUM;
+    const tw = Math.ceil(_mctx.measureText(numStr).width) + 8;
+    const th = Math.ceil(fpx*1.2) + 2;
+    const by = Math.round(fpx*0.95) + 1;
+    const mk = (fill) => makeSprite(tw, th, g => {
+      g.font = '900 ' + fpx + 'px ' + F_NUM; g.textAlign = 'left'; g.textBaseline = 'alphabetic';
+      g.lineJoin = 'round'; g.lineWidth = 6*us; g.strokeStyle = 'rgba(20,6,18,.92)';
+      g.strokeText(numStr, 4, by);
+      g.fillStyle = fill; g.fillText(numStr, 4, by);
+    });
+    sp.deathN = mk('#ffe9e9'); sp.deathF = mk('#ffffff');
+    sp.dx = x0 + 42*us - 4; sp.dy = rowY + 13*us - by;
+  }
   const e = deathPop;
   const sc = 1 + 0.8*e*e;
-  ctx.save();
-  ctx.translate(x0 + 42*us, rowY + 13*us); ctx.scale(sc, sc);
-  ctx.font = '900 '+(27*us)+'px '+F_NUM; ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
-  const numStr = String(deathsStage);
-  ctx.lineWidth = 6*us; ctx.strokeStyle = 'rgba(20,6,18,.92)'; ctx.lineJoin = 'round'; ctx.strokeText(numStr, 0, 0);
-  ctx.fillStyle = e > 0.45 ? '#ffffff' : '#ffe9e9';
-  ctx.fillText(numStr, 0, 0);
-  ctx.restore();
+  const cxD = x0 + 42*us, cyD = rowY + 13*us;
+  const dn = e > 0.45 ? sp.deathF : sp.deathN;
+  ctx.drawImage(dn, cxD + (sp.dx - cxD)*sc, cyD + (sp.dy - cyD)*sc, dn._wc*sc, dn._hc*sc);
   // TOTAL
   const tot = (progress.totalDeaths || 0) + deathsStage;
-  ctx.font = '700 '+(9.5*us)+'px '+F_PIX; ctx.fillStyle = '#cfd6ff'; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
-  ctx.fillText('TOTAL '+tot, x0 + pw - 10*us, rowY + 6*us);
+  if(sp.tV !== tot){
+    sp.tV = tot;
+    const txt = 'TOTAL ' + tot, fpx = 9.5*us;
+    _mctx.font = '700 ' + fpx + 'px ' + F_PIX;
+    const tw = Math.ceil(_mctx.measureText(txt).width) + 4;
+    const th = Math.ceil(fpx*1.5);
+    sp.total = makeSprite(tw, th, g => {
+      g.font = '700 ' + fpx + 'px ' + F_PIX; g.fillStyle = '#cfd6ff'; g.textAlign = 'left'; g.textBaseline = 'middle';
+      g.fillText(txt, 2, th/2 + 0.5);
+    });
+    sp.totW = tw;
+  }
+  blit(sp.total, x0 + pw - 10*us - sp.totW + 2, rowY + 6*us - sp.total._hc/2);
   if(deathPop > 0.45){
     const k = (1 - deathPop)/0.55;
     ctx.globalAlpha = deathPop;
-    ctx.font = '900 '+(21*us)+'px '+F_NUM; ctx.fillStyle = '#ff5d5d'; ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+    ctx.font = '900 ' + (21*us) + 'px ' + F_NUM; ctx.fillStyle = '#ff5d5d'; ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
     ctx.fillText('+1', x0 + (70 + k*20)*us, rowY + (14 - k*28)*us);
     ctx.globalAlpha = 1;
   }
-  ctx.restore();
 
-  // progress bar
+  // progress bar (flat rects instead of rounded paths)
   const bx0 = x0 + pw + 10, bx1 = hudBtn.pause.x - hudBtn.pause.r - 12;
   if(bx1 - bx0 > 56){
     const by = y0 + 14*us, bw = bx1 - bx0;
-    rr(ctx, bx0, by-3, bw, 6, 3); ctx.fillStyle = 'rgba(10,8,22,.7)'; ctx.fill();
-    ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(255,255,255,.2)'; ctx.stroke();
+    ctx.fillStyle = 'rgba(10,8,22,.7)'; ctx.fillRect(bx0, by-3, bw, 6);
+    ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(255,255,255,.2)'; ctx.strokeRect(bx0, by-3, bw, 6);
     const pr = clamp((player.x + player.w/2) / def.width, 0, 1);
     const fw = Math.max(4, bw*pr);
-    rr(ctx, bx0, by-3, fw, 6, 3); ctx.fillStyle = '#ffb703'; ctx.fill();
+    ctx.fillStyle = '#ffb703'; ctx.fillRect(bx0, by-3, fw, 6);
     ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(bx0 + fw, by, 4.5, 0, TAU); ctx.fill();
   }
   drawRoundBtn(hudBtn.snd, muted ? 'muted' : 'sound', pressId === 'snd' && pressT > 0, 'snd');
@@ -2613,7 +2839,7 @@ function drawHUD(t){
   else if(flipA > 0.5){ chip = '화면 뒤집힘 ㅋㅋ (조작 반대)'; chipCol = 'rgba(120,180,255,.9)'; }
   else if(toast){ chip = toast.text; }
   if(chip){
-    ctx.font = '700 '+(15*us)+'px '+F_UI; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.font = '700 ' + (15*us) + 'px ' + F_UI; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     const tw = Math.min(W - 20, ctx.measureText(chip).width + 30*us);
     const cx = W/2, cy = y0 + ph + 22*us;
     rr(ctx, cx - tw/2, cy - 14*us, tw, 28*us, 14*us); ctx.fillStyle = 'rgba(20,10,30,.84)'; ctx.fill();
@@ -2628,34 +2854,49 @@ function drawTouchUI(t){
   for(const v of pointers.values()){ if(v === 'left') pl = true; if(v === 'right') pr = true; if(v === 'jump') pj = true; }
   pl = pl || keys.has('ArrowLeft') || keys.has('KeyA');
   pr = pr || keys.has('ArrowRight') || keys.has('KeyD');
-  const drawPad = (b, dir, pressed, label) => {
-    ctx.save(); ctx.translate(b.x, b.y); const k = pressed ? 0.92 : 1; ctx.scale(k, k);
-    ctx.beginPath(); ctx.arc(0, 0, b.r, 0, TAU);
-    ctx.fillStyle = pressed ? 'rgba(255,255,255,.26)' : 'rgba(16,10,30,.42)'; ctx.fill();
-    ctx.lineWidth = 2.5; ctx.strokeStyle = pressed ? 'rgba(255,255,255,.9)' : 'rgba(255,255,255,.4)'; ctx.stroke();
-    ctx.fillStyle = pressed ? '#fff' : 'rgba(255,255,255,.85)';
-    const s = b.r*0.42;
-    ctx.beginPath();
-    if(dir < 0){ ctx.moveTo(-s, 0); ctx.lineTo(s*0.6, -s); ctx.lineTo(s*0.6, s); }
-    else { ctx.moveTo(s, 0); ctx.lineTo(-s*0.6, -s); ctx.lineTo(-s*0.6, s); }
-    ctx.closePath(); ctx.fill();
-    ctx.restore();
+  // pads and the jump button are baked sprites (the jump label was a stroked text call every frame)
+  const padSprite = (b, dir, pressed) => {
+    const key = 'pad|' + dir + '|' + (pressed ? 1 : 0) + '|' + b.r.toFixed(1);
+    let sp = spriteCache[key];
+    if(!sp){
+      const r = b.r;
+      sp = spriteCache[key] = makeSprite(r*2 + 2, r*2 + 2, g => {
+        g.translate(r + 1, r + 1); const k = pressed ? 0.92 : 1; g.scale(k, k);
+        g.beginPath(); g.arc(0, 0, r, 0, TAU);
+        g.fillStyle = pressed ? 'rgba(255,255,255,.26)' : 'rgba(16,10,30,.42)'; g.fill();
+        g.lineWidth = 2.5; g.strokeStyle = pressed ? 'rgba(255,255,255,.9)' : 'rgba(255,255,255,.4)'; g.stroke();
+        g.fillStyle = pressed ? '#fff' : 'rgba(255,255,255,.85)';
+        const s = r*0.42;
+        g.beginPath();
+        if(dir < 0){ g.moveTo(-s, 0); g.lineTo(s*0.6, -s); g.lineTo(s*0.6, s); }
+        else { g.moveTo(s, 0); g.lineTo(-s*0.6, -s); g.lineTo(-s*0.6, s); }
+        g.closePath(); g.fill();
+      });
+    }
+    blit(sp, b.x - b.r - 1, b.y - b.r - 1);
   };
-  drawPad(touchUI.left, -1, pl);
-  drawPad(touchUI.right, 1, pr);
+  padSprite(touchUI.left, -1, pl);
+  padSprite(touchUI.right, 1, pr);
   const b = touchUI.jump;
-  ctx.save(); ctx.translate(b.x, b.y); const k = pj ? 0.92 : 1; ctx.scale(k, k);
-  ctx.beginPath(); ctx.arc(0, 0, b.r, 0, TAU); ctx.fillStyle = pj ? '#ff8a4a' : '#ff6b4a'; ctx.fill();
-  ctx.beginPath(); ctx.arc(-b.r*0.16, -b.r*0.18, b.r*0.68, 0, TAU); ctx.fillStyle = pj ? 'rgba(255,233,168,.5)' : 'rgba(255,179,92,.38)'; ctx.fill();
-  ctx.beginPath(); ctx.arc(0, 0, b.r, 0, TAU);
-  ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(255,255,255,.75)'; ctx.stroke();
-  if(pj){ ctx.beginPath(); ctx.arc(0, 0, b.r - 5, 0, TAU); ctx.strokeStyle = 'rgba(255,255,255,.9)'; ctx.lineWidth = 3; ctx.stroke(); }
-  ctx.fillStyle = '#fff'; const s = b.r*0.38;
-  ctx.beginPath(); ctx.moveTo(0, -s*1.2); ctx.lineTo(s, 0.0); ctx.lineTo(-s, 0.0); ctx.closePath(); ctx.fill();
-  ctx.fillRect(-s*0.34, 0, s*0.68, s*0.95);
-  ctx.font = '700 '+(b.r*0.34)+'px '+F_UI; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(60,10,20,.85)'; ctx.strokeText('점프', 0, b.r*0.62); ctx.fillStyle = '#fff'; ctx.fillText('점프', 0, b.r*0.62);
-  ctx.restore();
+  const jkey = 'jmp|' + (pj ? 1 : 0) + '|' + b.r.toFixed(1);
+  let jsp = spriteCache[jkey];
+  if(!jsp){
+    const r = b.r;
+    jsp = spriteCache[jkey] = makeSprite(r*2 + 4, r*2 + 4, g => {
+      g.translate(r + 2, r + 2); const k = pj ? 0.92 : 1; g.scale(k, k);
+      g.beginPath(); g.arc(0, 0, r, 0, TAU); g.fillStyle = pj ? '#ff8a4a' : '#ff6b4a'; g.fill();
+      g.beginPath(); g.arc(-r*0.16, -r*0.18, r*0.68, 0, TAU); g.fillStyle = pj ? 'rgba(255,233,168,.5)' : 'rgba(255,179,92,.38)'; g.fill();
+      g.beginPath(); g.arc(0, 0, r, 0, TAU);
+      g.lineWidth = 3; g.strokeStyle = 'rgba(255,255,255,.75)'; g.stroke();
+      if(pj){ g.beginPath(); g.arc(0, 0, r - 5, 0, TAU); g.strokeStyle = 'rgba(255,255,255,.9)'; g.lineWidth = 3; g.stroke(); }
+      g.fillStyle = '#fff'; const s = r*0.38;
+      g.beginPath(); g.moveTo(0, -s*1.2); g.lineTo(s, 0.0); g.lineTo(-s, 0.0); g.closePath(); g.fill();
+      g.fillRect(-s*0.34, 0, s*0.68, s*0.95);
+      g.font = '700 ' + (r*0.34) + 'px ' + F_UI; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.lineWidth = 4; g.strokeStyle = 'rgba(60,10,20,.85)'; g.strokeText('점프', 0, r*0.62); g.fillStyle = '#fff'; g.fillText('점프', 0, r*0.62);
+    });
+  }
+  blit(jsp, b.x - b.r - 2, b.y - b.r - 2);
 }
 
 function drawDeathBubble(t){
@@ -2731,47 +2972,64 @@ function btn(id, x, y, w, h, label, opt){
   opt = opt || {};
   uiBtns.push({ id, x, y, w, h });
   const pressed = (pressId === id && pressT > 0);
-  ctx.save();
-  ctx.translate(x + w/2, y + h/2); const sc = pressed ? 0.95 : 1; ctx.scale(sc, sc); ctx.translate(-w/2, -h/2);
   const style = opt.style || 'primary';
-  ctx.fillStyle = 'rgba(0,0,0,.45)'; rr(ctx, 3, 6, w, h, h*0.32); ctx.fill();
-  let g;
-  if(style === 'primary'){ g = ctx.createLinearGradient(0,0,0,h); g.addColorStop(0,'#ffe066'); g.addColorStop(0.5,'#ff9f1c'); g.addColorStop(1,'#e5383b'); }
-  else if(style === 'secondary'){ g = ctx.createLinearGradient(0,0,0,h); g.addColorStop(0,'#7c6bf0'); g.addColorStop(1,'#3d2a86'); }
-  else if(style === 'dark'){ g = ctx.createLinearGradient(0,0,0,h); g.addColorStop(0,'#3a2a5c'); g.addColorStop(1,'#1d1334'); }
-  else g = 'rgba(20,12,34,.8)';
-  rr(ctx, 0, 0, w, h, h*0.32); ctx.fillStyle = g; ctx.fill();
-  ctx.lineWidth = Math.max(2.5, h*0.06); ctx.strokeStyle = style === 'ghost' ? 'rgba(255,255,255,.35)' : '#2b1220'; ctx.stroke();
-  rr(ctx, w*0.06, h*0.1, w*0.88, h*0.28, h*0.14); ctx.fillStyle = 'rgba(255,255,255,.2)'; ctx.fill();
   const fs = opt.fs || Math.min(h*0.44, w*0.09);
-  ctx.font = '700 '+fs+'px '+F_UI; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.fillStyle = 'rgba(43,18,32,.9)'; ctx.fillText(label, w/2 + 2, h/2 + 2.5, w - 18);
-  ctx.fillStyle = opt.col || '#ffffff'; ctx.fillText(label, w/2, h/2, w - 18);
-  ctx.restore();
+  const col = opt.col || '#ffffff';
+  const key = 'btn|' + id + '|' + w.toFixed(1) + '|' + h.toFixed(1) + '|' + fs.toFixed(1) + '|' + style + '|' + (pressed ? 1 : 0) + '|' + label + '|' + col;
+  let sp = spriteCache[key];
+  if(!sp){
+    sp = spriteCache[key] = makeSprite(w + 8, h + 10, g => {
+      g.translate(4, 2);
+      if(pressed){ g.translate(w/2, h/2); g.scale(0.95, 0.95); g.translate(-w/2, -h/2); }
+      g.fillStyle = 'rgba(0,0,0,.45)'; rr(g, 3, 6, w, h, h*0.32); g.fill();
+      let gr;
+      if(style === 'primary'){ gr = g.createLinearGradient(0,0,0,h); gr.addColorStop(0,'#ffe066'); gr.addColorStop(0.5,'#ff9f1c'); gr.addColorStop(1,'#e5383b'); }
+      else if(style === 'secondary'){ gr = g.createLinearGradient(0,0,0,h); gr.addColorStop(0,'#7c6bf0'); gr.addColorStop(1,'#3d2a86'); }
+      else if(style === 'dark'){ gr = g.createLinearGradient(0,0,0,h); gr.addColorStop(0,'#3a2a5c'); gr.addColorStop(1,'#1d1334'); }
+      else gr = 'rgba(20,12,34,.8)';
+      rr(g, 0, 0, w, h, h*0.32); g.fillStyle = gr; g.fill();
+      g.lineWidth = Math.max(2.5, h*0.06); g.strokeStyle = style === 'ghost' ? 'rgba(255,255,255,.35)' : '#2b1220'; g.stroke();
+      rr(g, w*0.06, h*0.1, w*0.88, h*0.28, h*0.14); g.fillStyle = 'rgba(255,255,255,.2)'; g.fill();
+      g.font = '700 ' + fs + 'px ' + F_UI; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillStyle = 'rgba(43,18,32,.9)'; g.fillText(label, w/2 + 2, h/2 + 2.5, w - 18);
+      g.fillStyle = col; g.fillText(label, w/2, h/2, w - 18);
+    });
+  }
+  blit(sp, x - 4, y - 2);
 }
 
 function drawLogo(text, cx, cy, size, t){
   const chars = Array.from(text);
   const cw = size*0.94;
-  ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.font = '900 '+size+'px '+F_TITLE;
+  // each character is baked once as a sprite (the 5-layer shadow + 2 strokes + gradient fill were
+  // 32 text draws per frame on the title screen)
+  const sw = size*1.5, sh = size*1.9, ox = sw/2, oy = sh*0.42;
+  const colsArr = [['#fff6b8','#ffb703','#e5383b'],['#ffe066','#ff7a3d','#c9184a'],['#fff0a8','#ff9f1c','#d62828'],['#ffd166','#ff5d5d','#9d0208']];
   for(let i=0;i<chars.length;i++){
     const px = cx - cw*chars.length/2 + cw*(i + 0.5);
     const wob = Math.sin(t*3.2 + i*0.9)*size*0.035;
     const rot = Math.sin(t*2.4 + i*1.3)*0.04;
+    const key = 'logo|' + i + '|' + chars[i] + '|' + size.toFixed(1);
+    let sp = spriteCache[key];
+    if(!sp){
+      sp = spriteCache[key] = makeSprite(sw, sh, g => {
+        g.translate(ox, oy);
+        g.font = '900 ' + size + 'px ' + F_TITLE; g.textAlign = 'center'; g.textBaseline = 'middle';
+        g.fillStyle = '#2b1220';
+        for(let k=5;k>0;k--) g.fillText(chars[i], 0, size*0.07*k);
+        g.lineJoin = 'round';
+        g.lineWidth = size*0.16; g.strokeStyle = '#2b1220'; g.strokeText(chars[i], 0, 0);
+        g.lineWidth = size*0.07; g.strokeStyle = '#fff3c4'; g.strokeText(chars[i], 0, 0);
+        const gr = g.createLinearGradient(0, -size*0.45, 0, size*0.45);
+        const cols = colsArr[i%4];
+        gr.addColorStop(0, cols[0]); gr.addColorStop(0.5, cols[1]); gr.addColorStop(1, cols[2]);
+        g.fillStyle = gr; g.fillText(chars[i], 0, 0);
+      });
+    }
     ctx.save(); ctx.translate(px, cy + wob); ctx.rotate(rot);
-    ctx.fillStyle = '#2b1220';
-    for(let k=5;k>0;k--) ctx.fillText(chars[i], 0, size*0.07*k);
-    ctx.lineJoin = 'round';
-    ctx.lineWidth = size*0.16; ctx.strokeStyle = '#2b1220'; ctx.strokeText(chars[i], 0, 0);
-    ctx.lineWidth = size*0.07; ctx.strokeStyle = '#fff3c4'; ctx.strokeText(chars[i], 0, 0);
-    const g = ctx.createLinearGradient(0, -size*0.45, 0, size*0.45);
-    const cols = [['#fff6b8','#ffb703','#e5383b'],['#ffe066','#ff7a3d','#c9184a'],['#fff0a8','#ff9f1c','#d62828'],['#ffd166','#ff5d5d','#9d0208']][i%4];
-    g.addColorStop(0, cols[0]); g.addColorStop(0.5, cols[1]); g.addColorStop(1, cols[2]);
-    ctx.fillStyle = g; ctx.fillText(chars[i], 0, 0);
+    ctx.drawImage(sp, -ox, -oy, sw, sh);
     ctx.restore();
   }
-  ctx.restore();
 }
 
 function drawTitle(){
@@ -2858,45 +3116,50 @@ function drawSelect(){
 function drawStageCard(def, i, x, y, w, h, t){
   const unlocked = stageUnlocked(i);
   const rec = progress.rec[i+1];
-  const th = BG_ART[def.theme];
   uiBtns.push({ id:'stage:'+i, x, y, w, h });
   const pressed = pressId === ('stage:'+i) && pressT > 0;
-  ctx.save();
-  ctx.translate(x + w/2, y + h/2); const sc = pressed ? 0.96 : 1; ctx.scale(sc, sc); ctx.translate(-w/2, -h/2);
-  ctx.fillStyle = 'rgba(0,0,0,.4)'; rr(ctx, 3, 6, w, h, 16); ctx.fill();
-  const g = ctx.createLinearGradient(0,0,0,h);
-  if(unlocked){ g.addColorStop(0, th.gTop); g.addColorStop(0.55, th.gBody); g.addColorStop(1, th.gDark); }
-  else { g.addColorStop(0,'#3a3550'); g.addColorStop(1,'#1d1a2c'); }
-  rr(ctx, 0, 0, w, h, 16); ctx.fillStyle = g; ctx.fill();
-  ctx.lineWidth = 3; ctx.strokeStyle = unlocked ? (rec ? '#ffe066' : 'rgba(255,255,255,.55)') : 'rgba(255,255,255,.2)'; ctx.stroke();
-  const nfs = Math.min(h*0.36, 44);
-  ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-  ctx.font = '900 '+nfs+'px '+F_NUM;
-  ctx.fillStyle = 'rgba(20,8,24,.55)'; ctx.fillText('0'+def.n, 20, h*0.34 + 2);
-  ctx.fillStyle = unlocked ? '#ffffff' : '#8b86a0'; ctx.fillText('0'+def.n, 18, h*0.34);
-  const nw = ctx.measureText('0'+def.n).width;
-  const tx = 18 + nw + 10;
-  const tfs = Math.min(h*0.25, 26);
-  ctx.font = '700 '+tfs+'px '+F_UI; ctx.fillStyle = unlocked ? '#ffffff' : '#9a95b0';
-  ctx.fillText(def.name, tx, h*0.32, w - tx - 10);
-  ctx.font = '600 '+Math.min(h*0.15, 14.5)+'px '+F_UI; ctx.fillStyle = unlocked ? 'rgba(255,255,255,.82)' : 'rgba(255,255,255,.4)';
-  ctx.fillText(def.desc, tx, h*0.32 + tfs*0.92, w - tx - 10);
-  const sfs = Math.min(h*0.145, 14);
-  ctx.font = '700 '+sfs+'px '+F_PIX;
-  const by = h - sfs*1.4;
-  if(!unlocked){
-    // lock icon
-    ctx.fillStyle = '#ff9b9b';
-    rr(ctx, 18, by - 8, 12, 10, 2); ctx.fill();
-    ctx.strokeStyle = '#ff9b9b'; ctx.lineWidth = 2.4; ctx.beginPath(); ctx.arc(24, by - 8, 4.5, Math.PI, 0); ctx.stroke();
-    ctx.fillText('이전 스테이지 클리어 필요', 38, by - 2);
-  } else if(rec && rec.c){
-    ctx.fillStyle = '#ffe066'; ctx.fillText('★ 클리어', 18, by - 2);
-    ctx.fillStyle = '#e6e9ff'; ctx.fillText('최고 '+rec.d+'데스 · '+fmtTime(rec.t), 18 + 86, by - 2, w - 100);
-  } else {
-    ctx.fillStyle = '#b8ffcf'; ctx.fillText('▶ 도전 가능', 18, by - 2);
+  const key = 'card|' + i + '|' + w.toFixed(1) + '|' + h.toFixed(1) + '|' + (pressed ? 1 : 0) + '|' + (unlocked ? 1 : 0) + '|' + (rec && rec.c ? (rec.d + ':' + rec.t) : '-');
+  let sp = spriteCache[key];
+  if(!sp){
+    const th = BG_ART[def.theme];
+    sp = spriteCache[key] = makeSprite(w + 10, h + 16, g => {
+      g.translate(5, 4);
+      if(pressed){ g.translate(w/2, h/2); g.scale(0.96, 0.96); g.translate(-w/2, -h/2); }
+      g.fillStyle = 'rgba(0,0,0,.4)'; rr(g, 3, 6, w, h, 16); g.fill();
+      const gr = g.createLinearGradient(0,0,0,h);
+      if(unlocked){ gr.addColorStop(0, th.gTop); gr.addColorStop(0.55, th.gBody); gr.addColorStop(1, th.gDark); }
+      else { gr.addColorStop(0,'#3a3550'); gr.addColorStop(1,'#1d1a2c'); }
+      rr(g, 0, 0, w, h, 16); g.fillStyle = gr; g.fill();
+      g.lineWidth = 3; g.strokeStyle = unlocked ? (rec ? '#ffe066' : 'rgba(255,255,255,.55)') : 'rgba(255,255,255,.2)'; g.stroke();
+      const nfs = Math.min(h*0.36, 44);
+      g.textAlign = 'left'; g.textBaseline = 'middle';
+      g.font = '900 ' + nfs + 'px ' + F_NUM;
+      g.fillStyle = 'rgba(20,8,24,.55)'; g.fillText('0'+def.n, 20, h*0.34 + 2);
+      g.fillStyle = unlocked ? '#ffffff' : '#8b86a0'; g.fillText('0'+def.n, 18, h*0.34);
+      const nw = g.measureText('0'+def.n).width;
+      const tx = 18 + nw + 10;
+      const tfs = Math.min(h*0.25, 26);
+      g.font = '700 ' + tfs + 'px ' + F_UI; g.fillStyle = unlocked ? '#ffffff' : '#9a95b0';
+      g.fillText(def.name, tx, h*0.32, w - tx - 10);
+      g.font = '600 ' + Math.min(h*0.15, 14.5) + 'px ' + F_UI; g.fillStyle = unlocked ? 'rgba(255,255,255,.82)' : 'rgba(255,255,255,.4)';
+      g.fillText(def.desc, tx, h*0.32 + tfs*0.92, w - tx - 10);
+      const sfs = Math.min(h*0.145, 14);
+      g.font = '700 ' + sfs + 'px ' + F_PIX;
+      const by = h - sfs*1.4;
+      if(!unlocked){
+        g.fillStyle = '#ff9b9b';
+        rr(g, 18, by - 8, 12, 10, 2); g.fill();
+        g.strokeStyle = '#ff9b9b'; g.lineWidth = 2.4; g.beginPath(); g.arc(24, by - 8, 4.5, Math.PI, 0); g.stroke();
+        g.fillText('이전 스테이지 클리어 필요', 38, by - 2);
+      } else if(rec && rec.c){
+        g.fillStyle = '#ffe066'; g.fillText('★ 클리어', 18, by - 2);
+        g.fillStyle = '#e6e9ff'; g.fillText('최고 '+rec.d+'데스 · '+fmtTime(rec.t), 18 + 86, by - 2, w - 100);
+      } else {
+        g.fillStyle = '#b8ffcf'; g.fillText('▶ 도전 가능', 18, by - 2);
+      }
+    });
   }
-  ctx.restore();
+  blit(sp, x - 5, y - 4);
 }
 
 function drawClearBanner(text, cx, cy, fs, t){
@@ -3099,9 +3362,10 @@ function frame(now){
   let raw = (now - lastT)/1000; lastT = now;
   if(!(raw > 0)) raw = 0;
   if(raw > 0.1) raw = 1/60;           // returning from background — avoid a huge jump
-  let dt = raw > 0.05 ? 0.05 : (raw < 0.0005 ? 0.0005 : raw);
+  // hard cap at 1/30 s: at most 4 physics steps per frame, even when the device drops frames
+  let dt = raw > 1/30 ? 1/30 : (raw < 0.0005 ? 0.0005 : raw);
   dtSmooth += (dt - dtSmooth) * 0.2;   // light smoothing so one long frame doesn't teleport physics
-  const step = dtSmooth > 0.05 ? 0.05 : (dtSmooth < 0.0005 ? 0.0005 : dtSmooth);
+  const step = dtSmooth > 1/30 ? 1/30 : (dtSmooth < 0.0005 ? 0.0005 : dtSmooth);
   audioClock = now;
   requestAnimationFrame(frame);
   if(S.state === 'play' && !S.paused){
@@ -3137,8 +3401,9 @@ cv.addEventListener('pointerleave', onPointerUp);
 window.addEventListener('keydown', onKeyDown);
 window.addEventListener('keyup', onKeyUp);
 document.addEventListener('visibilitychange', ()=>{
-  if(document.hidden){ for(const k in BGMS){ try{ BGMS[k].pause(); }catch(e){} } }
-  else if(bgmCur && !muted && unlocked){ try{ const pr = bgmCur.play(); if(pr && pr.catch) pr.catch(()=>{}); }catch(e){} }
+  if(document.hidden) pauseAudioForHide();
+  else resumeAudioFromHide();
+  lastT = 0;   // returning from background: restart the frame clock cleanly
 });
 try{ if(window.matchMedia && window.matchMedia('(pointer: coarse)').matches) touchMode = true; }catch(e){}
 if(navigator.maxTouchPoints > 0 && ('ontouchstart' in window) && W < 900) touchMode = true;
@@ -3156,7 +3421,9 @@ window.__IM = {
   get progress(){ return progress; },
   get dpr(){ return DPR; }, get cw(){ return cv.width; }, get ch(){ return cv.height; },
   ctxOpts(){ return { alpha: CTX_OPTS.alpha, desynchronized: !!CTX_OPTS.desynchronized }; },
-  sfxCount(){ let c = 0; for(const k in SFX) c += SFX[k].list.length; return c; },
+  get audioMode(){ return audioMode; }, get lowFx(){ return lowFx; },
+  sfxCount(){ if(audioMode === 'webaudio') return Object.keys(wbuf).length; let c = 0; for(const k in SFX) c += SFX[k].list.length; return c; },
+  sfxFired(){ return Object.assign({}, SFX_LAST); },
   bench(n){ const k = n || 60; const t0 = performance.now(); for(let i=0;i<k;i++) render(); return (performance.now() - t0) / k; },
   start(i){ startStage(i); },
   unlockAll(){ for(let i=1;i<=5;i++){ const r = loadStageRec(i) || {}; r.c = 1; if(r.d == null) r.d = 0; if(r.t == null) r.t = 1.0; writeStr('insung.s'+i, JSON.stringify(r)); } progress = loadProgress(); },
@@ -3166,7 +3433,14 @@ window.__IM = {
   act(id){ doAction(id); },
   setMuted(m){ if(!!m !== muted) toggleMute(); },
   press(on){ mouseJump = !!on; },
-  audio(){ return { unlocked, muted, bgm: bgmCur ? { paused: bgmCur.paused, t: Math.round(bgmCur.currentTime*100)/100, src: bgmCur.src.split('/').pop(), dur: Math.round((bgmCur.duration||0)*10)/10 } : null }; },
+  audio(){
+    if(audioMode === 'webaudio'){
+      const buf = bgmName ? wbuf['bgm_'+bgmName] : null;
+      return { unlocked, muted, mode:'webaudio', state: actx ? actx.state : 'none', bufs: Object.keys(wbuf).length,
+        bgm: bgmName ? { paused: !bgmSrc, t: bgmSrc ? Math.round((((actx.currentTime - bgmStartedAt) % (buf ? buf.duration : 1)) + 1) % (buf ? buf.duration : 1) * 100)/100 : 0, src: 'bgm_'+bgmName+'.m4a', dur: Math.round((buf ? buf.duration : 0)*10)/10 } : null };
+    }
+    return { unlocked, muted, mode:audioMode, bgm: bgmCur ? { paused: bgmCur.paused, t: Math.round(bgmCur.currentTime*100)/100, src: bgmCur.src.split('/').pop(), dur: Math.round((bgmCur.duration||0)*10)/10 } : null };
+  },
   inp(o){ dbgInp = o; },
   pointer(id, btn, down, x, y){ if(down){ pointers.set(id, btn); } else pointers.delete(id); },
   snap(){ return { state:S.state, paused:S.paused, stage:curStageIdx, px:player&&player.x, py:player&&player.y, vx:player&&player.vx, vy:player&&player.vy,
