@@ -73,7 +73,8 @@ function loadGameFonts(done){
 }
 
 /* ───────────────────────────── canvas sizing ───────────────────────────── */
-// 터치 존은 화면 양쪽 절반(왼쪽 절반 = 가상 조이스틱 이동, 오른쪽 절반 = 점프).
+// 터치 존: 화면 왼쪽 42% = 가상 조이스틱 이동, 오른쪽 58%(화면의 42% 이상 지점) = 점프.
+// 이미 조이스틱을 잡은 손가락이 있어도, 조이스틱에 할당되지 않은 두 번째 손가락이 42% 이상 지점을 누르면 무조건 점프.
 // 터치 모드에서도 평소엔 화면에 아무 버튼도 그리지 않고(100% 투명),
 // 왼쪽 화면을 누르고 드래그하는 동안에만 그 터치 지점에 반투명 원형 조이스틱이 은은하게 나타난다(drawJoystick).
 // 상단 일시정지/사운드 아이콘만 아주 작고 은은하게 남긴다.
@@ -381,8 +382,9 @@ function SNEAK(s,x,w,h,floorY,trigX0,trigX1,warn,y0){
 function SAWTRAP(s,trigX0,trigX1,side,uturnT){
   s.sawTraps.push({ trigX0, trigX1, side: side<0?-1:1, uturnT: uturnT||1.15, armed:true });
 }
+// 숨어 있다가 경고(warn: 바닥 틈새 열림 + 먼지) 뒤에 솟는 가시 — 공정 기준: delay >= 0.30s, w <= 86, h <= 62
 function RISE(s,x,w,h,floorY,trigX0,trigX1,delay,upTime){
-  s.hazards.push({kind:'rise', x, w, h, floor:floorY, triggerX0:trigX0, triggerX1:trigX1, delay: delay==null?0.2:delay, upTime: upTime||0.55, state:'idle', t:0});
+  s.hazards.push({kind:'rise', x, w, h, floor:floorY, triggerX0:trigX0, triggerX1:trigX1, delay: delay==null?0.30:delay, upTime: upTime||0.55, state:'idle', t:0, dustT:0});
 }
 function LAND(s,x,w,floorY,h,delay){
   s.hazards.push({kind:'land', x, w, h: h||66, floor:floorY, delay: delay==null?0.28:delay, state:'idle', t:0});
@@ -439,7 +441,7 @@ function LINKPLAT(s,x,y,w,h,link,ex){
 }
 // 코인에 연결된 뒤집히는 가시: 평소엔 바닥과 똑같다가 링크가 발동하면 솟아오른다
 function FLIPSPIKE(s,x,floorY,w,h,ex){
-  const o = Object.assign({kind:'flipspike', x, floor:floorY, w, h:h||70, link:'', state:'idle', t:0, holdT:1.2}, ex||{});
+  const o = Object.assign({kind:'flipspike', x, floor:floorY, w, h:h||70, link:'', state:'idle', t:0, holdT:1.2, delay:0.24, dustT:0}, ex||{});
   s.hazards.push(o); return o;
 }
 // 가짜 UI 훼이크: 사망 배너('뻥이야 ㅋ') 또는 일시정지 창이 스쳐 지나가며 연결된 바닥을 슬라이드시킨다
@@ -509,7 +511,7 @@ const STAGES = [
     // B
     G(s, 1080, 2000);
     FLAG(s, 1170, 0, 'real');
-    RISE(s, 1400, 110, 76, 0, 1370, 1530, 0.20, 0.55);
+    RISE(s, 1400, 82, 56, 0, 1370, 1530, 0.32, 0.55);
     DROP(s, 1900, 84, 66, 0, 1760, 1880, 0.50, 1550);
     // C · HUD 데스 패널 & 유령 발판
     PL(s, 2140, -34, 190, 'hudplat');
@@ -521,7 +523,7 @@ const STAGES = [
     // D · 상승 가시 + 2층으로 옮김 ㅋ + 유턴 톱날
     G(s, 3440, 4400);
     SAWTRAP(s, 3520, 3640, 1, 1.2);
-    RISE(s, 3800, 110, 76, 0, 3770, 3940, 0.18, 0.5);
+    RISE(s, 3800, 82, 56, 0, 3770, 3940, 0.32, 0.5);
     FLAG(s, 4050, 0, 'upflag');
     PL(s, 3960, -520, 360, 'plat', {oneway:true});
     PL(s, 4400, -560, 66, 'plat', {oneway:true});
@@ -638,7 +640,7 @@ const STAGES = [
     // B · 추격자와 함께: 움직이는 절벽
     SHIFT(s, 1410, 0, 140, 140, -110, 0, 430, 1208, 1340, 1.4);
     G(s, 1620, 2900);
-    RISE(s, 1760, 110, 76, 0, 1730, 1890, 0.18, 0.5);
+    RISE(s, 1760, 82, 56, 0, 1730, 1890, 0.30, 0.5);
     FLAG(s, 2040, 0, 'real');
     FLIPSPIKE(s, 2202, 0, 92, 70, {link:'c5', holdT:1.15});
     COIN(s, 2248, -74, {trap:'c5', trapText:'동전 획득! ...발밑!'});
@@ -745,7 +747,7 @@ const STAGES = [
     G(s, 1600, 2100);
     FAKEUI(s, 1450, 1478, 'pause', 'ui8a', 0.62, 1.08);
     FLAG(s, 1720, 0, 'real');
-    RISE(s, 1900, 110, 76, 0, 1870, 2030, 0.2, 0.55);
+    RISE(s, 1900, 82, 56, 0, 1870, 2030, 0.32, 0.55);
     // C · HUD 데스 패널 + 역발사 + 코인 가시
     PL(s, 2200, -34, 190, 'hudplat');
     PH(s, 2120, -150, 200);
@@ -821,7 +823,7 @@ const STAGES = [
     // B · SHIFT #1
     SHIFT(s, 1380, 0, 140, 140, -115, 0, 430, 1158, 1290, 1.4);
     G(s, 1520, 2100);
-    RISE(s, 1700, 110, 76, 0, 1670, 1830, 0.18, 0.5);
+    RISE(s, 1700, 82, 56, 0, 1670, 1830, 0.30, 0.5);
     FLAG(s, 1970, 0, 'real');
     // C · 도개교(플립 시소) + 천장 압착
     SEESAW(s, 2100, 0, 280, {mode:'flip', liftDir:1, maxAng:1.05});
@@ -904,7 +906,7 @@ let keyHintT = 0;
 const FIXED = 1/120;
 // ── 조작감 튜닝: 지상 가속·제동 즉각(정지 ~0.055s), 공중 미세 컨트롤, 정점 체공 + 하강 1.36배 중력
 const GRAV = 2100, RUN = 335, ACC = 8200, AIR_ACC = 3600, FRIC = 6800, AIR_FRIC = 1900;
-const JUMP = 890, JUMP_CUT_G = 2.4, MAXFALL = 1260, COYOTE = 0.095, BUFFER = 0.105;
+const JUMP = 890, JUMP_CUT_G = 1.12, MAXFALL = 1260, COYOTE = 0.095, BUFFER = 0.105;
 const APEX_TH = 95, APEX_G = 0.58, FALL_G = 1.36, HOLD_G = 0.94, STOP_T = 0.06;
 const PW = 30, PHt = 40, CORNER_NUDGE = 7;
 
@@ -1071,8 +1073,8 @@ function resetDynamics(){
   }
   for(const h of s.hazards){
     if(h.kind==='drop'){ if(h.dynamic){ h.state='done'; } else { h.state='idle'; h.t=0; h.vy=0; h.armed=true; h.y=h.y0; } }
-    else if(h.kind==='rise' || h.kind==='land'){ h.state='idle'; h.t=0; }
-    else if(h.kind==='flipspike'){ h.state='idle'; h.t=0; }
+    else if(h.kind==='rise' || h.kind==='land'){ h.state='idle'; h.t=0; h.dustT=0; }
+    else if(h.kind==='flipspike'){ h.state='idle'; h.t=0; h.dustT=0; }
   }
   if(s.sawTraps) for(const q of s.sawTraps) q.armed = true;
   // 깃발·코인: 시작 스냅샷으로 복원 (분신·날아가는 출구·도망치는 깃발까지 전부 원상복구)
@@ -1178,8 +1180,8 @@ function computeInput(){
   if(mouseJump) j = true;
   input.left = l; input.right = r; input.jump = j;
 }
-// 터치 존: 왼쪽 절반 = 가상 조이스틱(닿은 지점 기준 좌우 드래그, ±8px 데드존), 오른쪽 절반 = 점프
-function touchZone(x){ return x < W*0.5 ? 'joy' : 'jump'; }
+// 터치 존: 왼쪽 42% = 가상 조이스틱(닿은 지점 기준 좌우 드래그), 오른쪽 58%(화면의 42% 이상 지점) = 점프
+function touchZone(x){ return x < W*0.42 ? 'joy' : 'jump'; }
 
 function onKeyDown(e){
   const c = e.code;
@@ -1243,16 +1245,19 @@ function onPointerDown(e){
   if(Math.hypot(x-hudBtn.snd.x, y-hudBtn.snd.y) <= hudBtn.snd.r + 12){ sfx('ui'); toggleMute(); return; }
   if(Math.hypot(x-hudBtn.pause.x, y-hudBtn.pause.y) <= hudBtn.pause.r + 12){ sfx('ui'); S.paused = true; return; }
   if(touchMode){
-    if(x < W*0.5){
-      // 왼쪽 절반: 터치 지점이 조이스틱 중심이 된다(손을 떼면 사라짐).
-      // 이미 다른 손가락이 조이스틱을 잡고 있으면 새 터치는 무시 → 점프 손가락과 완전히 분리
+    const inJoyZone = touchZone(x) === 'joy';
+    if(inJoyZone){
+      // 왼쪽 42%: 조이스틱이 비어 있을 때만 터치 지점이 조이스틱 중심이 된다(손을 떼면 사라짐).
+      // 이미 다른 손가락이 조이스틱을 잡고 있으면 그 안쪽의 새 터치는 무시
       if(!joy.active){
         joy.id = e.pointerId; joy.active = true; joy.bx = x; joy.by = y;
         joy.dx = 0; joy.dy = 0; joy.px = x; joy.dir = 0; joy.revAcc = 0;
         pointers.set(e.pointerId, 'joy');
       }
     } else {
-      if(!pointers.has(e.pointerId)){
+      // 오른쪽 58%(화면의 42% 이상 지점): 조이스틱을 잡은 손가락이 반을 살짝 넘어가 있어도,
+      // 조이스틱에 할당되지 않은 두 번째 손가락이면 무조건 점프 — 멀티터치 점프 관대화
+      if(e.pointerId !== joy.id && !pointers.has(e.pointerId)){
         pointers.set(e.pointerId, 'jump');
         if(player && !player.dead) player.buffer = BUFFER;
       }
@@ -1331,11 +1336,22 @@ function triggerLink(s, id){
   for(const h of s.hazards){
     if(h.link !== id) continue;
     if(h.kind === 'flipspike' && h.state === 'idle'){
-      h.state='up'; h.t=0; sfx('trap', 0.95); addShake(6);
+      // 바로 솟지 않고 RISE처럼 짧게 경고(바닥 틈새 열림 + 먼지) 뒤에 솟는다 — 보고 점프하면 넘을 수 있다
+      h.state='warn'; h.t=0; h.dustT=0; sfx('trap', 0.9); addShake(4);
       burstDust(h.x+h.w/2, h.floor, 8, 0); burstRing(h.x+h.w/2, h.floor-6, '#ff8a5c', 30); hit = true;
     }
   }
   return hit;
+}
+// 경고(warn) 중인 가시 틈새에서 작은 먼지가 계속 피어오르게
+function warnDustTick(h, dt){
+  h.dustT = (h.dustT || 0) + dt;
+  while(h.dustT >= 0.045){
+    h.dustT -= 0.045;
+    addPart({ x: h.x + h.w*(0.16 + Math.random()*0.68), y: h.floor - 1.5, vx:(Math.random()-.5)*38,
+      vy: -56 - Math.random()*92, life: 0.26 + Math.random()*0.2, max: 0.46, size: 2.2 + Math.random()*2.6,
+      col: themeDustCol(), kind:'dot', grav: -70, drag: 2.4 });
+  }
 }
 // 분신 깃발: 다가가면 셋으로 쪼개진다 — 하나만 진짜, 나머지는 흔들리는 짝퉁
 function splitFlagInto(s, f){
@@ -1589,12 +1605,13 @@ function updateDynamics(dt){
     } else if(h.kind === 'rise'){
       if(h.state === 'idle'){
         if(!p.dead && p.x + p.w > h.triggerX0 && p.x < h.triggerX1 && Math.abs((p.y+p.h) - h.floor) < 130){
-          h.state = 'warn'; h.t = 0; sfx('trap', 0.7);
-          burstDust(h.x + h.w/2, h.floor, 5, 0);
+          h.state = 'warn'; h.t = 0; h.dustT = 0; sfx('trap', 0.7);
+          burstDust(h.x + h.w/2, h.floor, 6, 0);
         }
       } else if(h.state === 'warn'){
-        h.t += dt; if(h.t >= h.delay){
-          h.state = 'up'; h.t = 0; sfx('trap');
+        h.t += dt; warnDustTick(h, dt);
+        if(h.t >= h.delay){
+          h.state = 'up'; h.t = 0; h.dustT = 0; sfx('trap');
           burstRing(h.x + h.w/2, h.floor - 4, '#ffb066', 26);
           burstDust(h.x + h.w/2, h.floor, 6, 0);
           addShake(3);
@@ -1631,7 +1648,15 @@ function updateDynamics(dt){
 
   for(const h of s.hazards){
     if(h.kind === 'flipspike'){
-      if(h.state === 'up'){ h.t += dt; if(h.t >= 0.085){ h.state = 'hold'; h.t = 0; } }
+      if(h.state === 'warn'){
+        h.t += dt; warnDustTick(h, dt);
+        if(h.t >= (h.delay == null ? 0.24 : h.delay)){
+          h.state = 'up'; h.t = 0; h.dustT = 0; sfx('trap'); addShake(4);
+          burstRing(h.x + h.w/2, h.floor - 4, '#ffb066', 26);
+          burstDust(h.x + h.w/2, h.floor, 6, 0);
+        }
+      }
+      else if(h.state === 'up'){ h.t += dt; if(h.t >= 0.085){ h.state = 'hold'; h.t = 0; } }
       else if(h.state === 'hold'){ h.t += dt; if(h.t >= h.holdT){ h.state = 'down'; h.t = 0; } }
       else if(h.state === 'down'){ h.t += dt; if(h.t >= 0.2){ h.state = 'done'; h.t = 0; } }
     }
@@ -1840,7 +1865,8 @@ function stepPhysics(dt){
   if(ahead < -APEX_TH) gv = 1.0;
   else if(ahead <= APEX_TH) gv = APEX_G;
   else gv = FALL_G;
-  // 부드러운 가변 점프: 상승 중 버튼을 떼면 속도를 뚝 끊지 않고 중력만 2.4배로 올려 자연스러운 포물선으로 꺾는다
+  // 부드러운 가변 점프: 상승 중 버튼을 떼면 속도를 뚝 끊지 않고 중력만 1.12배로 올려 자연스러운 포물선으로 꺾는다
+  // (짧은 탭도 최저 높이 ~166px 이상 — 2스테이지 RISE 56px 가시를 여유롭게 넘는다)
   if(p.jumping && ahead < 0){
     if(p.jumpHeld) gv *= HOLD_G;
     else gv *= JUMP_CUT_G;
@@ -3975,9 +4001,34 @@ function drawSneakChain(h, t){
   ctx.restore();
 }
 
+// warn 상태 공통 렌더: 바닥 틈새가 가운데서부터 서서히 벌어지고, 붉은 기운이 번쩍이며, 먼지가 솟는다
+function drawWarnSlot(h, t){
+  const k = clamp(h.t / Math.max(0.01, h.delay || 0.3), 0, 1);
+  const e = easeOutCubic(k);
+  const fl = 0.5 + 0.5*Math.sin(t*52);
+  const cx = h.x + h.w/2;
+  const sw = lerp(h.w*0.26, h.w + 4, e);
+  const sh = lerp(2.6, 8.0, e);
+  const sx = cx - sw/2, sy = h.floor - sh*0.5;  // 솟는 순간의 홈(h.floor-4 .. h.floor+4)과 정확히 이어짐
+  ctx.save();
+  // 바닥에 파인 어두운 틈새(점점 벌어짐)
+  ctx.fillStyle = 'rgba(7,4,14,.9)';
+  rr(ctx, sx, sy, sw, sh, Math.min(3.2, sh*0.5)); ctx.fill();
+  // 틈 안쪽의 따뜻한 경고광
+  ctx.fillStyle = 'rgba(255,92,64,' + ((0.34 + 0.42*fl) * (0.45 + 0.55*e)).toFixed(3) + ')';
+  rr(ctx, sx + 1.8, sy + 1.1, Math.max(1, sw - 3.6), Math.max(1.2, sh - 2.2), 1.4); ctx.fill();
+  // 틈 위를 스치는 미세한 진동선
+  ctx.globalAlpha = (0.22 + 0.32*fl) * e;
+  ctx.strokeStyle = '#ffb07a'; ctx.lineWidth = 1.4; ctx.lineCap = 'round';
+  const jx = Math.sin(t*66)*1.3;
+  ctx.beginPath(); ctx.moveTo(sx - 3 + jx, h.floor - 1); ctx.lineTo(sx + sw + 3 + jx, h.floor - 1); ctx.stroke();
+  ctx.restore();
+}
+
 function drawHazard(h, A, t){
   const th = (stData && stData.theme) || 'candy';
   if(h.kind === 'flipspike'){
+    if(h.state === 'warn'){ drawWarnSlot(h, t); return; }
     let prog = 0;
     if(h.state === 'up') prog = easeOutCubic(Math.min(1, h.t/0.085));
     else if(h.state === 'hold') prog = 1;
@@ -4049,10 +4100,8 @@ function drawHazard(h, A, t){
       ctx.fillStyle = 'rgba(8,5,16,.42)'; ctx.fillRect(h.x, h.floor - 1.4, h.w, 1.8);
     }
     if(h.state === 'warn'){
-      // 0.2초 남짓 바닥 틈에 붉은 기운만 살짝 스치는 정도
-      const k = clamp(h.t / Math.max(0.01, h.delay), 0, 1), fl = 0.5 + 0.5*Math.sin(t*50);
-      ctx.save(); ctx.fillStyle = 'rgba(255,90,70,' + ((0.16 + 0.26*fl) * (0.4 + 0.6*k)) + ')';
-      rr(ctx, h.x + 2, h.floor - 2, h.w - 4, 3, 1.5); ctx.fill(); ctx.restore();
+      // 경고: 바닥 틈새가 서서히 열리고 붉은 기운이 번쩍인다 (먼지는 warnDustTick이 솟게 함)
+      drawWarnSlot(h, t);
     }
   }
 }
