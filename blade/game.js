@@ -8,10 +8,16 @@ const cv = document.getElementById('cv');
 // Opaque canvas + plain accelerated 2D (same reasoning as the other mini-apps:
 // no `desynchronized` — it drops to a software path on iOS WKWebView and hitches).
 const CTX_OPTS = { alpha: false };
-const ctx = cv.getContext('2d', CTX_OPTS);
+const ctx0 = cv.getContext('2d', CTX_OPTS);
+let ctx = ctx0;
 const sabEl = document.getElementById('sab');
 const satEl = document.getElementById('sat');
 const TAU = Math.PI * 2;
+// swap the drawing target to an offscreen context while baking sprites / UI caches
+function swapCtx(c, fn){
+  const old = ctx; ctx = c;
+  try{ return fn(); } finally { ctx = old; }
+}
 
 /* ───────────────────────────── utils ───────────────────────────── */
 const clamp = (v, a, b) => v < a ? a : (v > b ? b : v);
@@ -88,7 +94,9 @@ function loadGameFonts(done){
    sound, unlocked one at a time instead of many play()+pause() calls in one tap. */
 const SFX_NAMES = ['whoosh','slice','combo','boom','taiko','fever','item','nova','block','wave','over','ui','daruma'];
 const SFX_VOL = { whoosh:.30, slice:.55, combo:.62, boom:.72, taiko:.50, fever:.66, item:.58, nova:.66, block:.62, wave:.52, over:.66, ui:.30, daruma:.58 };
-const SFX_GAP = { whoosh:55, slice:26, combo:70, boom:140, taiko:45, fever:140, item:70, nova:140, block:100, wave:90, over:220, ui:40, daruma:70 };
+const SFX_GAP = { whoosh:140, slice:26, combo:70, boom:140, taiko:45, fever:140, item:70, nova:140, block:100, wave:90, over:220, ui:40, daruma:70 };
+const MAX_CONCURRENT_SFX = 6;
+let activeSrc = 0;
 const SFX_CORE = ['whoosh','slice','combo','boom','ui'];
 const SFX_LAST = {};
 const SFX = {};
@@ -185,14 +193,17 @@ function sfx(name, vol){
   const v = clamp((SFX_VOL[name] || 0.5) * (vol == null ? 1 : vol), 0, 1);
   if(audioMode === 'webaudio'){
     if(!actx || wDead) return;
+    if(activeSrc >= MAX_CONCURRENT_SFX) return;
     const buf = wbuf[name];
     if(!buf){ if(!wload[name]) loadBuf(name).catch(webAudioFallback); return; }
     try{
       const src = actx.createBufferSource(); src.buffer = buf;
       const g = actx.createGain(); g.gain.value = v;
       src.connect(g); g.connect(actx.destination);
+      activeSrc++;
+      src.onended = function(){ activeSrc = Math.max(0, activeSrc - 1); try{ src.disconnect(); g.disconnect(); }catch(e){} };
       src.start(0);
-    }catch(e){}
+    }catch(e){ activeSrc = Math.max(0, activeSrc - 1); }
     return;
   }
   const a = s.list[0];
@@ -247,9 +258,18 @@ let trails = [];
 let halves = [], drops = [], sparks = [], rings = [], popups = [], petals = [], hotPetals = [], attract = [];
 let attractT = 0;
 let ui = { muteTitle:null, muteGame:null, pause:null };
-const OVERSCAN = 14;
+const OVERSCAN = 24;
 const FEVER_MAX = 12;
 const FEVER_DUR = 8.5;
+const SPARK_CAP = 45;
+const DROP_CAP = 45;
+const HALVES_CAP = 10;
+const RING_CAP = 12;
+const POPUP_CAP = 10;
+const HOTPETAL_CAP = 18;
+const TRAIL_PTS = 14;
+const MISS_LIMIT = 3;
+let _renderMsAvg = 0, _renderMsN = 0, _renderTotal = 0, _renderPeak = 0;
 
 /* ───────────────────────────── background bake ───────────────────────────── */
 const bgImg = new Image(), feverImg = new Image();
@@ -259,7 +279,7 @@ function bakeOne(img, w, h){
   c.width = Math.max(1, Math.round(w * DPR)); c.height = Math.max(1, Math.round(h * DPR));
   const x = c.getContext('2d');
   x.setTransform(DPR, 0, 0, DPR, 0, 0);
-  x.imageSmoothingEnabled = true; x.imageSmoothingQuality = lowFx ? 'medium' : 'high';
+  x.imageSmoothingEnabled = true; x.imageSmoothingQuality = 'medium';
   const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
   const sc = Math.max(w / iw, h / ih);
   const dw = iw * sc, dh = ih * sc;
@@ -295,7 +315,9 @@ function resize(){
   const nh = Math.max(320, window.innerHeight || 844);
   touchMode = touchMode || isTouchDevice();
   lowFx = isTouchDevice();
-  const ndpr = Math.min(lowFx ? 1 : 1.5, window.devicePixelRatio || 1);
+  // DPR is fixed to 1 on every device: the canvas is baked 1:1 with CSS pixels so the
+  // per-frame background / sprite blits are plain 1:1 copies (no high-DPI rescale on iOS).
+  const ndpr = 1;
   if(nw === _lw && nh === _lh && ndpr === _ldpr) return;
   _lw = nw; _lh = nh; _ldpr = ndpr;
   W = nw; H = nh; DPR = ndpr;
@@ -309,6 +331,7 @@ function resize(){
   GRAV = H * 1.25;
   computeHudUI();
   bakeBg();
+  bakeAll();
 }
 
 /* ───────────────────────────── drawing helpers ───────────────────────────── */
@@ -324,6 +347,90 @@ function drawText(text, x, y, o){
   ctx.fillText(text, x, y);
   ctx.restore();
 }
+
+/* ───────────────────────────── offscreen sprite / text cache ─────────────────────────────
+   Everything decorative (fruit, halves, boss, bomb, item, petals, buttons, title, overlays,
+   banner text) is baked once into offscreen canvases and blitted per frame.  The visible
+   canvas only does 1:1 drawImage calls + tiny flat fills — no gradients, no shadowBlur. */
+function makeCanvas(w, h){
+  const c = document.createElement('canvas');
+  c.width = Math.max(1, Math.ceil(w)); c.height = Math.max(1, Math.ceil(h));
+  return c;
+}
+const _mcv = makeCanvas(8, 8);
+const _mctx = _mcv.getContext('2d');
+const MEASURE_CACHE = new Map();
+function measureOff(text, fontStr){
+  const k = fontStr + '\u0001' + text;
+  let w = MEASURE_CACHE.get(k);
+  if(w == null){
+    _mctx.font = fontStr;
+    w = _mctx.measureText(text).width;
+    if(MEASURE_CACHE.size > 256) MEASURE_CACHE.clear();
+    MEASURE_CACHE.set(k, w);
+  }
+  return w;
+}
+const TEXT_CACHE = new Map();
+const TEXT_CACHE_MAX = 140;
+function getTextSprite(text, o){
+  const weight = o.weight || 400;
+  const font = o.font || F_UI;
+  const size = o.size;
+  const sw = o.strokeW || 0;
+  const key = text + '\u0001' + size + '\u0001' + weight + '\u0001' + font + '\u0001' + (o.fill || '') + '\u0001' + (o.stroke || '') + '\u0001' + sw + '\u0001' + (o.shadow || '') + '\u0001' + (o.shx || 0) + '\u0001' + (o.shy == null ? 'd' : o.shy);
+  let sp = TEXT_CACHE.get(key);
+  if(sp) return sp;
+  const fontStr = weight + ' ' + size + 'px ' + font;
+  const tw = measureOff(text, fontStr);
+  const pad = Math.ceil(size * 0.22 + sw + 4);
+  const w = Math.max(2, Math.ceil(tw + pad * 2));
+  const h = Math.max(2, Math.ceil(size * 1.35 + pad * 2));
+  const c = makeCanvas(w, h);
+  const x = c.getContext('2d');
+  x.font = fontStr; x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineJoin = 'round';
+  const cx = w / 2, cy = h / 2;
+  if(o.shadow){ x.fillStyle = o.shadow; x.fillText(text, cx + (o.shx || 0), cy + (o.shy != null ? o.shy : Math.max(2, size * 0.06))); }
+  if(o.stroke && sw > 0){ x.strokeStyle = o.stroke; x.lineWidth = sw; x.strokeText(text, cx, cy); }
+  x.fillStyle = o.fill || '#fff';
+  x.fillText(text, cx, cy);
+  sp = { c, w, h, tw, ox: cx, oy: cy };
+  if(TEXT_CACHE.size >= TEXT_CACHE_MAX) TEXT_CACHE.clear();
+  TEXT_CACHE.set(key, sp);
+  return sp;
+}
+// blit cached text; same option shape as drawText (o.fill must be a plain color string)
+function blitText(text, x, y, o){
+  const sp = getTextSprite(text, o);
+  const align = o.align || 'center';
+  let dx;
+  if(align === 'center') dx = x - sp.w / 2;
+  else if(align === 'right') dx = x - (sp.ox + sp.tw / 2);
+  else dx = x - (sp.ox - sp.tw / 2);
+  if(o.alpha != null && o.alpha !== 1){
+    const ga = ctx.globalAlpha; ctx.globalAlpha = ga * o.alpha;
+    ctx.drawImage(sp.c, dx, y - sp.h / 2);
+    ctx.globalAlpha = ga;
+  } else {
+    ctx.drawImage(sp.c, dx, y - sp.h / 2);
+  }
+  return sp;
+}
+let SPR = {};
+let titleHeroCanvas = null, titleStartSpr = null, titleBest = -1;
+let overlayCanvas = null, overlayKind = null;
+
+function bakeAll(){
+  TEXT_CACHE.clear();
+  MEASURE_CACHE.clear();
+  bakeSprites();
+  bakeFeverFx();
+  bakeTitle();
+  if(state === 'over') bakeOverlay('over');
+  else if(state === 'paused') bakeOverlay('paused');
+  else { overlayCanvas = null; overlayKind = null; }
+}
+
 function star4Path(x, y, R, r){
   ctx.beginPath();
   for(let i=0;i<8;i++){
@@ -567,12 +674,9 @@ const ITEM_DEF = {
   slow:   { color:'#7c5cff', color2:'#d6c8ff', label:'슬로우' },
   nova:   { color:'#ff9a1e', color2:'#ffeaa6', label:'일섬' }
 };
-function drawItemOrb(t){
-  const def = ITEM_DEF[t.sub] || ITEM_DEF.shield;
-  const r = t.r;
-  const pulse = 1 + 0.06 * Math.sin(timeNow * 6 + t.x * 0.01);
-  ctx.save();
-  ctx.scale(pulse, pulse);
+// baked once into an offscreen sprite (see bakeSprites) — origin is the item center
+function drawItemOrbArt(sub, r){
+  const def = ITEM_DEF[sub] || ITEM_DEF.shield;
   ctx.beginPath(); ctx.arc(0, 0, r*1.4, 0, TAU); ctx.fillStyle = hexA(def.color, 0.2); ctx.fill();
   ctx.beginPath(); ctx.arc(0, 0, r*1.22, 0, TAU); ctx.strokeStyle = hexA(def.color2, 0.9); ctx.lineWidth = Math.max(2, r*0.09); ctx.stroke();
   const g = ctx.createRadialGradient(-r*0.3, -r*0.35, r*0.08, 0, 0, r);
@@ -580,13 +684,13 @@ function drawItemOrb(t){
   ctx.beginPath(); ctx.arc(0, 0, r, 0, TAU); ctx.fillStyle = g; ctx.fill();
   ctx.strokeStyle = 'rgba(255,255,255,0.92)'; ctx.lineWidth = Math.max(2, r*0.09); ctx.stroke();
   ctx.fillStyle = '#ffffff'; ctx.strokeStyle = '#ffffff';
-  if(t.sub === 'shield'){
+  if(sub === 'shield'){
     shieldPath(r*0.48); ctx.fill();
     ctx.strokeStyle = hexA(def.color, 0.75); ctx.lineWidth = Math.max(1.5, r*0.07);
     ctx.beginPath(); ctx.moveTo(0, -r*0.22); ctx.lineTo(0, r*0.3); ctx.moveTo(-r*0.2, 0); ctx.lineTo(r*0.2, 0); ctx.stroke();
-  } else if(t.sub === 'double'){
+  } else if(sub === 'double'){
     drawText('2×', 0, 1, { size: r*0.92, font: F_TITLE, fill: '#fff', stroke: 'rgba(150,20,80,0.55)', strokeW: Math.max(2, r*0.12) });
-  } else if(t.sub === 'slow'){
+  } else if(sub === 'slow'){
     ctx.lineWidth = Math.max(2, r*0.13); ctx.lineCap = 'round';
     ctx.beginPath(); ctx.arc(0, 0, r*0.42, 0, TAU); ctx.stroke();
     ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -r*0.28); ctx.moveTo(0, 0); ctx.lineTo(r*0.2, r*0.1); ctx.stroke();
@@ -596,25 +700,23 @@ function drawItemOrb(t){
     ctx.beginPath(); ctx.arc(0, 0, r*0.58, -0.9, 0.6); ctx.stroke();
   }
   drawText(def.label, 0, r*1.52, { size: Math.max(11, r*0.5), weight: 700, font: F_UI, fill: '#fff', stroke: hexA('#1a2238', 0.78), strokeW: 3.5 });
+}
+function drawItemOrb(t){
+  const sp = SPR.items && (SPR.items[t.sub] || SPR.items.shield);
+  if(!sp) return;
+  const pulse = 1 + 0.06 * Math.sin(timeNow * 6 + t.x * 0.01);
+  ctx.save();
+  ctx.translate(t.x, t.y);
+  ctx.scale(pulse, pulse);
+  const half = sp.half;
+  ctx.drawImage(sp.c, -half, -half);
   ctx.restore();
 }
-function drawBomb(t){
-  const r = t.r;
-  // warning halo
-  const warn = 0.16 + 0.1 * Math.sin(timeNow * 9 + t.x);
-  ctx.beginPath(); ctx.arc(0, 0, r*1.28, 0, TAU); ctx.strokeStyle = 'rgba(255,70,80,' + warn + ')'; ctx.lineWidth = Math.max(3, r*0.14); ctx.stroke();
-  ctx.rotate(t.rot * 0.5);
+// static bomb body baked once (no warning ring / spark)
+function drawBombArt(r){
   // fuse
   ctx.strokeStyle = '#5d4630'; ctx.lineWidth = Math.max(2.5, r*0.14); ctx.lineCap = 'round';
   ctx.beginPath(); ctx.moveTo(r*0.25, -r*0.9); ctx.quadraticCurveTo(r*0.72, -r*1.35, r*0.95, -r*1.05); ctx.stroke();
-  // spark at fuse tip
-  const fl = 0.8 + 0.4 * Math.sin(timeNow * 26 + t.y);
-  ctx.save(); ctx.translate(r*0.95, -r*1.05);
-  const sg = ctx.createRadialGradient(0, 0, 0, 0, 0, r*0.55*fl);
-  sg.addColorStop(0, 'rgba(255,255,220,0.95)'); sg.addColorStop(0.4, 'rgba(255,190,60,0.85)'); sg.addColorStop(1, 'rgba(255,90,20,0)');
-  ctx.beginPath(); ctx.arc(0, 0, r*0.55*fl, 0, TAU); ctx.fillStyle = sg; ctx.fill();
-  star4Path(0, 0, r*0.34*fl, r*0.12); ctx.fillStyle = '#fff6c2'; ctx.fill();
-  ctx.restore();
   // cap
   fillRR(ctx, -r*0.3, -r*1.02, r*0.6, r*0.34, r*0.1, '#4a4f5c', 'rgba(10,12,18,0.7)', Math.max(1.5, r*0.06));
   // body
@@ -628,38 +730,51 @@ function drawBomb(t){
   // highlight
   ctx.beginPath(); ctx.ellipse(-r*0.38, -r*0.42, r*0.26, r*0.14, -0.6, 0, TAU); ctx.fillStyle = 'rgba(255,255,255,0.32)'; ctx.fill();
 }
-
-function drawTarget(t){
+function drawBomb(t){
+  const r = t.r;
   ctx.save();
   ctx.translate(t.x, t.y);
-  if(t.kind === 'bomb'){ drawBomb(t); ctx.restore(); return; }
-  if(t.kind === 'item'){ drawItemOrb(t); ctx.restore(); return; }
-  ctx.rotate(t.rot);
-  const r = t.r;
-  switch(t.type){
-    case 'watermelon': drawWatermelonWhole(r); break;
-    case 'orange': drawOrangeWhole(r); break;
-    case 'peach': drawPeachWhole(r); break;
-    case 'bamboo': drawBambooWhole(r); break;
-    case 'daruma': drawDarumaWhole(r); break;
-    case 'dummy': drawDummyWhole(r); break;
+  // warning halo
+  const warn = 0.16 + 0.1 * Math.sin(timeNow * 9 + t.x);
+  ctx.beginPath(); ctx.arc(0, 0, r*1.28, 0, TAU); ctx.strokeStyle = 'rgba(255,70,80,' + warn + ')'; ctx.lineWidth = Math.max(3, r*0.14); ctx.stroke();
+  ctx.rotate(t.rot * 0.5);
+  const sp = SPR.bomb;
+  if(sp){
+    const half = sp.half;
+    ctx.drawImage(sp.c, -half, -half);
   }
+  // flickering fuse spark (flat two circles + star — no gradient)
+  const fl = 0.8 + 0.4 * Math.sin(timeNow * 26 + t.y);
+  ctx.save(); ctx.translate(r*0.95, -r*1.05);
+  ctx.fillStyle = 'rgba(255,176,48,0.85)'; ctx.beginPath(); ctx.arc(0, 0, r*0.42*fl, 0, TAU); ctx.fill();
+  ctx.fillStyle = 'rgba(255,246,190,0.95)'; ctx.beginPath(); ctx.arc(0, 0, r*0.2*fl, 0, TAU); ctx.fill();
+  star4Path(0, 0, r*0.34*fl, r*0.12); ctx.fillStyle = '#fff6c2'; ctx.fill();
+  ctx.restore();
+  ctx.restore();
+}
+
+function drawTarget(t){
+  if(t.kind === 'bomb'){ drawBomb(t); return; }
+  if(t.kind === 'item'){ drawItemOrb(t); return; }
+  const sp = SPR.fruits && SPR.fruits[t.type];
+  if(!sp) return;
+  ctx.save();
+  ctx.translate(t.x, t.y);
+  ctx.rotate(t.rot);
+  const half = sp.half;
+  ctx.drawImage(sp.whole, -half, -half);
   ctx.restore();
 }
 function drawHalf(h){
+  const sp = SPR.fruits && SPR.fruits[h.type];
+  if(!sp) return;
+  const img = h.sign < 0 ? sp.halfN : sp.halfP;
   ctx.save();
   ctx.translate(h.x, h.y);
   ctx.rotate(h.rot);
   if(h.t > 2.3) ctx.globalAlpha = clamp((3.2 - h.t) / 0.9, 0, 1);
-  const r = h.r, sign = h.sign;
-  switch(h.type){
-    case 'watermelon': drawWatermelonHalf(r, sign); break;
-    case 'orange': drawOrangeHalf(r, sign); break;
-    case 'peach': drawPeachHalf(r, sign); break;
-    case 'bamboo': drawBambooHalf(r, sign); break;
-    case 'daruma': drawDarumaHalf(r, sign); break;
-    case 'dummy': drawDummyHalf(r, sign); break;
-  }
+  const half = sp.half;
+  ctx.drawImage(img, -half, -half);
   ctx.restore();
 }
 
@@ -677,9 +792,16 @@ function drawBoss(b){
   ctx.beginPath(); ctx.arc(0, 0, b.r * 1.32, 0, TAU); ctx.strokeStyle = 'rgba(255,255,255,0.38)'; ctx.lineWidth = 8; ctx.stroke();
   ctx.beginPath(); ctx.arc(0, 0, b.r * 1.32, -Math.PI/2, -Math.PI/2 + TAU * frac);
   ctx.strokeStyle = frac > 0.5 ? '#3fd09b' : (frac > 0.25 ? '#ffb320' : '#ff4d5e'); ctx.lineWidth = 8; ctx.lineCap = 'round'; ctx.stroke();
-  if(b.variant === 'daruma') drawBossDaruma(b); else drawBossDrum(b);
+  const sp = b.variant === 'daruma' ? SPR.bossDaruma : SPR.bossDrum;
+  const half = SPR.bossHalf || Math.ceil(b.r * 1.34);
+  if(sp) ctx.drawImage(sp, -half, -half);
   const dmg = 1 - b.hp / b.maxHp;
   if(dmg > 0.12) drawCracks(b.r, dmg, b.bi);
+  if(b.hitFlash > 0){
+    ctx.beginPath();
+    if(b.variant === 'daruma') ctx.ellipse(0, 0, b.r*0.88, b.r, 0, 0, TAU); else ctx.arc(0, 0, b.r, 0, TAU);
+    ctx.fillStyle = 'rgba(255,255,255,' + (b.hitFlash * 0.55) + ')'; ctx.fill();
+  }
   ctx.restore();
   // HP bar below the boss (screen space, stable)
   const bw = b.r * 1.9, bh = 12, bx = b.x - bw/2, by = b.y + b.r * 1.46;
@@ -687,12 +809,10 @@ function drawBoss(b){
   fillRR(ctx, bx, by, bw, bh, 7, 'rgba(255,255,255,0.6)');
   const hpw = bw * clamp(b.hp / b.maxHp, 0, 1);
   if(hpw > 1){
-    const hg = ctx.createLinearGradient(bx, 0, bx + bw, 0);
-    hg.addColorStop(0, '#ffd24d'); hg.addColorStop(0.55, '#ff8a2a'); hg.addColorStop(1, '#ff3d55');
-    fillRR(ctx, bx, by, hpw, bh, 7, hg);
+    fillRR(ctx, bx, by, hpw, bh, 7, '#ff8a2a');
     fillRR(ctx, bx + 2, by + 2, Math.max(0, hpw - 4), bh * 0.32, 4, 'rgba(255,255,255,0.4)');
   }
-  drawText('HP ' + Math.max(0, Math.ceil(b.hp)) + ' / ' + b.maxHp + '  ·  ' + Math.max(0, Math.ceil(b.t)) + '초', cx, by + bh + 16, { size: clamp(U * 0.046, 14.5, 20), font: F_TITLE, fill: '#fff', stroke: 'rgba(26,22,44,0.75)', strokeW: 4.5 });
+  blitText('HP ' + Math.max(0, Math.ceil(b.hp)) + ' / ' + b.maxHp + '  ·  ' + Math.max(0, Math.ceil(b.t)) + '초', cx, by + bh + 16, { size: clamp(U * 0.046, 14.5, 20), font: F_TITLE, fill: '#fff', stroke: 'rgba(26,22,44,0.75)', strokeW: 4.5, align: 'center' });
 }
 function drawBossDaruma(b){
   const r = b.r;
@@ -771,19 +891,265 @@ function drawCracks(r, dmg, seed){
   ctx.restore();
 }
 
+/* ───────────────────────────── sprite bake (resize / font-ready only) ───────────────────────────── */
+const FRUIT_WHOLE = { watermelon: drawWatermelonWhole, orange: drawOrangeWhole, peach: drawPeachWhole, bamboo: drawBambooWhole, daruma: drawDarumaWhole, dummy: drawDummyWhole };
+const FRUIT_HALF  = { watermelon: drawWatermelonHalf, orange: drawOrangeHalf, peach: drawPeachHalf, bamboo: drawBambooHalf, daruma: drawDarumaHalf, dummy: drawDummyHalf };
+const ITEM_KEYS = ['shield','double','slow','nova'];
+
+function bakeSprites(){
+  const S = {};
+  // fruits: whole + both halves (1:1 at the layout radius, rotation done by drawImage)
+  S.fruits = {};
+  for(const type in FRUIT_WHOLE){
+    const r = radiusFor(type);
+    const pad = Math.ceil(r * 0.42) + 3;
+    const size = Math.ceil(r * 2 + pad * 2);
+    const half = size / 2;
+    const whole = makeCanvas(size, size);
+    { const x = whole.getContext('2d'); swapCtx(x, () => { x.translate(half, half); FRUIT_WHOLE[type](r); }); }
+    const mkHalf = (sign) => {
+      const c = makeCanvas(size, size); const x = c.getContext('2d');
+      swapCtx(x, () => { x.translate(half, half); FRUIT_HALF[type](r, sign); });
+      return c;
+    };
+    S.fruits[type] = { whole, halfN: mkHalf(-1), halfP: mkHalf(1), half, size };
+  }
+  // item orbs (4 kinds, label included)
+  S.items = {};
+  {
+    const r = radiusFor('item');
+    const half = Math.ceil(r * 2.3);
+    const size = half * 2;
+    for(const sub of ITEM_KEYS){
+      const c = makeCanvas(size, size); const x = c.getContext('2d');
+      swapCtx(x, () => { x.translate(half, half); drawItemOrbArt(sub, r); });
+      S.items[sub] = { c, half };
+    }
+  }
+  // bomb body (warning halo + fuse spark stay lightweight vector at runtime)
+  {
+    const r = radiusFor('bomb');
+    const half = Math.ceil(r * 1.9);
+    const size = half * 2;
+    const c = makeCanvas(size, size); const x = c.getContext('2d');
+    swapCtx(x, () => { x.translate(half, half); drawBombArt(r); });
+    S.bomb = { c, half };
+  }
+  // boss art (daruma / drum)
+  {
+    const r = U * 0.215;
+    const half = Math.ceil(r * 1.34);
+    const size = half * 2;
+    const mk = (variant) => {
+      const c = makeCanvas(size, size); const x = c.getContext('2d');
+      swapCtx(x, () => { x.translate(half, half); if(variant === 'daruma') drawBossDaruma({ r, hitFlash: 0 }); else drawBossDrum({ r, hitFlash: 0 }); });
+      return c;
+    };
+    S.bossDaruma = mk('daruma'); S.bossDrum = mk('drum'); S.bossHalf = half;
+  }
+  // petals (4 flat tints, 32px sprite drawn scaled)
+  {
+    const ps = 9;
+    const mkP = (color) => {
+      const c = makeCanvas(32, 32); const x = c.getContext('2d');
+      swapCtx(x, () => { x.translate(16, 16); petalPath(ps); ctx.fillStyle = color; ctx.fill(); });
+      return c;
+    };
+    S.petals = { pink: mkP('#ffc4d6'), light: mkP('#ffe1ea'), yellow: mkP('#ffe27a'), hotPink: mkP('#ffb3d1'), ref: ps, half: 16 };
+  }
+  // hearts
+  {
+    const hs = clamp(U * 0.033, 10, 15);
+    const half = Math.ceil(hs * 1.65) + 2;
+    const size = half * 2;
+    const mk = (on) => {
+      const c = makeCanvas(size, size); const x = c.getContext('2d');
+      swapCtx(x, () => { x.translate(half, half); heartArt(0, 0, hs, on); });
+      return c;
+    };
+    S.hearts = { on: mk(true), off: mk(false), half };
+  }
+  // round buttons for r=16 (in-game pause/mute) and r=17 (title mute)
+  S.buttons = {};
+  {
+    const mkB = (r, icon) => {
+      const half = Math.ceil(r + 6); const size = half * 2;
+      const c = makeCanvas(size, size); const x = c.getContext('2d');
+      swapCtx(x, () => { x.translate(half, half); paintRoundBtnArt({ x: 0, y: 0, r }, icon, icon === 'mute'); });
+      return { c, half };
+    };
+    for(const r of [16, 17]){
+      S.buttons[r + '|sound'] = mkB(r, 'sound');
+      S.buttons[r + '|mute'] = mkB(r, 'mute');
+      if(r === 16) S.buttons[r + '|pause'] = mkB(r, 'pause');
+    }
+  }
+  // ribbon tip glow (radial gradient baked once, 64px)
+  S.glows = {};
+  {
+    const mkG = (col) => {
+      const c = makeCanvas(64, 64); const x = c.getContext('2d');
+      const g = x.createRadialGradient(32, 32, 0, 32, 32, 30);
+      g.addColorStop(0, hexA(col, 0.95)); g.addColorStop(0.4, hexA(col, 0.6)); g.addColorStop(1, hexA(col, 0));
+      x.fillStyle = g; x.fillRect(0, 0, 64, 64);
+      return c;
+    };
+    S.glows.cool = mkG('#8ceeff'); S.glows.hot = mkG('#ffdc78'); S.glows.slow = mkG('#d6c8ff');
+  }
+  // fever gauge fill strips (horizontal gradient baked once)
+  {
+    const bw = Math.round(clamp(W * 0.3, 108, 190)), bh = 9;
+    const mkStrip = (fever) => {
+      const c = makeCanvas(bw, bh); const x = c.getContext('2d');
+      swapCtx(x, () => {
+        const g = ctx.createLinearGradient(0, 0, bw, 0);
+        if(fever){ g.addColorStop(0, '#ff4d94'); g.addColorStop(0.6, '#ff9a3d'); g.addColorStop(1, '#ffe27a'); }
+        else { g.addColorStop(0, '#39c7ef'); g.addColorStop(0.7, '#ffd24d'); g.addColorStop(1, '#ff8a2a'); }
+        rr(ctx, 0, 0, bw, bh, 5); ctx.clip();
+        ctx.fillStyle = g; ctx.fillRect(0, 0, bw, bh);
+        ctx.fillStyle = 'rgba(255,255,255,0.38)'; ctx.fillRect(0, 1.5, bw, bh * 0.3);
+      });
+      return c;
+    };
+    S.gauge = { w: bw, h: bh, normal: mkStrip(false), fever: mkStrip(true) };
+  }
+  S.pills = new Map();
+  S.chips = new Map();
+  S.dropSprites = new Map();
+  S.bannerCache = new Map();
+  SPR = S;
+  titleHeroCanvas = null; titleStartSpr = null; titleBest = -1;
+}
+
+function bakeFeverFx(){
+  // warm golden radial pulse baked to a full-screen overlay, alpha-scaled by feverFade
+  const gw = W + 40, gh = H + 40;
+  const gc = makeCanvas(gw, gh); const gx = gc.getContext('2d');
+  const cx = W / 2 + 20, cy = H * 0.45 + 20, R = Math.max(W, H) * 0.72;
+  const rg = gx.createRadialGradient(cx, cy, 0, cx, cy, R);
+  rg.addColorStop(0, 'rgba(255,224,120,0.22)');
+  rg.addColorStop(0.55, 'rgba(255,150,90,0.10)');
+  rg.addColorStop(1, 'rgba(255,90,150,0.18)');
+  gx.fillStyle = rg; gx.fillRect(0, 0, gw, gh);
+  SPR.feverGlow = gc;
+  // rotating rays: one 512px baked sprite, rotated + scaled as a single blit
+  const rc = makeCanvas(512, 512); const rx = rc.getContext('2d');
+  rx.translate(256, 256);
+  rx.fillStyle = 'rgba(255,225,140,0.075)';
+  for(let i=0;i<8;i++){
+    const a = i * TAU / 8;
+    rx.beginPath(); rx.moveTo(0, 0);
+    rx.lineTo(Math.cos(a - 0.07) * 256, Math.sin(a - 0.07) * 256);
+    rx.lineTo(Math.cos(a + 0.07) * 256, Math.sin(a + 0.07) * 256);
+    rx.closePath(); rx.fill();
+  }
+  SPR.feverRays = rc;
+}
+
+// drop droplet sprite cache (flat circles — no gradient, baked lazily per juice color)
+function getDropSprite(color){
+  let sp = SPR.dropSprites ? SPR.dropSprites.get(color) : null;
+  if(sp) return sp;
+  const c = makeCanvas(32, 32); const x = c.getContext('2d');
+  x.fillStyle = color; x.beginPath(); x.arc(16, 16, 12, 0, TAU); x.fill();
+  x.fillStyle = 'rgba(255,255,255,0.55)'; x.beginPath(); x.arc(12.4, 12.4, 4.4, 0, TAU); x.fill();
+  sp = c;
+  if(SPR.dropSprites){ if(SPR.dropSprites.size > 48) SPR.dropSprites.clear(); SPR.dropSprites.set(color, sp); }
+  return sp;
+}
+
+// HUD wave pill sprite (cached per label)
+function getPillSprite(label, isBoss){
+  let sp = SPR.pills.get(label);
+  if(sp) return sp;
+  const tw = measureOff(label, '400 16px ' + F_TITLE);
+  const pw = Math.max(86, tw + 34), ph = 26;
+  const c = makeCanvas(pw + 2, ph + 4); const x = c.getContext('2d');
+  swapCtx(x, () => {
+    x.translate(1, 1);
+    fillRR(ctx, 0, 1.5, pw, ph, 13, 'rgba(30,36,54,0.22)');
+    fillRR(ctx, 0, 0, pw, ph, 13, 'rgba(255,252,244,0.9)', 'rgba(255,255,255,0.95)', 1.5);
+    drawText(label, pw / 2, ph / 2 + 1, { size: 16, font: F_TITLE, fill: isBoss ? '#e23a4e' : '#1b3557' });
+  });
+  sp = { c, pw };
+  if(SPR.pills.size > 24) SPR.pills.clear();
+  SPR.pills.set(label, sp);
+  return sp;
+}
+
+// active buff chip sprite (cached per color+text)
+function getChipSprite(color, text){
+  const key = color + '|' + text;
+  let sp = SPR.chips.get(key);
+  if(sp) return sp;
+  const bs = 12.5, bh2 = 24;
+  const tw = measureOff(text, '700 ' + bs + 'px ' + F_UI);
+  const w = Math.ceil(tw + 22), h = bh2;
+  const c = makeCanvas(w + 2, bh2 + 4); const x = c.getContext('2d');
+  swapCtx(x, () => {
+    x.translate(1, 2);
+    fillRR(ctx, 0, 0, w, bh2, 12, color, 'rgba(255,255,255,0.9)', 1.5);
+    drawText(text, w / 2, bh2 / 2 + 0.5, { size: bs, weight: 700, font: F_UI, fill: '#fff' });
+  });
+  sp = { c, w: w + 2, adv: w };
+  if(SPR.chips.size > 24) SPR.chips.clear();
+  SPR.chips.set(key, sp);
+  return sp;
+}
+
+function bakeTitle(){
+  const L = titleLayout();
+  const c = makeCanvas(W, H); const x = c.getContext('2d');
+  swapCtx(x, () => { paintTitleArt(L); });
+  titleHeroCanvas = c;
+  titleBest = best;
+  // start button baked separately so the gentle pulse only scales one blit
+  const st = L.start;
+  const ssw = Math.ceil(st.w + 14), ssh = Math.ceil(st.h + 20);
+  const bc = makeCanvas(ssw, ssh); const bx = bc.getContext('2d');
+  swapCtx(bx, () => {
+    bx.save();
+    bx.translate(ssw / 2, ssh / 2);
+    const sy = 5;
+    fillRR(ctx, -st.w/2, -st.h/2 + sy, st.w, st.h, st.r, 'rgba(120,30,40,0.28)');
+    const bg = ctx.createLinearGradient(0, -st.h/2, 0, st.h/2);
+    bg.addColorStop(0, '#ff9a45'); bg.addColorStop(0.55, '#ff5d55'); bg.addColorStop(1, '#ff3d72');
+    fillRR(ctx, -st.w/2, -st.h/2, st.w, st.h, st.r, bg, '#ffffff', 3.5);
+    fillRR(ctx, -st.w/2 + 8, -st.h/2 + 5, st.w - 16, st.h * 0.3, st.r * 0.6, 'rgba(255,255,255,0.22)');
+    const triS = st.h * 0.3;
+    const txtSize = clamp(U * 0.072, 22, 32);
+    ctx.font = '400 ' + txtSize + 'px ' + F_TITLE;
+    const tw2 = ctx.measureText('시작하기').width;
+    const totalW = triS * 1.5 + tw2;
+    const tx0 = -totalW / 2;
+    ctx.beginPath(); ctx.moveTo(tx0 + triS * 0.15, -triS); ctx.lineTo(tx0 + triS * 1.35, 0); ctx.lineTo(tx0 + triS * 0.15, triS); ctx.closePath();
+    ctx.fillStyle = '#ffffff'; ctx.fill();
+    drawText('시작하기', tx0 + triS * 1.5 + tw2 / 2, 2, { size: txtSize, font: F_TITLE, fill: '#ffffff', stroke: 'rgba(150,30,50,0.35)', strokeW: 3 });
+    bx.restore();
+  });
+  titleStartSpr = { c: bc, halfW: ssw / 2, halfH: ssh / 2 };
+}
+
+function bakeOverlay(kind){
+  const c = makeCanvas(W, H); const x = c.getContext('2d');
+  swapCtx(x, () => { if(kind === 'over') paintOverArt(); else paintPauseArt(); });
+  overlayCanvas = c; overlayKind = kind;
+}
+
 /* ───────────────────────────── particles / fx ───────────────────────────── */
 function addScore(v){ if(G) G.score += Math.max(0, Math.round(v)); }
 function scoreMult(){ return ((G && G.feverT > 0) ? 2 : 1) * ((G && G.doubleT > 0) ? 2 : 1); }
 function addShake(v){ shake = Math.min(22, Math.max(shake, v)); }
 function addRing(x, y, r0, rMax, dur, color, lw){
   rings.push({ x, y, r0, rMax, dur, t: 0, color, lw: lw || 4 });
-  if(rings.length > 24) rings.shift();
+  if(rings.length > RING_CAP) rings.shift();
 }
 function addPopup(text, x, y, color, size){
   popups.push({ text, x, y, vy: -46, t: 0, dur: 0.75, color: color || '#fff', size: size || 0 });
+  if(popups.length > POPUP_CAP) popups.shift();
 }
 function sparkBurst(x, y, n, color, spread){
-  const cap = lowFx ? 110 : 170;
+  const cap = SPARK_CAP;
   spread = spread || 1;
   for(let i=0;i<n;i++){
     if(sparks.length >= cap) break;
@@ -792,7 +1158,7 @@ function sparkBurst(x, y, n, color, spread){
   }
 }
 function addDrop(x, y, vx, vy, r, color, life, grav){
-  const cap = lowFx ? 150 : 240;
+  const cap = DROP_CAP;
   if(drops.length >= cap) drops.shift();
   drops.push({ x, y, vx, vy, r, color, life: life || rnd(0.45, 0.85), max: 0.9, grav: grav == null ? GRAV*0.85 : grav });
 }
@@ -834,8 +1200,8 @@ function burstJuice(t, ang){
 function createHalves(t, ang){
   const nX = -Math.sin(ang), nY = Math.cos(ang);
   const sep = t.r * 5.2 + 110;
+  if(halves.length > HALVES_CAP - 2) halves.splice(0, halves.length - (HALVES_CAP - 2));
   for(const sign of [-1, 1]){
-    if(halves.length >= 40) halves.shift();
     halves.push({
       type: t.type, sign, x: t.x, y: t.y, r: t.r,
       vx: t.vx * 0.45 + nX * sep * sign + rnd(-35, 35),
@@ -859,11 +1225,11 @@ function resetPetal(p, fromTop){
 }
 function initPetals(){
   petals.length = 0;
-  const n = lowFx ? 16 : 26;
+  const n = lowFx ? 12 : 20;
   for(let i=0;i<n;i++) petals.push(resetPetal({}, false));
 }
 function spawnHotPetal(anywhere){
-  if(hotPetals.length >= 42) return;
+  if(hotPetals.length >= HOTPETAL_CAP) return;
   const s = U / 390;
   hotPetals.push({
     x: anywhere ? rnd(-30, W*0.8) : -24, y: rnd(-H*0.15, H*0.95),
@@ -877,24 +1243,28 @@ function petalPath(s){
   ctx.closePath();
 }
 function drawPetals(){
-  const boost = (G && G.feverT > 0) ? 1.9 : 1;
+  const ps = SPR.petals;
+  if(!ps) return;
+  const k = 1 / ps.ref;
   for(let i=0;i<petals.length;i++){
     const p = petals[i];
+    const img = p.color === '#ffc4d6' ? ps.pink : ps.light;
+    const hf = ps.half * p.size * k;
     ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot); ctx.globalAlpha = p.alpha;
-    petalPath(p.size); ctx.fillStyle = p.color; ctx.fill();
+    ctx.drawImage(img, -hf, -hf, hf * 2, hf * 2);
     ctx.restore();
   }
   if(hotPetals.length){
-    ctx.save();
     for(let i=0;i<hotPetals.length;i++){
       const p = hotPetals[i];
+      const img = p.color === '#ffe27a' ? ps.yellow : ps.hotPink;
+      const hf = ps.half * p.size * k;
       ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot); ctx.globalAlpha = clamp(p.life * 1.6, 0, 1);
-      ctx.shadowColor = p.color; ctx.shadowBlur = 8;
-      petalPath(p.size); ctx.fillStyle = p.color; ctx.fill();
+      ctx.drawImage(img, -hf, -hf, hf * 2, hf * 2);
       ctx.restore();
     }
-    ctx.restore();
   }
+  ctx.globalAlpha = 1;
 }
 
 /* ───────────────────────────── attract mode (title bg targets) ───────────────────────────── */
@@ -940,24 +1310,17 @@ function updateAttract(dt){
   }
 }
 function drawAttract(){
-  ctx.save();
+  if(!SPR.fruits) return;
   for(let i=0;i<attract.length;i++){
     const a = attract[i];
+    const sp = SPR.fruits[a.type]; if(!sp) continue;
     ctx.save();
     ctx.translate(a.x, a.y); ctx.rotate(a.rot);
     ctx.globalAlpha = 0.96;
-    const r = a.r;
-    switch(a.type){
-      case 'watermelon': drawWatermelonWhole(r); break;
-      case 'orange': drawOrangeWhole(r); break;
-      case 'peach': drawPeachWhole(r); break;
-      case 'bamboo': drawBambooWhole(r); break;
-      case 'daruma': drawDarumaWhole(r); break;
-      case 'dummy': drawDummyWhole(r); break;
-    }
+    ctx.drawImage(sp.whole, -sp.half, -sp.half);
     ctx.restore();
   }
-  ctx.restore();
+  ctx.globalAlpha = 1;
 }
 
 /* ───────────────────────────── banner ───────────────────────────── */
@@ -969,39 +1332,50 @@ const BANNER_THEMES = {
 };
 function setBanner(text, sub, theme, dur, big){
   banner = { text, sub: sub || '', theme: theme || 'gold', t: 0, dur: dur || 1.0, big: !!big };
+  banner.spr = getBannerSprite(banner);
+}
+// banner text is baked to a cached sprite at set time (no per-frame text/gradient/measure)
+function getBannerSprite(b){
+  const key = b.text + '\u0001' + b.sub + '\u0001' + b.theme + '\u0001' + (b.big ? 1 : 0) + '\u0001' + W + 'x' + H + '\u0001' + Math.round(U);
+  let sp = SPR.bannerCache ? SPR.bannerCache.get(key) : null;
+  if(sp) return sp;
+  const base = clamp(U * 0.108, 30, 52) * (b.big ? 1.16 : 1);
+  const th = BANNER_THEMES[b.theme] || BANNER_THEMES.gold;
+  const tw = measureOff(b.text, '400 ' + base + 'px ' + F_TITLE);
+  const ss = b.sub ? clamp(U * 0.044, 13, 19) : 0;
+  const twSub = b.sub ? measureOff(b.sub, '700 ' + ss + 'px ' + F_UI) + ss * 0.4 : 0;
+  const maxW = W * 0.9;
+  const widest = Math.max(tw, twSub);
+  const fit = widest > maxW ? maxW / widest : 1;
+  const sw = base * 0.2;
+  const pad = Math.ceil(base * 0.42);
+  const w = Math.max(4, Math.ceil(widest + pad * 2));
+  const h = Math.ceil(2 * pad + base * 1.1 + (b.sub ? base * 0.72 + ss : 0));
+  const c = makeCanvas(w, h); const x = c.getContext('2d');
+  swapCtx(x, () => {
+    const cx = w / 2, cy = pad + base * 0.55;
+    drawText(b.text, cx, cy, { size: base, font: F_TITLE, fill: th[1], stroke: '#ffffff', strokeW: sw, shadow: 'rgba(50,28,14,0.42)', shy: base * 0.075 });
+    if(b.sub){
+      drawText(b.sub, cx, cy + base * 0.72, { size: ss, weight: 700, font: F_UI, fill: '#fffdf6', stroke: 'rgba(40,32,52,0.72)', strokeW: ss * 0.34 });
+    }
+  });
+  sp = { c, w, h, cy: pad + base * 0.55, fit };
+  if(SPR.bannerCache){ if(SPR.bannerCache.size > 24) SPR.bannerCache.clear(); SPR.bannerCache.set(key, sp); }
+  return sp;
 }
 function drawBanner(){
-  if(!banner) return;
-  const b = banner;
+  if(!banner || !banner.spr) return;
+  const b = banner, sp = b.spr;
   const k = b.t / b.dur;
   let sc = 1, al = 1, dy = 0;
   if(b.t < 0.16) sc = 0.55 + 0.45 * easeOutBack(b.t / 0.16);
   if(k > 0.78){ const o = clamp((k - 0.78) / 0.22, 0, 1); al = 1 - o; dy = -o * 16; sc = 1 + o * 0.05; }
   const cx = W / 2;
   const cy = safeT + (H - safeT) * (W > H ? 0.34 : 0.30) + dy;
-  const base = clamp(U * 0.108, 30, 52) * (b.big ? 1.16 : 1);
-  const th = BANNER_THEMES[b.theme] || BANNER_THEMES.gold;
+  const fsc = sc * sp.fit;
   ctx.save();
-  ctx.translate(cx, cy); ctx.scale(sc, sc); ctx.globalAlpha = al;
-  ctx.font = '400 ' + base + 'px ' + F_TITLE;
-  // shrink if too wide
-  let tw = ctx.measureText(b.text).width;
-  const maxW = W * 0.9;
-  if(tw > maxW) sc *= maxW / tw;
-  ctx.restore();
-  ctx.save();
-  ctx.translate(cx, cy); ctx.scale(sc, sc); ctx.globalAlpha = al;
-  const g = ctx.createLinearGradient(0, -base * 0.55, 0, base * 0.55);
-  g.addColorStop(0, th[0]); g.addColorStop(1, th[1]);
-  drawText(b.text, 0, 0, { size: base, font: F_TITLE, fill: g, stroke: '#ffffff', strokeW: base * 0.2, shadow: 'rgba(50,28,14,0.42)', shy: base * 0.075 });
-  // thin colored rim inside the white stroke
-  ctx.font = '400 ' + base + 'px ' + F_TITLE; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.lineJoin = 'round'; ctx.strokeStyle = hexA(th[1], 0.9); ctx.lineWidth = base * 0.035; ctx.strokeText(b.text, 0, 0);
-  ctx.fillStyle = g; ctx.fillText(b.text, 0, 0);
-  if(b.sub){
-    const ss = clamp(U * 0.044, 13, 19);
-    drawText(b.sub, 0, base * 0.72, { size: ss, weight: 700, font: F_UI, fill: '#fffdf6', stroke: 'rgba(40,32,52,0.72)', strokeW: ss * 0.34 });
-  }
+  ctx.translate(cx, cy); ctx.scale(fsc, fsc); ctx.globalAlpha = al;
+  ctx.drawImage(sp.c, -sp.w / 2, -sp.cy);
   ctx.restore();
 }
 
@@ -1012,7 +1386,7 @@ function newRun(){
     feverGauge: 0, feverT: 0, feverSpawnT: 0, feverBeatT: 0,
     doubleT: 0, slowT: 0, shieldT: 0,
     wavePhase: 'idle', waveT: 0, spawnT: 0, spawnGap: 0.9, waveTotal: 0, waveSpawned: 0, itemAt: 2,
-    boss: null, bossCount: 0, dying: 0, novaT: 0, elapsed: 0,
+    boss: null, bossCount: 0, dying: 0, novaT: 0, elapsed: 0, missCount: 0, bossBombT: 0,
     targets: []
   };
   halves.length = 0; drops.length = 0; sparks.length = 0; rings.length = 0; popups.length = 0;
@@ -1032,6 +1406,8 @@ function goTitle(){
   halves.length = 0; drops.length = 0; sparks.length = 0; rings.length = 0; popups.length = 0;
   hotPetals.length = 0; trails.length = 0; banner = null; swipe = null;
   hitstop = 0; flash = 0; shake = 0; feverFade = 0; attract.length = 0; attractT = 0.3;
+  overlayCanvas = null; overlayKind = null;
+  bakeTitle();
   resumeAudioFromHide();
 }
 function togglePause(){
@@ -1039,9 +1415,11 @@ function togglePause(){
     if(G && G.dying > 0) return;
     state = 'paused';
     swipe = null;
+    bakeOverlay('paused');
     pauseAudioForHide();
   } else if(state === 'paused'){
     state = 'playing';
+    overlayCanvas = null; overlayKind = null;
     lastNow = performance.now();
     resumeAudioFromHide();
   }
@@ -1054,33 +1432,37 @@ function showOver(){
     else newBest = false;
   }
   swipe = null;
+  bakeOverlay('over');
+  bakeTitle();
   sfx('over');
 }
 function countLiveWave(){ let n = 0; for(const t of G.targets) if(!t.dead && t.wave) n++; return n; }
 
 function beginWave(n){
   G.wave = n;
+  G.missCount = 0;
   if(n % 3 === 0){ startBossWave(n); return; }
   G.wavePhase = 'spawning';
-  G.waveTotal = Math.min(28, 10 + n * 2);
+  G.waveTotal = Math.min(36, Math.round(12 + n * 2.4));
   G.waveSpawned = 0;
-  G.spawnGap = clamp(0.95 - n * 0.045, 0.42, 0.95);
-  G.spawnT = 0.7;
+  G.spawnGap = clamp(0.86 - n * 0.055, 0.30, 0.86);
+  G.spawnT = 0.55;
   G.itemAt = Math.floor(Math.random() * 4) + 1;
-  setBanner('WAVE ' + n, '도장 슬래시 시작!', 'teal', 0.95);
+  setBanner('WAVE ' + n, n === 1 ? '놓치면 목숨이 깎인다!' : '점점 빨라진다! 놓치면 목숨 -1', 'teal', 0.95);
   sfx('wave', 0.85);
 }
 function startBossWave(n){
   const bi = G.bossCount++;
   const variant = (bi % 2 === 0) ? 'daruma' : 'drum';
-  const maxHp = 8 + bi * 2;
-  const timeLimit = 12 + Math.min(4, bi);
+  const maxHp = 11 + bi * 3;
+  const timeLimit = 13 + Math.min(4, bi);
   G.boss = {
     variant, bi, x: W / 2, y: safeT + (H - safeT) * 0.44, r: U * 0.215,
     hp: maxHp, maxHp, t: timeLimit, maxT: timeLimit, hitFlash: 0, wob: 0, entering: 0.55
   };
+  G.bossBombT = 1.4;
   G.wavePhase = 'boss';
-  setBanner('BOSS WAVE!!', variant === 'daruma' ? '거대 황금 달마를 깨부숴라!' : '수련 북을 연타로 깨부숴라!', 'orange', 1.45);
+  setBanner('BOSS WAVE!!', variant === 'daruma' ? '황금 달마를 깨부숴라! 폭탄 조심!' : '수련 북을 연타로 깨부숴라! 폭탄 조심!', 'orange', 1.45);
   sfx('taiko'); sfx('fever', 0.5);
   addRing(W / 2, G.boss.y, G.boss.r, G.boss.r * 2.6, 0.45, '#ffe27a', 8);
 }
@@ -1129,26 +1511,40 @@ function breakBoss(){
 }
 
 /* target spawning */
+function waveGravK(){ return 1.08 + Math.min(0.6, Math.max(0, (G ? G.wave : 1) - 1) * 0.075); }
 function launchTarget(type, opts){
   opts = opts || {};
   const r = radiusFor(type);
-  const g = GRAV;
-  let x0 = (opts.x != null) ? opts.x : (Math.random() < 0.5 ? rnd(-0.04, 0.22) * W : rnd(0.78, 1.04) * W);
+  const wv = G ? G.wave : 1;
+  const fever = !!opts.fever;
+  const g = GRAV * (fever ? 1.15 : waveGravK());
+  const fromLeft = (opts.x != null) ? (opts.x < W * 0.5) : (Math.random() < 0.5);
+  let x0 = (opts.x != null) ? opts.x : (fromLeft ? rnd(-0.04, 0.22) * W : rnd(0.78, 1.04) * W);
   let y0 = (opts.y != null) ? opts.y : H + r + rnd(0, 24);
   const topMin = safeT + Math.min(W, H) * 0.27;
   const apexMin = Math.min(H * 0.42, topMin + 34);
-  const apexMax = opts.fever ? H * 0.42 : H * 0.5;
-  const apexY = rnd(apexMin, Math.max(apexMin + 10, apexMax));
+  const apexMax = fever ? H * 0.42 : (wv >= 5 ? H * 0.45 : H * 0.5);
+  const apexY = (opts.apexY != null) ? clamp(opts.apexY, apexMin - 0.04 * H, apexMax) : rnd(apexMin, Math.max(apexMin + 10, apexMax));
   const rise = Math.max(60, H + r * 0.2 - apexY);
   const vy0 = -Math.sqrt(2 * g * rise);
   const tA = -vy0 / g;
-  const apexX = rnd(0.16, 0.84) * W;
-  let vx0 = clamp((apexX - x0) / tA, -W * 0.9, W * 0.9);
+  let apexX;
+  if(opts.apexX != null) apexX = opts.apexX;
+  else {
+    // higher waves send more targets across the screen diagonally
+    const cross = Math.min(0.34, 0.10 + wv * 0.03);
+    if(Math.random() < cross) apexX = fromLeft ? rnd(0.55, 0.92) * W : rnd(0.08, 0.45) * W;
+    else apexX = rnd(0.14, 0.86) * W;
+  }
+  const vlim = W * (0.95 + Math.min(0.4, wv * 0.045));
+  let vx0 = clamp((apexX - x0) / tA, -vlim, vlim);
   const t = {
     type, kind: opts.kind || 'target', sub: opts.sub || null,
     x: x0, y: y0, vx: vx0, vy: vy0, r,
-    rot: rnd(0, TAU), rotVel: rnd(-1.8, 1.8),
-    t: 0, dead: false, wave: opts.wave !== false, still: false
+    gk: g / GRAV,
+    rot: rnd(0, TAU), rotVel: rnd(-1.8, 1.8) * (1 + Math.min(0.6, wv * 0.05)),
+    t: 0, dead: false, wave: opts.wave !== false, still: false,
+    x0: x0, apexX: apexX, apexY: apexY
   };
   if(opts.still){
     t.x = x0; t.y = y0; t.vx = 0; t.vy = 0; t.rot = 0; t.rotVel = 0; t.still = true;
@@ -1171,12 +1567,44 @@ function launchItem(sub){
   if(!sub){ const subs = ['shield', 'double', 'slow', 'nova']; sub = subs[Math.floor(Math.random() * subs.length)]; }
   return launchTarget('item', { kind: 'item', sub, wave: true });
 }
+function launchPairedBomb(anchor){
+  const opts = { kind: 'bomb', wave: true };
+  if(anchor){
+    // bomb rides just beside the fruit's arc and its apex crosses the fruit's path
+    const leftSide = anchor.x0 < W * 0.5;
+    opts.x = clamp(anchor.x0 + (leftSide ? 1 : -1) * rnd(0.02, 0.16) * W, -0.05 * W, 1.05 * W);
+    opts.apexX = clamp(anchor.apexX + (leftSide ? 1 : -1) * rnd(-0.05, 0.22) * W, 0.04 * W, 0.96 * W);
+    opts.apexY = anchor.apexY + rnd(-0.03, 0.07) * H;
+  } else {
+    // even solo bombs cross the screen diagonally
+    const left = Math.random() < 0.5;
+    opts.x = left ? rnd(-0.04, 0.16) * W : rnd(0.84, 1.04) * W;
+    opts.apexX = left ? rnd(0.55, 0.9) * W : rnd(0.1, 0.45) * W;
+  }
+  return launchTarget('bomb', opts);
+}
+function spawnBossBomb(){
+  if(!G || !G.boss) return;
+  const b = G.boss;
+  const side = Math.random() < 0.5 ? -1 : 1;
+  const x0 = clamp(b.x + side * rnd(0.18, 0.42) * W, -0.05 * W, 1.05 * W);
+  const apexX = b.x + rnd(-0.55, 0.55) * b.r;
+  const apexY = b.y + rnd(-0.55, 0.65) * b.r;
+  launchTarget('bomb', { kind: 'bomb', wave: false, x: x0, apexX: apexX, apexY: apexY });
+}
 function spawnWaveOne(){
   const idx = G.waveSpawned++;
   if(idx === G.itemAt){ launchItem(); return; }
-  const bombChance = Math.min(0.22, 0.055 + G.wave * 0.016);
-  if(Math.random() < bombChance){ launchTarget('bomb', { kind: 'bomb', wave: true }); return; }
-  if(Math.random() < 0.04){ launchItem(); return; }
+  const w = G.wave;
+  const bombChance = Math.min(0.24, 0.06 + w * 0.017);
+  const pairChance = Math.min(0.40, 0.14 + w * 0.03);
+  if(Math.random() < pairChance){
+    const anchor = launchTarget(pickNormalType(), { wave: true });
+    launchPairedBomb(anchor);
+    return;
+  }
+  if(Math.random() < bombChance){ launchPairedBomb(null); return; }
+  if(Math.random() < 0.045){ launchItem(); return; }
   launchTarget(pickNormalType(), { wave: true });
 }
 function spawnFeverBatch(){
@@ -1209,7 +1637,7 @@ function triggerFever(){
   for(const t of G.targets){
     if(t.kind === 'bomb' && !t.dead){ t.dead = true; spawnDefuse(t); }
   }
-  for(let i=0;i<26;i++) spawnHotPetal(true);
+  for(let i=0;i<HOTPETAL_CAP;i++) spawnHotPetal(true);
 }
 function spawnDefuse(t){
   addRing(t.x, t.y, t.r * 0.4, t.r * 2.0, 0.3, '#9fe8ff', 4);
@@ -1322,7 +1750,13 @@ function hitBomb(t, ang, px, py){
     setBanner('SHIELD BREAK!', '폭탄을 막아냈다!', 'blue', 0.9);
     return;
   }
+  const rem = G.lives - 1;
+  loseLife('BOOM!!', '폭탄을 베면 안 돼! 남은 목숨 ' + rem);
+}
+function loseLife(title, sub){
+  if(!G) return;
   G.lives -= 1;
+  G.missCount = 0;
   flash = Math.max(flash, 0.55); addShake(18); hitstop = Math.max(hitstop, 0.08);
   sfx('boom'); sfx('taiko', 0.6);
   resetCombo();
@@ -1332,7 +1766,21 @@ function hitBomb(t, ang, px, py){
     G.feverT = 0;
     setBanner('K.O.!', '', 'red', 0.9, true);
   } else {
-    setBanner('BOOM!!', '폭탄을 베면 안 돼! 남은 목숨 ' + G.lives, 'red', 1.15);
+    setBanner(title, sub || '', 'red', 1.15);
+  }
+}
+function registerMiss(t){
+  if(!G || G.dying > 0) return;
+  G.missCount = (G.missCount || 0) + 1;
+  resetCombo();
+  const px = clamp(t.x, 60, W - 60);
+  addPopup('놓침!', px, H - 92 - safeB, '#ffb0b0', 1);
+  if(G.missCount >= MISS_LIMIT){
+    const rem = G.lives - 1;
+    loseLife('MISS 3!!', '3번 놓쳐서 목숨 -1 · 남은 목숨 ' + Math.max(0, rem));
+  } else {
+    sfx('ui', 0.8);
+    setBanner('놓침! ' + G.missCount + '/' + MISS_LIMIT, (MISS_LIMIT - G.missCount) + '번 더 놓치면 목숨 -1', 'red', 0.72);
   }
 }
 
@@ -1345,11 +1793,12 @@ function tickWave(dt){
         const remain = G.waveTotal - G.waveSpawned;
         let n = 1;
         const roll = Math.random();
-        if(G.wave >= 2 && roll < 0.26) n = 2;
-        if(G.wave >= 4 && roll < 0.10) n = 3;
+        if(G.wave >= 1 && roll < 0.18 + Math.min(0.18, (G.wave - 1) * 0.03)) n = 2;
+        if(G.wave >= 2 && roll < 0.06 + Math.min(0.16, (G.wave - 2) * 0.03)) n = 3;
+        if(G.wave >= 5 && roll < 0.03 + Math.min(0.10, (G.wave - 5) * 0.02)) n = 4;
         n = Math.min(n, remain);
         for(let i=0;i<n;i++) spawnWaveOne();
-        G.spawnT = G.spawnGap * rnd(0.72, 1.22);
+        G.spawnT = G.spawnGap * rnd(0.68, 1.18);
       }
       if(G.waveSpawned >= G.waveTotal) G.wavePhase = 'clearing';
     }
@@ -1377,7 +1826,9 @@ function updateWorld(dt){
     if(t.dead){ G.targets.splice(i, 1); continue; }
     if(t.still){ t.t += dt; if(t.t > 60) G.targets.splice(i, 1); continue; }
     t.t += dt;
-    t.x += t.vx * dt; t.y += t.vy * dt; t.vy += grav * dt; t.rot += t.rotVel * dt;
+    t.x += t.vx * dt; t.y += t.vy * dt; t.vy += grav * (t.gk || 1) * dt; t.rot += t.rotVel * dt;
+    // a normal wave target that falls off the bottom unsliced counts as a miss
+    if(t.kind === 'target' && t.wave && !t.missed && t.y - t.r > H + 1){ t.missed = true; registerMiss(t); }
     if(t.y > H + t.r + 90 || t.x < -t.r * 3 || t.x > W + t.r * 3 || t.t > 10) G.targets.splice(i, 1);
   }
   // halves
@@ -1417,8 +1868,8 @@ function updatePetals(dt, boost){
   }
   // gentle hot petal stream while fever is active / fading
   if(G && (G.feverT > 0 || feverFade > 0.15)){
-    const want = Math.min(42, Math.floor(30 * Math.max(feverFade, 0.25)));
-    if(hotPetals.length < want && Math.random() < 0.55) spawnHotPetal(false);
+    const want = Math.min(HOTPETAL_CAP, Math.floor(30 * Math.max(feverFade, 0.25)));
+    if(hotPetals.length < want && Math.random() < 0.45) spawnHotPetal(false);
   }
 }
 function updateGame(rawDt){
@@ -1474,6 +1925,11 @@ function updateGame(rawDt){
     } else {
       b.t -= wdt;
       if(b.t <= 0){ b.t = 0; bossTimeout(); }
+      else {
+        // distraction bombs arc through the boss area so blind mashing gets punished
+        G.bossBombT -= wdt;
+        if(G.bossBombT <= 0){ spawnBossBomb(); G.bossBombT = rnd(1.7, 2.7); }
+      }
     }
     b.hitFlash = Math.max(0, b.hitFlash - rawDt * 4.2);
     b.wob = Math.max(0, b.wob - rawDt * 5);
@@ -1505,27 +1961,25 @@ function update(rawDt){
 
 /* ───────────────────────────── drawing: world ───────────────────────────── */
 function drawDrops(){
+  if(!drops.length) return;
   for(let i=0;i<drops.length;i++){
     const d = drops[i];
     const a = clamp(d.life * 2.2, 0, 1);
+    const sz = d.r * 2.667;
     ctx.globalAlpha = a;
-    ctx.beginPath(); ctx.arc(d.x, d.y, d.r, 0, TAU);
-    ctx.fillStyle = d.color; ctx.fill();
-    ctx.globalAlpha = a * 0.55;
-    ctx.beginPath(); ctx.arc(d.x - d.r * 0.3, d.y - d.r * 0.3, d.r * 0.38, 0, TAU);
-    ctx.fillStyle = '#ffffff'; ctx.fill();
+    ctx.drawImage(getDropSprite(d.color), d.x - sz / 2, d.y - sz / 2, sz, sz);
   }
   ctx.globalAlpha = 1;
 }
 function drawSparks(){
+  if(!sparks.length) return;
   ctx.save();
-  ctx.globalCompositeOperation = 'lighter';
+  ctx.lineCap = 'round';
   for(let i=0;i<sparks.length;i++){
     const s = sparks[i];
     const k = clamp(s.life / s.max, 0, 1);
     ctx.globalAlpha = k;
     ctx.strokeStyle = s.color; ctx.lineWidth = Math.max(1.2, s.size * k);
-    ctx.lineCap = 'round';
     const vx = s.vx, vy = s.vy;
     const len = 0.035;
     ctx.beginPath(); ctx.moveTo(s.x, s.y); ctx.lineTo(s.x - vx * len, s.y - vy * len); ctx.stroke();
@@ -1534,16 +1988,18 @@ function drawSparks(){
   ctx.globalAlpha = 1;
 }
 function drawRings(){
+  if(!rings.length) return;
+  ctx.save();
   for(let i=0;i<rings.length;i++){
     const r = rings[i];
     const k = clamp(r.t / r.dur, 0, 1);
     const rad = r.r0 + (r.rMax - r.r0) * easeOutCubic(k);
-    ctx.save();
     ctx.globalAlpha = (1 - k) * 0.9;
     ctx.strokeStyle = r.color; ctx.lineWidth = Math.max(1, r.lw * (1 - k));
     ctx.beginPath(); ctx.arc(r.x, r.y, rad, 0, TAU); ctx.stroke();
-    ctx.restore();
   }
+  ctx.restore();
+  ctx.globalAlpha = 1;
 }
 function drawPopups(){
   for(let i=0;i<popups.length;i++){
@@ -1554,7 +2010,7 @@ function drawPopups(){
     const size = (p.size ? clamp(U * 0.075, 22, 32) : clamp(U * 0.054, 16, 23));
     ctx.save();
     ctx.translate(p.x, p.y); ctx.scale(sc, sc); ctx.globalAlpha = al;
-    drawText(p.text, 0, 0, { size, font: F_TITLE, fill: p.color, stroke: 'rgba(40,30,30,0.55)', strokeW: size * 0.2 });
+    blitText(p.text, 0, 0, { size, font: F_TITLE, fill: p.color, stroke: 'rgba(40,30,30,0.55)', strokeW: size * 0.2, align: 'center' });
     ctx.restore();
   }
 }
@@ -1564,9 +2020,11 @@ function drawTrails(){
   if(swipe) drawRibbon(swipe.pts, now, 1);
 }
 function drawRibbon(pts, now, alphaMul){
-  const fresh = [];
-  for(let i=0;i<pts.length;i++){ const p = pts[i]; if(now - p.t <= 0.2) fresh.push(p); }
-  if(fresh.length < 2 || alphaMul <= 0.01) return;
+  if(alphaMul <= 0.01) return;
+  const n = pts.length; if(n < 2) return;
+  let start = 0;
+  while(start < n && now - pts[start].t > 0.2) start++;
+  if(n - start < 2) return;
   const hot = (G && G.feverT > 0) || feverFade > 0.5;
   const slow = G && G.slowT > 0;
   const glowCol = hot ? 'rgba(255,170,60,0.26)' : (slow ? 'rgba(160,120,255,0.26)' : 'rgba(64,215,255,0.26)');
@@ -1575,27 +2033,23 @@ function drawRibbon(pts, now, alphaMul){
   ctx.save();
   ctx.lineCap = 'round'; ctx.lineJoin = 'round';
   ctx.globalAlpha = alphaMul;
-  const n = fresh.length;
-  for(let pass=0; pass<3; pass++){
-    for(let i=0;i<n-1;i++){
-      const a = fresh[i], b = fresh[i+1];
-      const k = (i + 1) / (n - 1);
-      const ageB = Math.max(0, now - b.t);
-      const fade = clamp(1 - ageB / 0.2, 0, 1);
-      const w = baseW * (0.16 + 0.95 * k) * (0.3 + 0.7 * fade);
-      if(pass === 0){ ctx.strokeStyle = glowCol; ctx.lineWidth = w * 2.9; }
-      else if(pass === 1){ ctx.strokeStyle = midCol; ctx.lineWidth = w; }
-      else { ctx.strokeStyle = 'rgba(255,255,255,0.96)'; ctx.lineWidth = Math.max(1.2, w * 0.34); }
-      ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
-    }
-  }
-  // bright tip
-  const tip = fresh[n - 1];
+  // single path, three tapered-free strokes (glow / blade / white core)
+  ctx.beginPath();
+  ctx.moveTo(pts[start].x, pts[start].y);
+  for(let i=start+1;i<n;i++) ctx.lineTo(pts[i].x, pts[i].y);
+  ctx.strokeStyle = glowCol; ctx.lineWidth = baseW * 1.9; ctx.stroke();
+  ctx.strokeStyle = midCol; ctx.lineWidth = baseW * 0.72; ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,255,255,0.96)'; ctx.lineWidth = Math.max(1.2, baseW * 0.26); ctx.stroke();
+  // bright tip: baked glow sprite + 4-point star
+  const tip = pts[n - 1];
   const tipR = baseW * 0.5;
-  ctx.globalAlpha = alphaMul * 0.9;
-  const tg = ctx.createRadialGradient(tip.x, tip.y, 0, tip.x, tip.y, tipR * 2.2);
-  tg.addColorStop(0, 'rgba(255,255,255,0.95)'); tg.addColorStop(0.4, hot ? 'rgba(255,220,120,0.6)' : 'rgba(140,238,255,0.6)'); tg.addColorStop(1, 'rgba(255,255,255,0)');
-  ctx.beginPath(); ctx.arc(tip.x, tip.y, tipR * 2.2, 0, TAU); ctx.fillStyle = tg; ctx.fill();
+  const glow = SPR.glows ? (hot ? SPR.glows.hot : (slow ? SPR.glows.slow : SPR.glows.cool)) : null;
+  if(glow){
+    const gh = tipR * 2.8;
+    ctx.globalAlpha = alphaMul * 0.85;
+    ctx.drawImage(glow, tip.x - gh, tip.y - gh, gh * 2, gh * 2);
+  }
+  ctx.globalAlpha = alphaMul * 0.95;
   star4Path(tip.x, tip.y, tipR * 1.7, tipR * 0.45);
   ctx.fillStyle = 'rgba(255,255,255,0.95)'; ctx.fill();
   ctx.restore();
@@ -1619,32 +2073,26 @@ function drawNovaFx(){
 function drawFeverAtmosphere(){
   if(feverFade <= 0.004) return;
   const f = feverFade;
-  ctx.save();
-  // warm golden radial pulse
-  const cx = W / 2, cy = H * 0.45;
-  const R = Math.max(W, H) * 0.72;
-  const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, R);
-  g.addColorStop(0, 'rgba(255,224,120,' + (0.22 * f) + ')');
-  g.addColorStop(0.55, 'rgba(255,150,90,' + (0.1 * f) + ')');
-  g.addColorStop(1, 'rgba(255,90,150,' + (0.18 * f) + ')');
-  ctx.fillStyle = g; ctx.fillRect(-20, -20, W + 40, H + 40);
-  // rotating light rays
-  ctx.translate(cx, cy); ctx.rotate(timeNow * 0.5);
-  ctx.globalCompositeOperation = 'lighter';
-  const rays = 8, RL = R * 1.1;
-  for(let i=0;i<rays;i++){
-    const a = i * TAU / rays;
-    ctx.beginPath(); ctx.moveTo(0, 0);
-    ctx.lineTo(Math.cos(a - 0.07) * RL, Math.sin(a - 0.07) * RL);
-    ctx.lineTo(Math.cos(a + 0.07) * RL, Math.sin(a + 0.07) * RL);
-    ctx.closePath();
-    ctx.fillStyle = 'rgba(255,225,140,' + (0.075 * f) + ')'; ctx.fill();
+  const ga = ctx.globalAlpha;
+  if(SPR.feverGlow){
+    ctx.globalAlpha = ga * f;
+    ctx.drawImage(SPR.feverGlow, -20, -20);
   }
-  ctx.restore();
+  if(SPR.feverRays){
+    const size = Math.max(W, H) * 1.584;
+    ctx.save();
+    ctx.translate(W / 2, H * 0.45);
+    ctx.rotate(timeNow * 0.5);
+    ctx.globalAlpha = ga * f;
+    ctx.drawImage(SPR.feverRays, -size / 2, -size / 2, size, size);
+    ctx.restore();
+  }
+  ctx.globalAlpha = ga;
 }
 
 /* ───────────────────────────── drawing: HUD ───────────────────────────── */
-function drawHeart(x, y, s, on){
+// heart art (baked once into SPR.hearts)
+function heartArt(x, y, s, on){
   heartPath(x, y, s);
   if(on){
     const g = ctx.createLinearGradient(0, y - s, 0, y + s);
@@ -1657,7 +2105,8 @@ function drawHeart(x, y, s, on){
     ctx.strokeStyle = 'rgba(34,48,72,0.38)'; ctx.lineWidth = Math.max(1.5, s * 0.16); ctx.lineJoin = 'round'; ctx.stroke();
   }
 }
-function drawRoundBtn(c, icon){
+// round button art (baked once per radius/icon into SPR.buttons)
+function paintRoundBtnArt(c, icon, isMuted){
   ctx.save();
   ctx.beginPath(); ctx.arc(c.x, c.y, c.r, 0, TAU);
   ctx.fillStyle = 'rgba(255,252,244,0.86)'; ctx.fill();
@@ -1671,7 +2120,7 @@ function drawRoundBtn(c, icon){
     ctx.lineTo(c.x + r * 0.06, c.y - r * 0.42); ctx.lineTo(c.x + r * 0.06, c.y + r * 0.42);
     ctx.lineTo(c.x - r * 0.2, c.y + r * 0.16); ctx.lineTo(c.x - r * 0.42, c.y + r * 0.16);
     ctx.closePath(); ctx.fill(); ctx.stroke();
-    if(muted){
+    if(isMuted){
       ctx.strokeStyle = '#ff4d5e'; ctx.lineWidth = Math.max(2.2, r * 0.15);
       ctx.beginPath(); ctx.moveTo(c.x + r * 0.28, c.y - r * 0.3); ctx.lineTo(c.x + r * 0.72, c.y + r * 0.3);
       ctx.moveTo(c.x + r * 0.72, c.y - r * 0.3); ctx.lineTo(c.x + r * 0.28, c.y + r * 0.3); ctx.stroke();
@@ -1686,15 +2135,20 @@ function drawRoundBtn(c, icon){
   }
   ctx.restore();
 }
+function drawRoundBtn(c, icon){
+  const key = c.r + '|' + (icon === 'pause' ? 'pause' : (muted ? 'mute' : 'sound'));
+  const sp = SPR.buttons && SPR.buttons[key];
+  if(sp){ ctx.drawImage(sp.c, c.x - sp.half, c.y - sp.half); return; }
+}
 function drawHUD(){
   if(!G) return;
   const top = safeT + 8;
   const m = 14;
   // ── score (left)
-  drawText('SCORE', m, top + 6, { size: 10.5, weight: 700, font: F_PIX, align: 'left', fill: '#fff8ea', stroke: 'rgba(28,38,58,0.6)', strokeW: 3 });
+  blitText('SCORE', m, top + 6, { size: 10.5, weight: 700, font: F_PIX, align: 'left', fill: '#fff8ea', stroke: 'rgba(28,38,58,0.6)', strokeW: 3 });
   const sSize = clamp(U * 0.102, 30, 46);
-  drawText(fmt(G.score), m, top + 16 + sSize * 0.42, { size: sSize, font: F_TITLE, align: 'left', fill: '#ffffff', stroke: '#1d3457', strokeW: sSize * 0.15, shadow: 'rgba(20,24,40,0.28)', shy: 2.5 });
-  drawText('BEST ' + fmt(best), m, top + 16 + sSize * 0.95, { size: 11, weight: 700, font: F_PIX, align: 'left', fill: '#fff3d8', stroke: 'rgba(28,38,58,0.55)', strokeW: 3 });
+  blitText(fmt(G.score), m, top + 16 + sSize * 0.42, { size: sSize, font: F_TITLE, align: 'left', fill: '#ffffff', stroke: '#1d3457', strokeW: sSize * 0.15, shadow: 'rgba(20,24,40,0.28)', shy: 2.5 });
+  blitText('BEST ' + fmt(best), m, top + 16 + sSize * 0.95, { size: 11, weight: 700, font: F_PIX, align: 'left', fill: '#fff3d8', stroke: 'rgba(28,38,58,0.55)', strokeW: 3 });
   // combo chain under best
   if(G.combo >= 2){
     const cy = top + 16 + sSize * 0.95 + 26;
@@ -1703,49 +2157,57 @@ function drawHUD(){
     const hot = G.feverT > 0;
     ctx.save();
     ctx.translate(m, cy); ctx.scale(sc, sc);
-    const cg = ctx.createLinearGradient(0, -sz * 0.5, 0, sz * 0.5);
-    if(hot){ cg.addColorStop(0, '#ffe0ef'); cg.addColorStop(1, '#ff4d94'); }
-    else { cg.addColorStop(0, '#fff7bd'); cg.addColorStop(1, '#ff9d1e'); }
-    drawText(G.combo + ' COMBO', 0, 0, { size: sz, font: F_TITLE, align: 'left', fill: cg, stroke: '#ffffff', strokeW: sz * 0.22, shadow: 'rgba(70,34,10,0.4)', shy: 2 });
+    blitText(G.combo + ' COMBO', 0, 0, { size: sz, font: F_TITLE, align: 'left', fill: hot ? '#ff6aa8' : '#ff9d1e', stroke: '#ffffff', strokeW: sz * 0.22, shadow: 'rgba(70,34,10,0.4)', shy: 2 });
     ctx.restore();
   }
   // ── hearts + buttons (right)
   const hs = clamp(U * 0.033, 10, 15);
-  for(let i=0;i<3;i++){
-    const hx = W - m - hs - i * (hs * 2.45);
-    drawHeart(hx, top + 15, hs, i < G.lives);
+  const hp = SPR.hearts;
+  if(hp){
+    for(let i=0;i<3;i++){
+      const hx = W - m - hs - i * (hs * 2.45);
+      ctx.drawImage(i < G.lives ? hp.on : hp.off, hx - hp.half, (top + 15) - hp.half);
+    }
   }
   drawRoundBtn(ui.pause, 'pause');
   drawRoundBtn(ui.muteGame, muted ? 'mute' : 'sound');
   // ── wave pill (center)
   const cx = W / 2;
   const label = G.boss ? ('BOSS · ' + Math.max(0, Math.ceil(G.boss.t)) + '초') : ('WAVE ' + Math.max(1, G.wave));
-  ctx.save(); ctx.font = '400 16px ' + F_TITLE;
-  const tw = ctx.measureText(label).width; ctx.restore();
-  const pw = Math.max(86, tw + 34), ph = 26, px = cx - pw / 2, py = top;
-  fillRR(ctx, px, py + 1.5, pw, ph, 13, 'rgba(30,36,54,0.22)');
-  fillRR(ctx, px, py, pw, ph, 13, 'rgba(255,252,244,0.9)', 'rgba(255,255,255,0.95)', 1.5);
-  drawText(label, cx, py + ph / 2 + 1, { size: 16, font: F_TITLE, fill: G.boss ? '#e23a4e' : '#1b3557' });
+  const pill = getPillSprite(label, !!G.boss);
+  const ph = 26, py = top;
+  ctx.drawImage(pill.c, cx - pill.pw / 2 - 1, py - 1);
   // fever gauge
-  const bw = clamp(W * 0.3, 108, 190), bh = 9, bx = cx - bw / 2, by = py + ph + 6;
-  fillRR(ctx, bx - 1, by - 1, bw + 2, bh + 2, 6, 'rgba(26,38,58,0.3)');
-  fillRR(ctx, bx, by, bw, bh, 5, 'rgba(255,255,255,0.55)');
-  let frac, isFever = G.feverT > 0;
+  const gw = SPR.gauge ? SPR.gauge.w : Math.round(clamp(W * 0.3, 108, 190));
+  const gh = SPR.gauge ? SPR.gauge.h : 9;
+  const bx = cx - gw / 2, by = py + ph + 6;
+  fillRR(ctx, bx - 1, by - 1, gw + 2, gh + 2, 6, 'rgba(26,38,58,0.3)');
+  fillRR(ctx, bx, by, gw, gh, 5, 'rgba(255,255,255,0.55)');
+  const isFever = G.feverT > 0;
+  let frac;
   if(isFever) frac = clamp(G.feverT / FEVER_DUR, 0, 1);
   else frac = clamp(G.feverGauge / FEVER_MAX, 0, 1);
-  if(frac > 0.01){
-    const gx = ctx.createLinearGradient(bx, 0, bx + bw, 0);
-    if(isFever){ gx.addColorStop(0, '#ff4d94'); gx.addColorStop(0.6, '#ff9a3d'); gx.addColorStop(1, '#ffe27a'); }
-    else { gx.addColorStop(0, '#39c7ef'); gx.addColorStop(0.7, '#ffd24d'); gx.addColorStop(1, '#ff8a2a'); }
-    ctx.save(); rr(ctx, bx, by, bw, bh, 5); ctx.clip();
-    ctx.fillStyle = gx; ctx.fillRect(bx, by, bw * frac, bh);
-    ctx.fillStyle = 'rgba(255,255,255,0.38)'; ctx.fillRect(bx, by + 1.5, bw * frac, bh * 0.3);
-    ctx.restore();
+  if(frac > 0.01 && SPR.gauge){
+    const strip = isFever ? SPR.gauge.fever : SPR.gauge.normal;
+    const fw = gw * frac;
+    ctx.drawImage(strip, 0, 0, fw, gh, bx, by, fw, gh);
   }
   if(isFever){
-    drawText('FEVER ' + G.feverT.toFixed(1) + '초', cx, by + bh + 11, { size: 12.5, weight: 700, font: F_UI, fill: '#fff', stroke: 'rgba(214,42,112,0.9)', strokeW: 4 });
+    blitText('FEVER ' + Math.max(0, Math.ceil(G.feverT)) + '초', cx, by + gh + 11, { size: 12.5, weight: 700, font: F_UI, fill: '#fff', stroke: 'rgba(214,42,112,0.9)', strokeW: 4, align: 'center' });
   } else {
-    drawText('FEVER', cx, by + bh + 10, { size: 9.5, weight: 700, font: F_UI, fill: 'rgba(255,250,238,0.92)', stroke: 'rgba(28,38,58,0.5)', strokeW: 2.5 });
+    blitText('FEVER', cx, by + gh + 10, { size: 9.5, weight: 700, font: F_UI, fill: 'rgba(255,250,238,0.92)', stroke: 'rgba(28,38,58,0.5)', strokeW: 2.5, align: 'center' });
+  }
+  // miss warning pips (under the fever label): 3 misses in one wave = -1 life
+  {
+    const my = by + gh + 27;
+    blitText('놓침', cx - 22, my, { size: 10.5, weight: 700, font: F_UI, fill: '#ffe1e1', stroke: 'rgba(28,38,58,0.55)', strokeW: 2.5, align: 'right' });
+    const mc = G.missCount || 0;
+    for(let i=0;i<MISS_LIMIT;i++){
+      ctx.beginPath(); ctx.arc(cx - 8 + i * 11, my, 3.4, 0, TAU);
+      ctx.fillStyle = i < mc ? '#ff4d5e' : 'rgba(255,255,255,0.32)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(28,38,58,0.45)'; ctx.lineWidth = 1.2; ctx.stroke();
+    }
   }
   // ── active buff chips (bottom center)
   const buffs = [];
@@ -1753,17 +2215,15 @@ function drawHUD(){
   if(G.doubleT > 0) buffs.push({ t: '2× ' + Math.ceil(G.doubleT) + '초', c: '#ff4d94' });
   if(G.slowT > 0) buffs.push({ t: '슬로우 ' + Math.ceil(G.slowT) + '초', c: '#7c5cff' });
   if(buffs.length){
-    const bs = 12.5, bh2 = 24, gap = 6;
-    ctx.save(); ctx.font = '400 ' + bs + 'px ' + F_UI;
-    const ws = buffs.map(b => ctx.measureText(b.t).width + 22);
-    ctx.restore();
-    let total = ws.reduce((a, b) => a + b, 0) + gap * (buffs.length - 1);
+    const gap = 6;
+    const sps = buffs.map(b => getChipSprite(b.c, b.t));
+    let total = gap * (sps.length - 1);
+    for(let i=0;i<sps.length;i++) total += sps[i].adv;
     let x = cx - total / 2;
     const y = H - safeB - 22;
-    for(let i=0;i<buffs.length;i++){
-      fillRR(ctx, x, y - bh2/2, ws[i], bh2, 12, buffs[i].c, 'rgba(255,255,255,0.9)', 1.5);
-      drawText(buffs[i].t, x + ws[i] / 2, y + 0.5, { size: bs, weight: 700, font: F_UI, fill: '#fff' });
-      x += ws[i] + gap;
+    for(let i=0;i<sps.length;i++){
+      ctx.drawImage(sps[i].c, x - 1, y - 12 - 2);
+      x += sps[i].adv + gap;
     }
   }
 }
@@ -1793,13 +2253,13 @@ function titleLayout(){
   const btnCY = land ? H * 0.765 : H * 0.60;
   const start = { x: cx - btnW / 2, y: btnCY - btnH / 2, w: btnW, h: btnH, cx, cy: btnCY, r: btnH / 2 };
   const howY = land ? H - safeB - 22 : H * 0.742;
-  const howW = Math.min(W * 0.88, 380);
+  const howW = Math.min(W * 0.9, 480);
   const howH = land ? 30 : 78;
   const how = { x: cx - howW / 2, y: howY - howH / 2, w: howW, h: howH };
   return { land, cx, logoSize, ly, subY, bestY, start, how, howY };
 }
-function drawTitleUI(){
-  const L = titleLayout();
+// title hero art (glow / ribbon / logo / pills / how-to) — baked once into a full-screen canvas
+function paintTitleArt(L){
   const land = L.land;
   // soft light behind the logo for readability
   const rg = ctx.createRadialGradient(L.cx, L.ly, 10, L.cx, L.ly, Math.max(W, H) * 0.42);
@@ -1845,39 +2305,18 @@ function drawTitleUI(){
   fillRR(ctx, L.cx - bpw / 2, L.bestY - bph / 2, bpw, bph, bph / 2, 'rgba(255,253,247,0.9)', 'rgba(255,255,255,0.98)', 1.5);
   drawText(bTxt, L.cx - bpw / 2 + bSize * 0.9, L.bestY + 1, { size: bSize * 0.62, weight: 700, font: F_UI, align: 'left', fill: '#7d6a4a' });
   drawText(bNum, L.cx + bpw / 2 - bSize * 0.9, L.bestY + 1, { size: bSize, font: F_TITLE, align: 'right', fill: '#e0561f' });
-  // start button
-  const st = L.start;
-  const pulse = 1 + 0.022 * Math.sin(timeNow * 3.4);
-  ctx.save();
-  ctx.translate(st.cx, st.cy); ctx.scale(pulse, pulse);
-  const sy = 5;
-  fillRR(ctx, -st.w/2, -st.h/2 + sy, st.w, st.h, st.r, 'rgba(120,30,40,0.28)');
-  const bg = ctx.createLinearGradient(0, -st.h/2, 0, st.h/2);
-  bg.addColorStop(0, '#ff9a45'); bg.addColorStop(0.55, '#ff5d55'); bg.addColorStop(1, '#ff3d72');
-  fillRR(ctx, -st.w/2, -st.h/2, st.w, st.h, st.r, bg, '#ffffff', 3.5);
-  fillRR(ctx, -st.w/2 + 8, -st.h/2 + 5, st.w - 16, st.h * 0.3, st.r * 0.6, 'rgba(255,255,255,0.22)');
-  // play triangle
-  const triS = st.h * 0.3;
-  const txtSize = clamp(U * 0.072, 22, 32);
-  ctx.save(); ctx.font = '400 ' + txtSize + 'px ' + F_TITLE; const tw2 = ctx.measureText('시작하기').width; ctx.restore();
-  const totalW = triS * 1.5 + tw2;
-  const tx0 = -totalW / 2;
-  ctx.beginPath(); ctx.moveTo(tx0 + triS * 0.15, -triS); ctx.lineTo(tx0 + triS * 1.35, 0); ctx.lineTo(tx0 + triS * 0.15, triS); ctx.closePath();
-  ctx.fillStyle = '#ffffff'; ctx.fill();
-  drawText('시작하기', tx0 + triS * 1.5 + tw2 / 2, 2, { size: txtSize, font: F_TITLE, fill: '#ffffff', stroke: 'rgba(150,30,50,0.35)', strokeW: 3 });
-  ctx.restore();
   // how-to card
   const ho = L.how;
   fillRR(ctx, ho.x, ho.y, ho.w, ho.h, ho.h > 40 ? 20 : 15, 'rgba(255,253,247,0.82)', 'rgba(255,255,255,0.95)', 1.5);
   if(land){
     const ty = L.howY + 1;
-    const txt = '손가락으로 그어 베기  ·  3콤보 이상 도전  ·  폭탄은 피하기!';
+    const txt = '손가락으로 그어 베기 · 3콤보 도전 · 폭탄은 피하기 · 놓치면 목숨 -1!';
     drawText(txt, L.cx, ty, { size: clamp(U * 0.037, 12.5, 15), weight: 700, font: F_UI, fill: '#3c4f68' });
   } else {
     const ty1 = L.howY - 17, ty2 = L.howY + 17;
     // line 1: cyan slash icon + text
     const s1 = '손가락으로 그어 베기 · 3콤보 이상 도전!';
-    const s2 = '폭탄은 치면 안 돼요! 실드로 막아요';
+    const s2 = '폭탄은 치면 안 돼요 · 놓치면 목숨 -1';
     const fs = clamp(U * 0.043, 14, 18);
     ctx.save(); ctx.font = '700 ' + fs + 'px ' + F_UI;
     const w1 = ctx.measureText(s1).width, w2 = ctx.measureText(s2).width; ctx.restore();
@@ -1895,6 +2334,19 @@ function drawTitleUI(){
     ctx.strokeStyle = '#5d4630'; ctx.lineWidth = 2.5; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(x0 + ic * 1.2, ty2 - ic * 0.55); ctx.quadraticCurveTo(x0 + ic * 1.5, ty2 - ic * 1.0, x0 + ic * 1.75, ty2 - ic * 0.7); ctx.stroke();
     ctx.beginPath(); ctx.arc(x0 + ic * 1.78, ty2 - ic * 0.72, ic * 0.24, 0, TAU); ctx.fillStyle = '#ffb320'; ctx.fill();
     drawText(s2, x0 + ic * 1.9, ty2 + 2, { size: fs, weight: 700, font: F_UI, align: 'left', fill: '#2c425e' });
+  }
+}
+function drawTitleUI(){
+  if(!titleHeroCanvas || titleBest !== best) bakeTitle();
+  ctx.drawImage(titleHeroCanvas, 0, 0);
+  const L = titleLayout();
+  const st = L.start;
+  if(titleStartSpr){
+    const pulse = 1 + 0.022 * Math.sin(timeNow * 3.4);
+    ctx.save();
+    ctx.translate(st.cx, st.cy); ctx.scale(pulse, pulse);
+    ctx.drawImage(titleStartSpr.c, -titleStartSpr.halfW, -titleStartSpr.halfH);
+    ctx.restore();
   }
   drawRoundBtn(ui.muteTitle, muted ? 'mute' : 'sound');
 }
@@ -1922,7 +2374,8 @@ function pauseLayout(){
   const title = { x: x + 32, y: y + ch * 0.5 + 60 - bh / 2, w: bw, h: bh };
   return { cw, ch, x, y, resume, title };
 }
-function drawOverUI(){
+// game-over card art — baked once into a full-screen overlay canvas when the run ends
+function paintOverArt(){
   if(!G) return;
   const L = overLayout();
   ctx.fillStyle = 'rgba(20,14,40,0.52)'; ctx.fillRect(0, 0, W, H);
@@ -1967,7 +2420,8 @@ function drawOverUI(){
   fillRR(ctx, t.x, t.y, t.w, t.h, 16, '#eef4fb', '#d7e5f5', 1.5);
   drawText('타이틀', t.x + t.w/2, t.y + t.h/2 + 1, { size: 17, font: F_TITLE, fill: '#35506f' });
 }
-function drawPauseUI(){
+// pause card art — baked once into a full-screen overlay canvas when paused
+function paintPauseArt(){
   const L = pauseLayout();
   ctx.fillStyle = 'rgba(20,14,40,0.5)'; ctx.fillRect(0, 0, W, H);
   fillRR(ctx, L.x, L.y + 5, L.cw, L.ch, 24, 'rgba(20,12,30,0.35)');
@@ -2017,8 +2471,8 @@ function render(){
   } else if(G && (state === 'playing' || state === 'paused' || state === 'over')){
     drawHUD();
     drawBanner();
-    if(state === 'over') drawOverUI();
-    else if(state === 'paused') drawPauseUI();
+    if(state === 'over'){ if(overlayCanvas && overlayKind === 'over') ctx.drawImage(overlayCanvas, 0, 0); }
+    else if(state === 'paused'){ if(overlayCanvas && overlayKind === 'paused') ctx.drawImage(overlayCanvas, 0, 0); }
   }
 }
 
@@ -2070,7 +2524,10 @@ function onMove(e){
   let evs = null;
   try{ if(e.getCoalescedEvents){ evs = e.getCoalescedEvents(); } }catch(_){ evs = null; }
   if(!evs || !evs.length) evs = [e];
-  for(let k=0;k<evs.length;k++){
+  // iPad Pro reports 120Hz coalesced moves — only process the newest few per event
+  let k0 = 0;
+  if(evs.length > 4) k0 = evs.length - 4;
+  for(let k=k0;k<evs.length;k++){
     const ev = evs[k];
     const p = { x: ev.clientX, y: ev.clientY };
     const last = swipe.pts[swipe.pts.length - 1];
@@ -2080,7 +2537,7 @@ function onMove(e){
     if(dist < 1.1) continue;
     const np = { x: p.x, y: p.y, t: now };
     swipe.pts.push(np);
-    if(swipe.pts.length > 22) swipe.pts.shift();
+    if(swipe.pts.length > TRAIL_PTS) swipe.pts.shift();
     if(Math.random() < 0.45) addTrailSpark(p.x, p.y);
     testSlice(last.x, last.y, p.x, p.y, now);
   }
@@ -2094,7 +2551,7 @@ function onUp(e){
   swipe = null;
 }
 function addTrailSpark(x, y){
-  if(sparks.length >= (lowFx ? 110 : 170)) return;
+  if(sparks.length >= SPARK_CAP) return;
   const hot = (G && G.feverT > 0);
   const slow = G && G.slowT > 0;
   sparks.push({
@@ -2113,8 +2570,9 @@ function testSlice(x1, y1, x2, y2, now){
   if(speed < 0.14) return;
   if(!swipe.started){
     swipe.started = true;
+    swipe.lastWhoosh = now;
     sfx('whoosh', 0.95);
-  } else if(now - swipe.lastWhoosh > 0.17){
+  } else if(now - swipe.lastWhoosh >= 0.14){
     swipe.lastWhoosh = now;
     sfx('whoosh', 0.5);
   }
@@ -2150,7 +2608,7 @@ function onKey(e){
 }
 function onVisibility(){
   if(document.hidden){
-    if(state === 'playing' && G && G.dying <= 0){ state = 'paused'; swipe = null; }
+    if(state === 'playing' && G && G.dying <= 0){ state = 'paused'; swipe = null; bakeOverlay('paused'); }
     pauseAudioForHide();
   } else {
     lastNow = performance.now();
@@ -2171,7 +2629,15 @@ function frame(nowMs){
   _fpsFrames++; _fpsAcc += rawDt;
   if(_fpsAcc >= 0.5){ fps = _fpsFrames / _fpsAcc; _fpsFrames = 0; _fpsAcc = 0; }
   update(rawDt);
+  const _r0 = performance.now();
   render();
+  const _rd = performance.now() - _r0;
+  if(_rd < 200){
+    _renderTotal += _rd; _renderMsN++;
+    if(_renderMsN > 600){ _renderTotal *= 0.5; _renderMsN = Math.round(_renderMsN * 0.5); }
+    _renderMsAvg = _renderTotal / Math.max(1, _renderMsN);
+    if(_rd > _renderPeak) _renderPeak = _rd;
+  }
 }
 function boot(){
   best = parseInt(readStr('blade_best') || '0', 10) || 0;
@@ -2181,6 +2647,7 @@ function boot(){
   initAudio();
   attractT = 0.4;
   loadGameFonts(function(){
+    bakeAll();   // re-bake sprite text with the real game fonts
     lastNow = performance.now();
     if(!rafId) rafId = requestAnimationFrame(frame);
   });
@@ -2211,6 +2678,7 @@ window.__BLADE = {
   get wavePhase(){ return G ? G.wavePhase : ''; },
   get combo(){ return G ? G.combo : 0; },
   get maxCombo(){ return G ? G.maxCombo : 0; },
+  get missCount(){ return G ? (G.missCount || 0) : 0; },
   get feverT(){ return G ? G.feverT : 0; },
   get feverGauge(){ return G ? G.feverGauge : 0; },
   get feverFade(){ return feverFade; },
@@ -2224,6 +2692,9 @@ window.__BLADE = {
   get drops(){ return drops.length; },
   get sparks(){ return sparks.length; },
   get fps(){ return Math.round(fps * 10) / 10; },
+  get renderMs(){ return Math.round(_renderMsAvg * 1000) / 1000; },
+  get renderPeak(){ return Math.round(_renderPeak * 1000) / 1000; },
+  get spriteCache(){ return TEXT_CACHE.size; },
   get width(){ return W; },
   get height(){ return H; },
   get dpr(){ return DPR; },
@@ -2249,7 +2720,10 @@ window.__BLADE = {
   qaBossTime: function(t){ if(G && G.boss) G.boss.t = t; },
   qaKill: function(){ if(G && G.lives > 0){ G.lives = 0; G.dying = 0.15; } },
   qaSkipDying: function(){ if(G) G.dying = 0.02; },
-  qaSetScore: function(n){ if(G) G.score = n; }
+  qaSetScore: function(n){ if(G) G.score = n; },
+  qaResetRenderPeak: function(){ _renderPeak = 0; },
+  // synchronous render-cost bench (used by automated perf checks)
+  qaBench: function(n){ n = n || 30; const t0 = performance.now(); for(let i=0;i<n;i++) render(); return (performance.now() - t0) / n; }
 };
 
 boot();
