@@ -94,9 +94,20 @@ function loadGameFonts(done){
    sound, unlocked one at a time instead of many play()+pause() calls in one tap. */
 const SFX_NAMES = ['whoosh','slice','combo','boom','taiko','fever','item','nova','block','wave','over','ui','daruma'];
 const SFX_VOL = { whoosh:.30, slice:.55, combo:.62, boom:.72, taiko:.50, fever:.66, item:.58, nova:.66, block:.62, wave:.52, over:.66, ui:.30, daruma:.58 };
-const SFX_GAP = { whoosh:140, slice:26, combo:70, boom:140, taiko:45, fever:140, item:70, nova:140, block:100, wave:90, over:220, ui:40, daruma:70 };
-const MAX_CONCURRENT_SFX = 6;
+// Same-effect sounds never retrigger faster than 45ms, and the swipe whoosh holds a 180ms cooldown.
+// Rapid retriggers on iOS keep the audio thread busy and show up as small main-thread hitches.
+const SFX_GAP = { whoosh:180, slice:45, combo:70, boom:140, taiko:45, fever:140, item:70, nova:140, block:100, wave:90, over:220, ui:45, daruma:70 };
+const SFX_MIN_GAP = 45;
+const MAX_CONCURRENT_SFX = 4;
+const RESUME_THROTTLE_MS = 500;
 let activeSrc = 0;
+const activeEnds = [];   // end timestamps of the sounds currently playing (robust even if onended never fires)
+function pruneActive(){
+  let w = 0;
+  for(let i=0;i<activeEnds.length;i++){ if(activeEnds[i] > audioClock) activeEnds[w++] = activeEnds[i]; }
+  activeEnds.length = w; activeSrc = w;
+}
+let lastResumeAt = -1e9;
 const SFX_CORE = ['whoosh','slice','combo','boom','ui'];
 const SFX_LAST = {};
 const SFX = {};
@@ -143,6 +154,7 @@ function initElementAudio(){
 function webAudioFallback(){
   if(audioMode !== 'webaudio') return;
   wDead = true;
+  activeSrc = 0; activeEnds.length = 0;
   try{ if(actx && actx.close) actx.close(); }catch(e){}
   actx = null;
   initElementAudio();
@@ -183,34 +195,50 @@ function initAudio(){
   }
   initElementAudio();
 }
+// True when the WebAudio context can take a new source right now. iOS can stay 'suspended' for a tick
+// after resume(), so sounds scheduled right after the unlocking gesture are allowed through briefly.
+function audioCanPlay(){
+  if(!actx || wDead) return false;
+  const st = actx.state;
+  if(st === 'running') return true;
+  if(st === 'closed') return false;
+  return unlocked && (audioClock - lastResumeAt) < 250;
+}
 function sfx(name, vol){
   if(muted || !audioReady || !unlocked) return;
   const s = SFX[name];
   if(audioMode !== 'webaudio' && !s) return;
   const now = audioClock;
-  if(now - (SFX_LAST[name] || -1e9) < (SFX_GAP[name] || 40)) return;
+  const gap = Math.max(SFX_MIN_GAP, SFX_GAP[name] || 0);
+  if(now - (SFX_LAST[name] || -1e9) < gap) return;
   SFX_LAST[name] = now;
   const v = clamp((SFX_VOL[name] || 0.5) * (vol == null ? 1 : vol), 0, 1);
   if(audioMode === 'webaudio'){
-    if(!actx || wDead) return;
+    // While the context is suspended (backgrounded, interrupted, paused) a new source would queue up
+    // and all start at once later — drop the sound instead of touching the audio thread.
+    if(!audioCanPlay()) return;
+    pruneActive();
     if(activeSrc >= MAX_CONCURRENT_SFX) return;
     const buf = wbuf[name];
     if(!buf){ if(!wload[name]) loadBuf(name).catch(webAudioFallback); return; }
+    let src = null, g = null;
     try{
-      const src = actx.createBufferSource(); src.buffer = buf;
-      const g = actx.createGain(); g.gain.value = v;
+      src = actx.createBufferSource(); src.buffer = buf;
+      g = actx.createGain(); g.gain.value = v;
       src.connect(g); g.connect(actx.destination);
-      activeSrc++;
-      src.onended = function(){ activeSrc = Math.max(0, activeSrc - 1); try{ src.disconnect(); g.disconnect(); }catch(e){} };
+      src.onended = function(){ try{ src.disconnect(); g.disconnect(); }catch(e){} };
       src.start(0);
-    }catch(e){ activeSrc = Math.max(0, activeSrc - 1); }
+      activeEnds.push(audioClock + Math.max(60, ((buf.duration || 0.3) * 1000 + 40)));
+      activeSrc = activeEnds.length;
+    }catch(e){ try{ if(src) src.disconnect(); if(g) g.disconnect(); }catch(_){} }
     return;
   }
   const a = s.list[0];
   if(!a || (!a.paused && !a.ended)) return;
   try{
     a.volume = v;
-    if(!a.ended && a.currentTime > 0.02) a.currentTime = 0;
+    // only rewind when the element has actually moved on; assigning currentTime on every tap is a main-thread stall on iOS
+    if(!a.ended && a.currentTime > 0) a.currentTime = 0;
     const pr = a.play();
     if(pr && pr.catch) pr.catch(()=>{});
   }catch(e){}
@@ -218,12 +246,21 @@ function sfx(name, vol){
 function unlockAudio(){
   if(!audioReady) return;
   if(audioMode === 'webaudio'){
-    if(!actx) return;
-    if(actx.state !== 'running'){ try{ const pr = actx.resume(); if(pr && pr.catch) pr.catch(()=>{}); }catch(e){} }
+    if(!actx || wDead) return;
     if(!unlocked){
       unlocked = true;
+      if(actx.state !== 'running'){
+        lastResumeAt = audioClock;
+        try{ const pr = actx.resume(); if(pr && pr.catch) pr.catch(()=>{}); }catch(e){}
+      }
       try{ const b = actx.createBuffer(1, 1, 22050); const s = actx.createBufferSource(); s.buffer = b; s.connect(actx.destination); s.start(0); }catch(e){}
+      return;
     }
+    // unlocked already: never resume() on every touch — at most once per throttle window
+    if(actx.state === 'running') return;
+    if(audioClock - lastResumeAt < RESUME_THROTTLE_MS) return;
+    lastResumeAt = audioClock;
+    try{ const pr = actx.resume(); if(pr && pr.catch) pr.catch(()=>{}); }catch(e){}
     return;
   }
   if(!unlocked){
@@ -238,10 +275,10 @@ function toggleMute(){
   writeStr('blade_muted', muted ? '1' : '0');
 }
 function pauseAudioForHide(){
-  if(audioMode === 'webaudio'){ try{ if(actx && actx.state === 'running' && actx.suspend) actx.suspend(); }catch(e){} }
+  if(audioMode === 'webaudio'){ try{ if(actx && actx.state === 'running' && actx.suspend) actx.suspend(); }catch(e){} activeSrc = 0; activeEnds.length = 0; }
 }
 function resumeAudioFromHide(){
-  if(audioMode === 'webaudio'){ try{ if(actx && unlocked && !muted && actx.state === 'suspended'){ const pr = actx.resume(); if(pr && pr.catch) pr.catch(()=>{}); } }catch(e){} }
+  if(audioMode === 'webaudio'){ try{ if(actx && unlocked && !muted && actx.state === 'suspended'){ lastResumeAt = audioClock; const pr = actx.resume(); if(pr && pr.catch) pr.catch(()=>{}); } }catch(e){} }
 }
 
 /* ───────────────────────────── state & layout globals ───────────────────────────── */
@@ -256,8 +293,11 @@ let banner = null;
 let swipe = null;
 let trails = [];
 let halves = [], drops = [], sparks = [], rings = [], popups = [], petals = [], hotPetals = [], attract = [];
+// free lists for the fx objects above — a slice reuses these instead of allocating ~30 short-lived objects
+const _poolHalves = [], _poolDrops = [], _poolSparks = [], _poolRings = [], _poolPopups = [];
 let attractT = 0;
-let ui = { muteTitle:null, muteGame:null, pause:null };
+let ui = { muteTitle:null, fullTitle:null, muteGame:null, pause:null, full:null };
+let toast = null, fsToastShown = false, lastComboBannerMs = -1e9;
 const OVERSCAN = 24;
 const FEVER_MAX = 12;
 const FEVER_DUR = 8.5;
@@ -307,12 +347,26 @@ function computeHudUI(){
   const top = safeT + 8;
   const r = 16;
   ui.muteTitle = { x: W - 14 - 17, y: safeT + 26, r: 17, hit: 28 };
+  ui.fullTitle = { x: ui.muteTitle.x - 44, y: ui.muteTitle.y, r: 17, hit: 28 };
   ui.muteGame  = { x: W - 14 - r, y: top + 52, r: r, hit: 27 };
-  ui.pause     = { x: W - 14 - r - 42, y: top + 52, r: r, hit: 27 };
+  ui.pause     = { x: ui.muteGame.x - 42, y: top + 52, r: r, hit: 27 };
+  ui.full      = { x: ui.pause.x - 42, y: top + 52, r: r, hit: 27 };
+}
+// Visual viewport is the area the user actually sees (no Safari toolbars / address bar).
+// Fall back to innerWidth/innerHeight where visualViewport is missing or zoomed.
+function viewportSize(){
+  let w = window.innerWidth || 390, h = window.innerHeight || 844;
+  try{
+    const vv = window.visualViewport;
+    if(vv && vv.width > 50 && vv.height > 50 && Math.abs((vv.scale || 1) - 1) < 0.01){
+      w = vv.width; h = vv.height;
+    }
+  }catch(e){}
+  return { w: Math.max(280, Math.round(w)), h: Math.max(320, Math.round(h)) };
 }
 function resize(){
-  const nw = Math.max(280, window.innerWidth || 390);
-  const nh = Math.max(320, window.innerHeight || 844);
+  const vs = viewportSize();
+  const nw = vs.w, nh = vs.h;
   touchMode = touchMode || isTouchDevice();
   lowFx = isTouchDevice();
   // DPR is fixed to 1 on every device: the canvas is baked 1:1 with CSS pixels so the
@@ -332,6 +386,81 @@ function resize(){
   computeHudUI();
   bakeBg();
   bakeAll();
+}
+
+/* ───────────────────────────── fullscreen & toast ───────────────────────────── */
+function fsElement(){
+  return document.fullscreenElement || document.webkitFullscreenElement || document.webkitCurrentFullScreenElement || document.mozFullScreenElement || document.msFullscreenElement || null;
+}
+function fsRequestFn(el){
+  return el.requestFullscreen || el.webkitRequestFullscreen || el.webkitRequestFullScreen || el.mozRequestFullScreen || el.msRequestFullscreen || null;
+}
+function fsExitFn(){
+  return document.exitFullscreen || document.webkitExitFullscreen || document.webkitCancelFullScreen || document.mozCancelFullScreen || document.msExitFullscreen || null;
+}
+function showToast(l1, l2, dur){
+  const fs1 = clamp(U * 0.041, 13.5, 17), fs2 = clamp(U * 0.033, 11.5, 14);
+  const font1 = '700 ' + fs1 + 'px ' + F_UI, font2 = '700 ' + fs2 + 'px ' + F_UI;
+  const w1 = measureOff(l1, font1), w2 = l2 ? measureOff(l2, font2) : 0;
+  const padX = 18, padY = 11, gap = l2 ? 5 : 0;
+  const w = Math.ceil(Math.max(w1, w2)) + padX * 2;
+  const h = Math.ceil(fs1 * 1.25 + gap + (l2 ? fs2 * 1.25 : 0)) + padY * 2;
+  const c = makeCanvas(w, h); const x = c.getContext('2d');
+  swapCtx(x, () => {
+    fillRR(ctx, 1, 1, w - 2, h - 2, Math.min(20, h / 2), 'rgba(22,28,44,0.9)', 'rgba(255,255,255,0.55)', 1.5);
+    drawText(l1, w / 2, padY + fs1 * 0.62, { size: fs1, weight: 700, font: F_UI, fill: '#fffdf4' });
+    if(l2) drawText(l2, w / 2, padY + fs1 * 1.25 + gap + fs2 * 0.62, { size: fs2, weight: 700, font: F_UI, fill: '#ffe27a' });
+  });
+  const fit = w > W - 16 ? (W - 16) / w : 1;
+  toast = { c, w, h, t: 0, dur: dur || 3.4, fit };
+}
+function showFsToast(l1, l2){
+  if(fsToastShown) return;
+  fsToastShown = true;
+  showToast(l1, l2, 3.6);
+}
+function toggleFullscreen(){
+  try{
+    if(fsElement()){
+      const ex = fsExitFn();
+      if(ex){ const pr = ex.call(document); if(pr && pr.then) pr.then(null, function(){}); }
+      return;
+    }
+    const el = document.documentElement;
+    const req = fsRequestFn(el);
+    if(req){
+      let pr;
+      try{ pr = req.call(el, { navigationUI: 'hide' }); }
+      catch(e){ pr = req.call(el); }
+      if(pr && pr.then){
+        pr.then(null, function(){
+          showFsToast('전체화면을 열 수 없어요', '홈 화면에 추가하면 꽉 차게 열려요');
+        });
+      }
+      return;
+    }
+  }catch(e){}
+  // iPhone Safari has no Fullscreen API — explain once how to get a full-screen view instead
+  showFsToast('이 브라우저는 전체화면 버튼이 없어요', '공유 → 홈 화면에 추가하면 꽉 차게 열려요');
+}
+function drawToast(){
+  if(!toast) return;
+  const k = toast.t / toast.dur;
+  let al = 1;
+  if(toast.t < 0.16) al = toast.t / 0.16;
+  else if(k > 0.84) al = clamp((1 - k) / 0.16, 0, 1);
+  const y = H - safeB - (state === 'playing' ? 104 : 34);
+  ctx.save();
+  ctx.globalAlpha = al;
+  ctx.translate(W / 2, y);
+  if(toast.fit && toast.fit !== 1) ctx.scale(toast.fit, toast.fit);
+  ctx.drawImage(toast.c, -toast.w / 2, -toast.h / 2);
+  ctx.restore();
+}
+function resizeSoon(){
+  resize();
+  setTimeout(resize, 90);
+  setTimeout(resize, 320);
 }
 
 /* ───────────────────────────── drawing helpers ───────────────────────────── */
@@ -416,6 +545,97 @@ function blitText(text, x, y, o){
   }
   return sp;
 }
+/* ───────────────────────────── numeric glyph strips ─────────────────────────────
+   Score popups and the score/combo HUD change on every slice. Baking a fresh text canvas for each
+   new number during gameplay caused a visible hitch, so digits (+ , X !) are pre-baked per text
+   style into one strip and blitted 1:1; any text outside the strip falls back to blitText. */
+const GLYPH_CHARS = '0123456789+,X!';
+const GLYPH_ATLAS = new Map();
+const STYLE_CACHE = new Map();
+function glyphStyleKey(o){
+  return (o.weight || 400) + '|' + o.size + '|' + (o.font || F_UI) + '|' + (o.fill || '') + '|' + (o.stroke || '') + '|' + (o.strokeW || 0) + '|' + (o.shadow || '') + '|' + (o.shx || 0) + '|' + (o.shy == null ? 'd' : o.shy);
+}
+function getGlyphAtlas(o){
+  const key = glyphStyleKey(o);
+  let a = GLYPH_ATLAS.get(key);
+  if(a) return a;
+  const weight = o.weight || 400, font = o.font || F_UI, size = o.size, sw = o.strokeW || 0;
+  const fontStr = weight + ' ' + size + 'px ' + font;
+  // each glyph sits in a cell with stroke padding (padX) around its natural advance, so blitting
+  // cell-by-cell keeps the exact kerning/advance of normal text rendering
+  const padX = Math.ceil(sw / 2) + 2;
+  const padY = Math.ceil(size * 0.22 + sw + 4);
+  const h = Math.max(2, Math.ceil(size * 1.35 + padY * 2));
+  const adv = [], sx = [], cw = []; let total = 0;
+  for(let i=0;i<GLYPH_CHARS.length;i++){
+    const tw = measureOff(GLYPH_CHARS[i], fontStr);
+    const w = Math.max(2, Math.ceil(tw) + padX * 2);
+    adv.push(tw); sx.push(total); cw.push(w); total += w;
+  }
+  const c = makeCanvas(total, h);
+  const x = c.getContext('2d');
+  x.font = fontStr; x.textAlign = 'left'; x.textBaseline = 'middle'; x.lineJoin = 'round';
+  const cy = h / 2;
+  for(let i=0;i<GLYPH_CHARS.length;i++){
+    const ch = GLYPH_CHARS[i], gx = sx[i] + padX;
+    if(o.shadow){ x.fillStyle = o.shadow; x.fillText(ch, gx + (o.shx || 0), cy + (o.shy != null ? o.shy : Math.max(2, size * 0.06))); }
+    if(o.stroke && sw > 0){ x.strokeStyle = o.stroke; x.lineWidth = sw; x.strokeText(ch, gx, cy); }
+    x.fillStyle = o.fill || '#fff';
+    x.fillText(ch, gx, cy);
+  }
+  const map = {};
+  for(let i=0;i<GLYPH_CHARS.length;i++) map[GLYPH_CHARS[i]] = i;
+  a = { c, h, adv, sx, cw, padX, map };
+  if(GLYPH_ATLAS.size > 80) GLYPH_ATLAS.clear();
+  GLYPH_ATLAS.set(key, a);
+  return a;
+}
+// draws text from the 1:1 glyph strip; returns drawn width, or -1 (nothing drawn) when a char is missing
+function drawGlyphRun(text, x, y, o, align){
+  const a = getGlyphAtlas(o);
+  let w = 0;
+  for(let i=0;i<text.length;i++){ const k = a.map[text[i]]; if(k == null) return -1; w += a.adv[k]; }
+  let pen;
+  if(align === 'left') pen = x;
+  else if(align === 'right') pen = x - w;
+  else pen = x - w / 2;
+  const dy = Math.round(y - a.h / 2);
+  for(let i=0;i<text.length;i++){
+    const k = a.map[text[i]];
+    ctx.drawImage(a.c, a.sx[k], 0, a.cw[k], a.h, Math.round(pen) - a.padX, dy, a.cw[k], a.h);
+    pen += a.adv[k];
+  }
+  return w;
+}
+// cached text styles for the gameplay HUD / popups (rebuilt per layout in bakeSprites)
+const POPUP_COLORS = ['#ffffff', '#ffe27a', '#bfeaff', '#ffb0b0', '#a8e2ff', '#ffc4de', '#d6c8ff', '#ffeaa6'];
+function popupStyle(color, big){
+  const key = 'popup|' + color + '|' + (big ? 'b' : 's');
+  let o = STYLE_CACHE.get(key);
+  if(!o){
+    const size = big ? clamp(U * 0.075, 22, 32) : clamp(U * 0.054, 16, 23);
+    o = { size, font: F_TITLE, fill: color, stroke: 'rgba(40,30,30,0.55)', strokeW: size * 0.2 };
+    STYLE_CACHE.set(key, o);
+  }
+  return o;
+}
+function hudStyles(){
+  let s = STYLE_CACHE.get('hud');
+  if(s) return s;
+  const sSize = clamp(U * 0.102, 30, 46);
+  const sz = clamp(U * 0.068, 20, 30);
+  const score = { size: sSize, font: F_TITLE, fill: '#ffffff', stroke: '#1d3457', strokeW: sSize * 0.15, shadow: 'rgba(20,24,40,0.28)', shy: 2.5 };
+  const comboHot = { size: sz, font: F_TITLE, fill: '#ff6aa8', stroke: '#ffffff', strokeW: sz * 0.22, shadow: 'rgba(70,34,10,0.4)', shy: 2 };
+  const comboCool = { size: sz, font: F_TITLE, fill: '#ff9d1e', stroke: '#ffffff', strokeW: sz * 0.22, shadow: 'rgba(70,34,10,0.4)', shy: 2 };
+  s = {
+    score, scoreTail: Object.assign({ align: 'left' }, score),
+    comboHot, comboCool,
+    comboHotTail: Object.assign({ align: 'left', fill: comboHot.fill }, comboHot),
+    comboCoolTail: Object.assign({ align: 'left', fill: comboCool.fill }, comboCool)
+  };
+  STYLE_CACHE.set('hud', s);
+  return s;
+}
 let SPR = {};
 let titleHeroCanvas = null, titleStartSpr = null, titleBest = -1;
 let overlayCanvas = null, overlayKind = null;
@@ -423,6 +643,8 @@ let overlayCanvas = null, overlayKind = null;
 function bakeAll(){
   TEXT_CACHE.clear();
   MEASURE_CACHE.clear();
+  GLYPH_ATLAS.clear();
+  STYLE_CACHE.clear();
   bakeSprites();
   bakeFeverFx();
   bakeTitle();
@@ -981,6 +1203,7 @@ function bakeSprites(){
     for(const r of [16, 17]){
       S.buttons[r + '|sound'] = mkB(r, 'sound');
       S.buttons[r + '|mute'] = mkB(r, 'mute');
+      S.buttons[r + '|full'] = mkB(r, 'full');
       if(r === 16) S.buttons[r + '|pause'] = mkB(r, 'pause');
     }
   }
@@ -1018,6 +1241,15 @@ function bakeSprites(){
   S.dropSprites = new Map();
   S.bannerCache = new Map();
   SPR = S;
+  // pre-bake numeric glyph strips so no score popup / HUD number ever bakes a canvas mid-slice
+  for(const col of POPUP_COLORS){ getGlyphAtlas(popupStyle(col, false)); getGlyphAtlas(popupStyle(col, true)); }
+  const hs = hudStyles();
+  getGlyphAtlas(hs.score); getGlyphAtlas(hs.comboHot); getGlyphAtlas(hs.comboCool);
+  // pre-warm the juice drop sprites and the two fixed Korean popups ('놓침!', '안전!')
+  for(const col of DROP_COLORS) getDropSprite(col);
+  getTextSprite('놓침!', Object.assign({ align: 'center' }, popupStyle('#ffb0b0', true)));
+  getTextSprite('안전!', Object.assign({ align: 'center' }, popupStyle('#bfeaff', false)));
+  getTextSprite(' COMBO', hs.comboHotTail); getTextSprite(' COMBO', hs.comboCoolTail);
   titleHeroCanvas = null; titleStartSpr = null; titleBest = -1;
 }
 
@@ -1140,39 +1372,57 @@ function bakeOverlay(kind){
 function addScore(v){ if(G) G.score += Math.max(0, Math.round(v)); }
 function scoreMult(){ return ((G && G.feverT > 0) ? 2 : 1) * ((G && G.doubleT > 0) ? 2 : 1); }
 function addShake(v){ shake = Math.min(22, Math.max(shake, v)); }
+// ── fx object pools: take a recycled object (or allocate once to fill the cap) and push it back when done
+function fxObj(pool){ return pool.length ? pool.pop() : {}; }
+function recycleAt(arr, pool, i){
+  const o = arr[i];
+  const last = arr.length - 1;
+  if(i !== last) arr[i] = arr[last];
+  arr.pop();
+  pool.push(o);
+}
+function clearFx(arr, pool){ while(arr.length) pool.push(arr.pop()); }
 function addRing(x, y, r0, rMax, dur, color, lw){
-  rings.push({ x, y, r0, rMax, dur, t: 0, color, lw: lw || 4 });
-  if(rings.length > RING_CAP) rings.shift();
+  const r = rings.length >= RING_CAP ? rings.shift() : fxObj(_poolRings);
+  r.x = x; r.y = y; r.r0 = r0; r.rMax = rMax; r.dur = dur; r.t = 0; r.color = color; r.lw = lw || 4;
+  rings.push(r);
 }
 function addPopup(text, x, y, color, size){
-  popups.push({ text, x, y, vy: -46, t: 0, dur: 0.75, color: color || '#fff', size: size || 0 });
-  if(popups.length > POPUP_CAP) popups.shift();
+  const p = popups.length >= POPUP_CAP ? popups.shift() : fxObj(_poolPopups);
+  p.text = text; p.x = x; p.y = y; p.vy = -46; p.t = 0; p.dur = 0.75; p.color = color || '#fff'; p.size = size || 0;
+  popups.push(p);
 }
 function sparkBurst(x, y, n, color, spread){
   const cap = SPARK_CAP;
   spread = spread || 1;
+  const col = color || '#fff', szK = U / 390;
   for(let i=0;i<n;i++){
     if(sparks.length >= cap) break;
     const a = Math.random() * TAU, sp = rnd(150, 480) * spread;
-    sparks.push({ x, y, vx: Math.cos(a)*sp, vy: Math.sin(a)*sp, life: rnd(0.22, 0.46), max: 0.46, size: rnd(1.8, 4.2) * (U/390), color: color || '#fff', grav: 220 });
+    const s = fxObj(_poolSparks);
+    s.x = x; s.y = y; s.vx = Math.cos(a)*sp; s.vy = Math.sin(a)*sp; s.life = rnd(0.22, 0.46); s.max = 0.46; s.size = rnd(1.8, 4.2) * szK; s.color = col; s.grav = 220;
+    sparks.push(s);
   }
 }
 function addDrop(x, y, vx, vy, r, color, life, grav){
-  const cap = DROP_CAP;
-  if(drops.length >= cap) drops.shift();
-  drops.push({ x, y, vx, vy, r, color, life: life || rnd(0.45, 0.85), max: 0.9, grav: grav == null ? GRAV*0.85 : grav });
+  const d = drops.length >= DROP_CAP ? drops.shift() : fxObj(_poolDrops);
+  d.x = x; d.y = y; d.vx = vx; d.vy = vy; d.r = r; d.color = color; d.life = life || rnd(0.45, 0.85); d.max = 0.9; d.grav = grav == null ? GRAV*0.85 : grav;
+  drops.push(d);
 }
-function juiceColors(type){
-  switch(type){
-    case 'watermelon': return ['#ff4d6d', '#ff7b8f', '#e8315a'];
-    case 'orange': return ['#ffb03a', '#ff9a1e', '#ffd166'];
-    case 'peach': return ['#ffb3c7', '#ff8fb1', '#ffd9e2'];
-    case 'bamboo': return ['#c9f27a', '#8fd85a', '#f4efb5'];
-    case 'daruma': return ['#ffd24d', '#fff0a8', '#ffb320'];
-    case 'dummy': return ['#e0ae6b', '#c9894a', '#f2d29b'];
-  }
-  return ['#ffffff'];
-}
+// frozen colour tables — no per-slice array literals
+const JUICE_COLS = {
+  watermelon: ['#ff4d6d', '#ff7b8f', '#e8315a'],
+  orange: ['#ffb03a', '#ff9a1e', '#ffd166'],
+  peach: ['#ffb3c7', '#ff8fb1', '#ffd9e2'],
+  bamboo: ['#c9f27a', '#8fd85a', '#f4efb5'],
+  daruma: ['#ffd24d', '#fff0a8', '#ffb320'],
+  dummy: ['#e0ae6b', '#c9894a', '#f2d29b']
+};
+const JUICE_DEFAULT = ['#ffffff'];
+function juiceColors(type){ return JUICE_COLS[type] || JUICE_DEFAULT; }
+// every colour a drop can take (juice, bomb, boss shatter) — all pre-baked at bakeSprites so no first slice bakes one
+const DROP_COLORS = ['#ffb347', '#5c6370', '#ff8a3d', '#c9803a', '#8a4b1a', '#fff3c4'];
+for(const _k in JUICE_COLS){ for(const _c of JUICE_COLS[_k]){ if(DROP_COLORS.indexOf(_c) < 0) DROP_COLORS.push(_c); } }
 function burstJuice(t, ang){
   const cols = juiceColors(t.type);
   const nx = -Math.sin(ang), ny = Math.cos(ang);
@@ -1200,14 +1450,15 @@ function burstJuice(t, ang){
 function createHalves(t, ang){
   const nX = -Math.sin(ang), nY = Math.cos(ang);
   const sep = t.r * 5.2 + 110;
-  if(halves.length > HALVES_CAP - 2) halves.splice(0, halves.length - (HALVES_CAP - 2));
-  for(const sign of [-1, 1]){
-    halves.push({
-      type: t.type, sign, x: t.x, y: t.y, r: t.r,
-      vx: t.vx * 0.45 + nX * sep * sign + rnd(-35, 35),
-      vy: t.vy * 0.45 + nY * sep * sign - 60 + rnd(-35, 35),
-      rot: ang, rotVel: rnd(1.4, 3.4) * sign, t: 0
-    });
+  while(halves.length > HALVES_CAP - 2) _poolHalves.push(halves.shift());
+  for(let k=0;k<2;k++){
+    const sign = k === 0 ? -1 : 1;
+    const h = fxObj(_poolHalves);
+    h.type = t.type; h.sign = sign; h.x = t.x; h.y = t.y; h.r = t.r;
+    h.vx = t.vx * 0.45 + nX * sep * sign + rnd(-35, 35);
+    h.vy = t.vy * 0.45 + nY * sep * sign - 60 + rnd(-35, 35);
+    h.rot = ang; h.rotVel = rnd(1.4, 3.4) * sign; h.t = 0;
+    halves.push(h);
   }
 }
 
@@ -1389,22 +1640,24 @@ function newRun(){
     boss: null, bossCount: 0, dying: 0, novaT: 0, elapsed: 0, missCount: 0, bossBombT: 0,
     targets: []
   };
-  halves.length = 0; drops.length = 0; sparks.length = 0; rings.length = 0; popups.length = 0;
+  clearFx(halves, _poolHalves); clearFx(drops, _poolDrops); clearFx(sparks, _poolSparks); clearFx(rings, _poolRings); clearFx(popups, _poolPopups);
   hotPetals.length = 0; trails.length = 0; attract.length = 0;
-  banner = null; swipe = null; hitstop = 0; flash = 0; shake = 0; feverFade = 0; newBest = false;
+  banner = null; swipe = null; hitstop = 0; flash = 0; shake = 0; feverFade = 0; newBest = false; lastComboBannerMs = -1e9;
 }
 function startGame(){
   newRun();
   state = 'playing';
   lastNow = performance.now();
+  resetDtSmooth();
   sfx('wave', 0.9);
   beginWave(1);
 }
 function goTitle(){
   state = 'title';
+  resetDtSmooth();
   G = null;
-  halves.length = 0; drops.length = 0; sparks.length = 0; rings.length = 0; popups.length = 0;
-  hotPetals.length = 0; trails.length = 0; banner = null; swipe = null;
+  clearFx(halves, _poolHalves); clearFx(drops, _poolDrops); clearFx(sparks, _poolSparks); clearFx(rings, _poolRings); clearFx(popups, _poolPopups);
+  hotPetals.length = 0; trails.length = 0; banner = null; swipe = null; lastComboBannerMs = -1e9;
   hitstop = 0; flash = 0; shake = 0; feverFade = 0; attract.length = 0; attractT = 0.3;
   overlayCanvas = null; overlayKind = null;
   bakeTitle();
@@ -1421,6 +1674,7 @@ function togglePause(){
     state = 'playing';
     overlayCanvas = null; overlayKind = null;
     lastNow = performance.now();
+    resetDtSmooth();
     resumeAudioFromHide();
   }
 }
@@ -1673,7 +1927,11 @@ function sliceTarget(t, ang, mx, my, fromNova){
       const bonus = 50 * n * m;
       addScore(bonus);
       if(G.feverT <= 0) G.feverGauge += 1;
-      setBanner(n + ' COMBO!', '+' + fmt(bonus) + ' 보너스', 'gold', 0.85);
+      // combo banner bakes a new text sprite — at most one every 50ms so a fast chain never bakes in a burst
+      if(audioClock - lastComboBannerMs >= 50){
+        lastComboBannerMs = audioClock;
+        setBanner(n + ' COMBO!', '+' + fmt(bonus) + ' 보너스', 'gold', 0.85);
+      }
       hitstop = Math.max(hitstop, 0.055);
       sfx('combo', Math.min(1, 0.78 + n * 0.05));
       addRing(mx, my, t.r * 0.5, t.r * 2.6, 0.34, '#ffe27a', 5);
@@ -1835,23 +2093,23 @@ function updateWorld(dt){
   for(let i=halves.length-1;i>=0;i--){
     const h = halves[i]; h.t += dt;
     h.x += h.vx * dt; h.y += h.vy * dt; h.vy += grav * 0.82 * dt; h.rot += h.rotVel * dt;
-    if(h.y > H + h.r * 2.8 || h.x < -h.r * 4 || h.x > W + h.r * 4) halves.splice(i, 1);
+    if(h.y > H + h.r * 2.8 || h.x < -h.r * 4 || h.x > W + h.r * 4) recycleAt(halves, _poolHalves, i);
   }
 }
 function updateFx(dt){
-  for(let i=halves.length-1;i>=0;i--){ if(halves[i].t > 3.2) halves.splice(i, 1); }
+  for(let i=halves.length-1;i>=0;i--){ if(halves[i].t > 3.2) recycleAt(halves, _poolHalves, i); }
   for(let i=drops.length-1;i>=0;i--){
     const d = drops[i]; d.life -= dt;
-    if(d.life <= 0){ drops.splice(i, 1); continue; }
+    if(d.life <= 0){ recycleAt(drops, _poolDrops, i); continue; }
     d.x += d.vx * dt; d.y += d.vy * dt; d.vy += d.grav * dt;
   }
   for(let i=sparks.length-1;i>=0;i--){
     const s = sparks[i]; s.life -= dt;
-    if(s.life <= 0){ sparks.splice(i, 1); continue; }
+    if(s.life <= 0){ recycleAt(sparks, _poolSparks, i); continue; }
     s.x += s.vx * dt; s.y += s.vy * dt; s.vy += s.grav * dt;
   }
-  for(let i=rings.length-1;i>=0;i--){ const r = rings[i]; r.t += dt; if(r.t >= r.dur) rings.splice(i, 1); }
-  for(let i=popups.length-1;i>=0;i--){ const p = popups[i]; p.t += dt; p.y += p.vy * dt; p.vy *= Math.max(0, 1 - dt * 2.6); if(p.t >= p.dur) popups.splice(i, 1); }
+  for(let i=rings.length-1;i>=0;i--){ const r = rings[i]; r.t += dt; if(r.t >= r.dur) recycleAt(rings, _poolRings, i); }
+  for(let i=popups.length-1;i>=0;i--){ const p = popups[i]; p.t += dt; p.y += p.vy * dt; p.vy *= Math.max(0, 1 - dt * 2.6); if(p.t >= p.dur) recycleAt(popups, _poolPopups, i); }
   for(let i=hotPetals.length-1;i>=0;i--){
     const p = hotPetals[i]; p.life -= dt; p.x += p.vx * dt; p.y += p.vy * dt; p.rot += p.rotV * dt;
     if(p.life <= 0 || p.x > W + 40 || p.y > H + 40) hotPetals.splice(i, 1);
@@ -2007,10 +2265,11 @@ function drawPopups(){
     const k = p.t / p.dur;
     const sc = p.t < 0.12 ? 0.6 + 0.4 * easeOutBack(p.t / 0.12) : 1;
     const al = k > 0.65 ? clamp(1 - (k - 0.65) / 0.35, 0, 1) : 1;
-    const size = (p.size ? clamp(U * 0.075, 22, 32) : clamp(U * 0.054, 16, 23));
+    const sty = popupStyle(p.color, !!p.size);
     ctx.save();
     ctx.translate(p.x, p.y); ctx.scale(sc, sc); ctx.globalAlpha = al;
-    blitText(p.text, 0, 0, { size, font: F_TITLE, fill: p.color, stroke: 'rgba(40,30,30,0.55)', strokeW: size * 0.2, align: 'center' });
+    // score popups (+1,200) are blitted from the pre-baked digit strip — no canvas bake mid-slice
+    if(drawGlyphRun(p.text, 0, 0, sty, 'center') < 0) blitText(p.text, 0, 0, Object.assign({ align: 'center' }, sty));
     ctx.restore();
   }
 }
@@ -2132,11 +2391,22 @@ function paintRoundBtnArt(c, icon, isMuted){
   } else if(icon === 'pause'){
     ctx.fillRect(c.x - r * 0.34, c.y - r * 0.4, r * 0.25, r * 0.8);
     ctx.fillRect(c.x + r * 0.1, c.y - r * 0.4, r * 0.25, r * 0.8);
+  } else if(icon === 'full'){
+    // ⛶ four corner brackets — fullscreen toggle
+    const k = r * 0.46, arm = r * 0.34;
+    ctx.lineWidth = Math.max(2, r * 0.15); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.beginPath();
+    ctx.moveTo(c.x - k, c.y - k + arm); ctx.lineTo(c.x - k, c.y - k); ctx.lineTo(c.x - k + arm, c.y - k);
+    ctx.moveTo(c.x + k - arm, c.y - k); ctx.lineTo(c.x + k, c.y - k); ctx.lineTo(c.x + k, c.y - k + arm);
+    ctx.moveTo(c.x + k, c.y + k - arm); ctx.lineTo(c.x + k, c.y + k); ctx.lineTo(c.x + k - arm, c.y + k);
+    ctx.moveTo(c.x - k + arm, c.y + k); ctx.lineTo(c.x - k, c.y + k); ctx.lineTo(c.x - k, c.y + k - arm);
+    ctx.stroke();
   }
   ctx.restore();
 }
 function drawRoundBtn(c, icon){
-  const key = c.r + '|' + (icon === 'pause' ? 'pause' : (muted ? 'mute' : 'sound'));
+  if(!c) return;
+  const key = c.r + '|' + (icon === 'pause' ? 'pause' : (icon === 'full' ? 'full' : (muted ? 'mute' : 'sound')));
   const sp = SPR.buttons && SPR.buttons[key];
   if(sp){ ctx.drawImage(sp.c, c.x - sp.half, c.y - sp.half); return; }
 }
@@ -2146,18 +2416,23 @@ function drawHUD(){
   const m = 14;
   // ── score (left)
   blitText('SCORE', m, top + 6, { size: 10.5, weight: 700, font: F_PIX, align: 'left', fill: '#fff8ea', stroke: 'rgba(28,38,58,0.6)', strokeW: 3 });
-  const sSize = clamp(U * 0.102, 30, 46);
-  blitText(fmt(G.score), m, top + 16 + sSize * 0.42, { size: sSize, font: F_TITLE, align: 'left', fill: '#ffffff', stroke: '#1d3457', strokeW: sSize * 0.15, shadow: 'rgba(20,24,40,0.28)', shy: 2.5 });
+  const hst = hudStyles();
+  const sSize = hst.score.size;
+  const scoreStr = fmt(G.score);
+  const scoreY = top + 16 + sSize * 0.42;
+  if(drawGlyphRun(scoreStr, m, scoreY, hst.score, 'left') < 0) blitText(scoreStr, m, scoreY, hst.scoreTail);
   blitText('BEST ' + fmt(best), m, top + 16 + sSize * 0.95, { size: 11, weight: 700, font: F_PIX, align: 'left', fill: '#fff3d8', stroke: 'rgba(28,38,58,0.55)', strokeW: 3 });
   // combo chain under best
   if(G.combo >= 2){
     const cy = top + 16 + sSize * 0.95 + 26;
-    const sz = clamp(U * 0.068, 20, 30);
     const sc = 1 + G.comboPop * 0.32;
     const hot = G.feverT > 0;
+    const cst = hot ? hst.comboHot : hst.comboCool;
     ctx.save();
     ctx.translate(m, cy); ctx.scale(sc, sc);
-    blitText(G.combo + ' COMBO', 0, 0, { size: sz, font: F_TITLE, align: 'left', fill: hot ? '#ff6aa8' : '#ff9d1e', stroke: '#ffffff', strokeW: sz * 0.22, shadow: 'rgba(70,34,10,0.4)', shy: 2 });
+    const cw = drawGlyphRun(String(G.combo), 0, 0, cst, 'left');
+    if(cw >= 0) blitText(' COMBO', cw, 0, hot ? hst.comboHotTail : hst.comboCoolTail);
+    else blitText(G.combo + ' COMBO', 0, 0, hot ? hst.comboHotTail : hst.comboCoolTail);
     ctx.restore();
   }
   // ── hearts + buttons (right)
@@ -2169,6 +2444,7 @@ function drawHUD(){
       ctx.drawImage(i < G.lives ? hp.on : hp.off, hx - hp.half, (top + 15) - hp.half);
     }
   }
+  drawRoundBtn(ui.full, 'full');
   drawRoundBtn(ui.pause, 'pause');
   drawRoundBtn(ui.muteGame, muted ? 'mute' : 'sound');
   // ── wave pill (center)
@@ -2348,6 +2624,7 @@ function drawTitleUI(){
     ctx.drawImage(titleStartSpr.c, -titleStartSpr.halfW, -titleStartSpr.halfH);
     ctx.restore();
   }
+  drawRoundBtn(ui.fullTitle, 'full');
   drawRoundBtn(ui.muteTitle, muted ? 'mute' : 'sound');
 }
 
@@ -2474,6 +2751,7 @@ function render(){
     if(state === 'over'){ if(overlayCanvas && overlayKind === 'over') ctx.drawImage(overlayCanvas, 0, 0); }
     else if(state === 'paused'){ if(overlayCanvas && overlayKind === 'paused') ctx.drawImage(overlayCanvas, 0, 0); }
   }
+  drawToast();
 }
 
 /* ───────────────────────────── input ───────────────────────────── */
@@ -2484,11 +2762,12 @@ function inCircle(p, c){ if(!c) return false; const dx = p.x - c.x, dy = p.y - c
 function onDown(e){
   if(e.cancelable) e.preventDefault();
   if(e.pointerType === 'touch') touchMode = true;
-  unlockAudio();
   audioClock = performance.now();
+  unlockAudio();
   const p = pt(e);
   if(state === 'title'){
     if(inCircle(p, ui.muteTitle)){ toggleMute(); sfx('ui'); return; }
+    if(inCircle(p, ui.fullTitle)){ sfx('ui'); toggleFullscreen(); return; }
     const L = titleLayout();
     if(inRect(p, L.start)){ sfx('ui'); startGame(); return; }
     return;
@@ -2496,6 +2775,7 @@ function onDown(e){
   if(state === 'playing'){
     if(!G || G.dying > 0) return;
     if(inCircle(p, ui.muteGame)){ toggleMute(); return; }
+    if(inCircle(p, ui.full)){ sfx('ui'); toggleFullscreen(); return; }
     if(inCircle(p, ui.pause)){ sfx('ui'); togglePause(); return; }
     if(swipe) return;
     const now = performance.now() / 1000;
@@ -2505,7 +2785,7 @@ function onDown(e){
   }
   if(state === 'paused'){
     const L = pauseLayout();
-    if(inRect(p, L.resume)){ sfx('ui'); togglePause(); return; }
+    if(inRect(p, L.resume)){ togglePause(); sfx('ui'); return; }
     if(inRect(p, L.title)){ sfx('ui'); goTitle(); return; }
     return;
   }
@@ -2554,11 +2834,11 @@ function addTrailSpark(x, y){
   if(sparks.length >= SPARK_CAP) return;
   const hot = (G && G.feverT > 0);
   const slow = G && G.slowT > 0;
-  sparks.push({
-    x, y, vx: rnd(-90, 90), vy: rnd(-90, 90),
-    life: rnd(0.14, 0.3), max: 0.3, size: rnd(1.4, 2.8) * (U / 390),
-    color: hot ? '#ffe27a' : (slow ? '#d6c8ff' : '#b8f4ff'), grav: 40
-  });
+  const s = fxObj(_poolSparks);
+  s.x = x; s.y = y; s.vx = rnd(-90, 90); s.vy = rnd(-90, 90);
+  s.life = rnd(0.14, 0.3); s.max = 0.3; s.size = rnd(1.4, 2.8) * (U / 390);
+  s.color = hot ? '#ffe27a' : (slow ? '#d6c8ff' : '#b8f4ff'); s.grav = 40;
+  sparks.push(s);
 }
 function testSlice(x1, y1, x2, y2, now){
   if(!swipe || !G || G.dying > 0) return;
@@ -2572,7 +2852,7 @@ function testSlice(x1, y1, x2, y2, now){
     swipe.started = true;
     swipe.lastWhoosh = now;
     sfx('whoosh', 0.95);
-  } else if(now - swipe.lastWhoosh >= 0.14){
+  } else if(now - swipe.lastWhoosh >= 0.18){
     swipe.lastWhoosh = now;
     sfx('whoosh', 0.5);
   }
@@ -2604,6 +2884,8 @@ function onKey(e){
     if(state === 'playing' || state === 'paused') togglePause();
   } else if(e.key === 'm' || e.key === 'M'){
     unlockAudio(); toggleMute();
+  } else if(e.key === 'f' || e.key === 'F'){
+    unlockAudio(); toggleFullscreen();
   }
 }
 function onVisibility(){
@@ -2612,23 +2894,46 @@ function onVisibility(){
     pauseAudioForHide();
   } else {
     lastNow = performance.now();
+    resetDtSmooth();
     if(state === 'playing') resumeAudioFromHide();
   }
 }
 
 /* ───────────────────────────── main loop & boot ───────────────────────────── */
+// dt smoothing: ProMotion 120Hz and 60Hz Safari both jitter by a few ms frame to frame.
+// A 6-frame moving average keeps motion even; pointer points are timestamped directly so input stays immediate.
+const DT_SAMPLES = 6;
+const dtRing = new Float32Array(DT_SAMPLES);
+for(let i=0;i<DT_SAMPLES;i++) dtRing[i] = 1/60;
+let dtIdx = 0;
+function resetDtSmooth(){ for(let i=0;i<DT_SAMPLES;i++) dtRing[i] = 1/60; dtIdx = 0; }
+function smoothDt(raw){
+  if(!(raw > 0)) raw = 1/60;
+  if(raw > 0.05) raw = 0.05;
+  if(raw > 0.04 || raw < 0.004){
+    // a stall (tab switch, GC, first frame) restarts the window instead of smearing across 6 frames
+    for(let i=0;i<DT_SAMPLES;i++) dtRing[i] = raw;
+    dtIdx = 0;
+  } else {
+    dtRing[dtIdx] = raw; dtIdx = (dtIdx + 1) % DT_SAMPLES;
+  }
+  let sum = 0; for(let i=0;i<DT_SAMPLES;i++) sum += dtRing[i];
+  return sum / DT_SAMPLES;
+}
 function frame(nowMs){
   rafId = requestAnimationFrame(frame);
-  let rawDt = (nowMs - lastNow) / 1000;
-  if(!(rawDt > 0)) rawDt = 0.016;
-  if(rawDt > 0.05) rawDt = 0.05;
+  let realDt = (nowMs - lastNow) / 1000;
+  if(!(realDt > 0)) realDt = 1/60;
   lastNow = nowMs;
   timeNow = nowMs / 1000;
   audioClock = nowMs;
-  // fps sampler (0.5s window)
-  _fpsFrames++; _fpsAcc += rawDt;
+  if(activeEnds.length) pruneActive();
+  // fps sampler (0.5s window) uses the real elapsed time
+  _fpsFrames++; _fpsAcc += Math.min(realDt, 0.1);
   if(_fpsAcc >= 0.5){ fps = _fpsFrames / _fpsAcc; _fpsFrames = 0; _fpsAcc = 0; }
-  update(rawDt);
+  const dt = smoothDt(realDt);
+  update(dt);
+  if(toast){ toast.t += dt; if(toast.t >= toast.dur) toast = null; }
   const _r0 = performance.now();
   render();
   const _rd = performance.now() - _r0;
@@ -2659,7 +2964,16 @@ window.addEventListener('pointermove', onMove, { passive: false });
 window.addEventListener('pointerup', onUp);
 window.addEventListener('pointercancel', onUp);
 window.addEventListener('resize', resize);
-window.addEventListener('orientationchange', function(){ setTimeout(resize, 120); });
+window.addEventListener('orientationchange', function(){ resizeSoon(); });
+if(window.visualViewport){
+  try{
+    window.visualViewport.addEventListener('resize', resize);
+    window.visualViewport.addEventListener('scroll', resize);
+  }catch(e){}
+}
+['fullscreenchange', 'webkitfullscreenchange'].forEach(function(n){
+  document.addEventListener(n, resizeSoon);
+});
 window.addEventListener('keydown', onKey);
 document.addEventListener('visibilitychange', onVisibility);
 ['gesturestart', 'gesturechange', 'gestureend', 'dblclick'].forEach(function(n){
@@ -2700,7 +3014,15 @@ window.__BLADE = {
   get dpr(){ return DPR; },
   get lowFx(){ return lowFx; },
   get muted(){ return muted; },
-  get ui(){ return { muteTitle: ui.muteTitle, muteGame: ui.muteGame, pause: ui.pause, start: titleLayout().start, retry: overLayout().retry, titleBtn: overLayout().title, pauseResume: pauseLayout().resume, pauseTitle: pauseLayout().title }; },
+  get fullscreen(){ return !!fsElement(); },
+  get fsSupported(){ return !!fsRequestFn(document.documentElement); },
+  get toast(){ return toast ? { t: Math.round(toast.t * 100) / 100, dur: toast.dur } : null; },
+  get fsToastShown(){ return fsToastShown; },
+  get audioInfo(){ return { mode: audioMode, state: actx ? actx.state : null, unlocked: unlocked, activeSrc: activeSrc }; },
+  get pools(){ return { halves: _poolHalves.length, drops: _poolDrops.length, sparks: _poolSparks.length, rings: _poolRings.length, popups: _poolPopups.length }; },
+  get glyphAtlas(){ return GLYPH_ATLAS.size; },
+  get ui(){ return { muteTitle: ui.muteTitle, fullTitle: ui.fullTitle, muteGame: ui.muteGame, pause: ui.pause, full: ui.full, start: titleLayout().start, retry: overLayout().retry, titleBtn: overLayout().title, pauseResume: pauseLayout().resume, pauseTitle: pauseLayout().title }; },
+  toggleFullscreen: toggleFullscreen,
   start: startGame,
   toTitle: goTitle,
   pause: togglePause,
