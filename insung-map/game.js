@@ -73,9 +73,10 @@ function loadGameFonts(done){
 }
 
 /* ───────────────────────────── canvas sizing ───────────────────────────── */
-// 터치 존은 화면 양쪽 절반(왼쪽 절반 = 좌/우 이동 반반, 오른쪽 절반 = 점프)이고,
-// 터치 모드에서는 왼쪽 아래 이동 존 위에만 은은한 ◀ ▶ 방향키를 겹쳐 그린다(점프 버튼 그래픽은 없음).
-// 상단 일시정지/사운드 아이콘도 아주 작고 은은하게 남긴다.
+// 터치 존은 화면 양쪽 절반(왼쪽 절반 = 가상 조이스틱 이동, 오른쪽 절반 = 점프).
+// 터치 모드에서도 평소엔 화면에 아무 버튼도 그리지 않고(100% 투명),
+// 왼쪽 화면을 누르고 드래그하는 동안에만 그 터치 지점에 반투명 원형 조이스틱이 은은하게 나타난다(drawJoystick).
+// 상단 일시정지/사운드 아이콘만 아주 작고 은은하게 남긴다.
 let hudBtn = { snd:{x:0,y:0,r:14}, pause:{x:0,y:0,r:14} };
 
 function computeBtns(){
@@ -873,10 +874,23 @@ function kill(cause){
 /* ───────────────────────────── input ───────────────────────────── */
 const keys = new Set();
 let touchMode = false;
-const pointers = new Map(); // pointerId -> 'left'|'right'|'jump'
+const pointers = new Map(); // pointerId -> 'joy'|'jump' (디버그 주입용 'left'|'right' 허용)
 let mouseJump = false;
 let prevJumpDown = false;
 const input = { left:false, right:false, jump:false };
+
+// 터치 모드 왼쪽 절반: 손가락이 닿은 지점을 중심으로만 나타나는 가상 조이스틱.
+// 평소엔 완전 투명(아무것도 안 그림). 누르고 드래그하는 동안에만 은은하게 그려진다.
+const JOY = { RING: 46, KNOB: 19, TRAVEL: 30, DEAD: 8 };
+const joy = { id:null, active:false, bx:0, by:0, dx:0, dy:0 };
+function joyEnd(){ joy.id = null; joy.active = false; joy.dx = 0; joy.dy = 0; }
+function joyMoveTo(cx, cy){
+  let dx = cx - joy.bx, dy = cy - joy.by;
+  const len = Math.hypot(dx, dy);
+  if(len > JOY.TRAVEL){ const k = JOY.TRAVEL/len; dx *= k; dy *= k; }
+  joy.dx = dx; joy.dy = dy;
+}
+function joyDir(){ return joy.dx < -JOY.DEAD ? -1 : (joy.dx > JOY.DEAD ? 1 : 0); }
 
 let dbgInp = null;
 function computeInput(){
@@ -886,15 +900,12 @@ function computeInput(){
   if(keys.has('ArrowRight') || keys.has('KeyD')) r = true;
   if(keys.has('Space') || keys.has('ArrowUp') || keys.has('KeyW')) j = true;
   for(const v of pointers.values()){ if(v==='left') l=true; else if(v==='right') r=true; else if(v==='jump') j=true; }
+  if(joy.active){ const d = joyDir(); if(d < 0) l = true; else if(d > 0) r = true; }
   if(mouseJump) j = true;
   input.left = l; input.right = r; input.jump = j;
 }
-// 터치 존: 왼쪽 절반 = 이동(왼쪽 1/4 좌 · 안쪽 1/4 우, 손가락을 좌우로 밀면 방향 전환), 오른쪽 절반 = 점프
-// (터치 모드에서 왼쪽 1/4·안쪽 1/4 구간 중심에 각각 ◀ ▶ 방향키를 은은하게 표시 — drawTouchPad)
-function touchZone(x){
-  if(x < W*0.5) return x < W*0.25 ? 'left' : 'right';
-  return 'jump';
-}
+// 터치 존: 왼쪽 절반 = 가상 조이스틱(닿은 지점 기준 좌우 드래그, ±8px 데드존), 오른쪽 절반 = 점프
+function touchZone(x){ return x < W*0.5 ? 'joy' : 'jump'; }
 
 function onKeyDown(e){
   const c = e.code;
@@ -950,9 +961,14 @@ function onPointerDown(e){
   if(Math.hypot(x-hudBtn.snd.x, y-hudBtn.snd.y) <= hudBtn.snd.r + 12){ sfx('ui'); toggleMute(); return; }
   if(Math.hypot(x-hudBtn.pause.x, y-hudBtn.pause.y) <= hudBtn.pause.r + 12){ sfx('ui'); S.paused = true; return; }
   if(touchMode){
-    const z = touchZone(x);
-    pointers.set(e.pointerId, z);
-    if(z === 'jump' && player && !player.dead) player.buffer = BUFFER;
+    if(x < W*0.5){
+      // 왼쪽 절반: 터치 지점이 조이스틱 중심이 된다(손을 떼면 사라짐)
+      joy.id = e.pointerId; joy.active = true; joy.bx = x; joy.by = y; joy.dx = 0; joy.dy = 0;
+      pointers.set(e.pointerId, 'joy');
+    } else {
+      pointers.set(e.pointerId, 'jump');
+      if(player && !player.dead) player.buffer = BUFFER;
+    }
     try{ cv.setPointerCapture(e.pointerId); }catch(_){}
   } else if(e.pointerType==='mouse' && e.button===0){
     mouseJump = true;
@@ -963,10 +979,12 @@ function onPointerMove(e){
   if(!touchMode || !pointers.has(e.pointerId)) return;
   const cur = pointers.get(e.pointerId);
   if(cur === 'jump') return;                    // 점프는 누른 뒤 손을 움직여도 점프 유지
+  if(cur === 'joy'){ joyMoveTo(e.clientX, e.clientY); return; }
   const z = touchZone(e.clientX);
   pointers.set(e.pointerId, z === 'jump' ? 'none' : z);
 }
 function onPointerUp(e){
+  if(joy.id === e.pointerId) joyEnd();
   pointers.delete(e.pointerId);
   if(e.pointerType === 'mouse') mouseJump = false;
 }
@@ -3772,52 +3790,49 @@ function drawHUD(t){
     ctx.lineWidth = 2; ctx.strokeStyle = chipCol; ctx.stroke();
     ctx.fillStyle = '#f6e6ff'; ctx.fillText(chip, cx, cy + 1, tw - 16*us);
   }
-  drawTouchPad();
+  drawJoystick();
 }
 
-/* ── 터치 모드 방향키(◀ ▶) ─────────────────────────────────────────────
-   터치 존(x < W/4 = 좌, W/4~W/2 = 우)의 한가운데에 맞춰 하단 좌측에 배치.
-   오프스크린 스프라이트로 한 번만 구워 매 프레임 drawImage 2번(성능 영향 0).
-   평소 아주 은은(alpha .27), 누르면 살짝 밝아지며(alpha .58) 1.5px 눌린다. */
-function padMetrics(){
-  const d = clamp(Math.min(W*0.19, H*0.24), 52, 96);
-  return { d, cy: H - safeB - clamp(H*0.07, 16, 40) - d/2, cxL: W*0.125, cxR: W*0.375 };
-}
-function drawPadKey(dir, cx, cy, d, down){
-  const key = 'pad|' + dir + '|' + (down ? 1 : 0) + '|' + d.toFixed(1);
-  let sp = spriteCache[key];
-  if(!sp){
-    const PD = 4;
-    sp = spriteCache[key] = makeSprite(d + PD*2, d + PD*2, g => {
-      const r = d/2;
-      g.translate(r + PD, r + PD);
-      if(down) g.scale(0.95, 0.95);
-      g.beginPath(); g.arc(0, 1.5, r - 1, 0, TAU); g.fillStyle = 'rgba(0,0,0,.38)'; g.fill();
-      g.beginPath(); g.arc(0, 0, r - 1.5, 0, TAU);
-      g.fillStyle = down ? 'rgba(48,40,84,.72)' : 'rgba(14,10,30,.56)'; g.fill();
-      g.lineWidth = Math.max(1.4, d*0.024);
-      g.strokeStyle = down ? 'rgba(255,255,255,.96)' : 'rgba(255,255,255,.82)'; g.stroke();
-      // 깔끔한 ◀ / ▶ 화살표 (둥근 모서리 삼각형)
-      const s = d*0.225;
-      const tip = dir === 'left' ? -s*1.05 : s*1.05;
-      const base = dir === 'left' ? s*0.55 : -s*0.55;
-      g.beginPath(); g.moveTo(tip, 0); g.lineTo(base, -s); g.lineTo(base, s); g.closePath();
-      g.fillStyle = down ? '#ffffff' : 'rgba(255,255,255,.94)'; g.fill();
-      g.lineJoin = 'round'; g.lineWidth = Math.max(1.5, d*0.055); g.strokeStyle = g.fillStyle; g.stroke();
+/* ── 가상 조이스틱 (터치 모드 왼쪽 절반) ─────────────────────────────
+   평소엔 화면에 아무것도 그리지 않는다(100% 투명).
+   왼쪽 화면을 누르는 동안에만 그 터치 지점을 중심으로 바깥 링(R 46)과 썸 스틱(R 19)을
+   아주 연한 투명(링 alpha .24 · 노브 .25~.28)으로 은은하게 표시하고,
+   손가락을 좌우로 밀면 노브가 최대 30px까지 따라오며 ±8px 데드존을 넘으면 이동 입력. */
+function drawJoystick(){
+  if(!touchMode || !joy.active || S.paused) return;
+  const R = JOY.RING, K = JOY.KNOB, PD = 4;
+  const rkey = 'joyring|' + R;
+  let rs = spriteCache[rkey];
+  if(!rs){
+    rs = spriteCache[rkey] = makeSprite(R*2 + PD*2, R*2 + PD*2, g => {
+      g.translate(R + PD, R + PD);
+      g.beginPath(); g.arc(0, 0, R - 2, 0, TAU);
+      g.fillStyle = 'rgba(12,9,28,.6)'; g.fill();
+      g.lineWidth = 1.8; g.strokeStyle = 'rgba(255,255,255,.92)'; g.stroke();
+      g.beginPath(); g.arc(0, 0, R - 9, 0, TAU);
+      g.lineWidth = 1; g.strokeStyle = 'rgba(255,255,255,.26)'; g.stroke();
     });
   }
+  const kkey = 'joyknob|' + K;
+  let ks = spriteCache[kkey];
+  if(!ks){
+    ks = spriteCache[kkey] = makeSprite(K*2 + PD*2, K*2 + PD*2, g => {
+      g.translate(K + PD, K + PD);
+      g.beginPath(); g.arc(0, 1.6, K - 0.5, 0, TAU); g.fillStyle = 'rgba(0,0,0,.42)'; g.fill();
+      g.beginPath(); g.arc(0, 0, K - 1, 0, TAU);
+      const gr = g.createRadialGradient(-K*0.3, -K*0.35, 1, 0, 0, K);
+      gr.addColorStop(0, 'rgba(255,255,255,.98)'); gr.addColorStop(0.55, 'rgba(226,232,255,.84)'); gr.addColorStop(1, 'rgba(190,200,240,.66)');
+      g.fillStyle = gr; g.fill();
+      g.lineWidth = 1.6; g.strokeStyle = 'rgba(255,255,255,.95)'; g.stroke();
+    });
+  }
+  const dir = joyDir();
   ctx.save();
-  ctx.globalAlpha = down ? 0.58 : 0.27;
-  ctx.drawImage(sp, cx - d/2 - 4, cy - d/2 - 4 + (down ? 1.5 : 0), d + 8, d + 8);
+  ctx.globalAlpha = 0.24;
+  ctx.drawImage(rs, joy.bx - R - PD, joy.by - R - PD, R*2 + PD*2, R*2 + PD*2);
+  ctx.globalAlpha = dir !== 0 ? 0.28 : 0.25;
+  ctx.drawImage(ks, joy.bx + joy.dx - K - PD, joy.by + joy.dy - K - PD, K*2 + PD*2, K*2 + PD*2);
   ctx.restore();
-}
-function drawTouchPad(){
-  if(!touchMode) return;
-  const m = padMetrics();
-  let l = false, r = false;
-  for(const v of pointers.values()){ if(v === 'left') l = true; else if(v === 'right') r = true; }
-  drawPadKey('left', m.cxL, m.cy, m.d, l);
-  drawPadKey('right', m.cxR, m.cy, m.d, r);
 }
 
 function drawDeathBubble(t){
@@ -4032,7 +4047,7 @@ function drawTitle(){
   ctx.font = '700 '+clamp(W*0.034,12,16)+'px '+F_UI; ctx.fillStyle = 'rgba(255,255,255,.82)'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   ctx.fillText(cleared ? ('클리어 '+cleared+'/5 · 총 데스 '+(progress.totalDeaths||0)) : '아직 클리어한 스테이지가 없다', W/2, by);
   ctx.font = '600 '+clamp(W*0.03,11,14)+'px '+F_BODY; ctx.fillStyle = 'rgba(255,255,255,.55)';
-  ctx.fillText(touchMode ? '왼쪽 화면: 이동 · 오른쪽 화면: 점프' : '← → / A D 이동 · SPACE 점프 · R 리스폰 · ESC 일시정지', W/2, H - safeB - 16, W - 20);
+  ctx.fillText(touchMode ? '왼쪽 화면 드래그: 이동 · 오른쪽 화면: 점프' : '← → / A D 이동 · SPACE 점프 · R 리스폰 · ESC 일시정지', W/2, H - safeB - 16, W - 20);
   drawRoundBtn(hudBtn.snd, muted ? 'muted' : 'sound', pressId === 'snd' && pressT > 0, 'snd');
   drawSconf();
 }
@@ -4374,6 +4389,7 @@ window.__IM = {
   get touchMode(){ return touchMode; }, get muted(){ return muted; }, get unlocked(){ return unlocked; },
   get fontsReady(){ return fontsReady; }, get fontEpoch(){ return fontEpoch; },
   zone(x){ return touchZone(x); },
+  get joy(){ return { active: joy.active, bx: joy.bx, by: joy.by, dx: joy.dx, dy: joy.dy, dir: joyDir() }; },
   get progress(){ return progress; },
   get dpr(){ return DPR; }, get cw(){ return cv.width; }, get ch(){ return cv.height; },
   ctxOpts(){ return { alpha: CTX_OPTS.alpha, desynchronized: !!CTX_OPTS.desynchronized }; },
