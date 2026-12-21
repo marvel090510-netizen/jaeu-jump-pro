@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="ko" data-wide>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0,maximum-scale=1.0,minimum-scale=1.0,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#fff3df">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="format-detection" content="telephone=no">
+<title>블레이드 ⚔️</title>
+<style>
+/* 로컬 번들 한글 게임 폰트 — 외부 CDN 없음. 첫 프레임부터 게임 폰트로 그리도록 font-display:block + JS에서 document.fonts 대기 */
+@font-face{font-family:"BladeTitle";src:url("assets/fonts/black-han-sans.woff") format("woff");font-weight:400;font-style:normal;font-display:block}
+@font-face{font-family:"BladeUI";src:url("assets/fonts/jua.woff") format("woff");font-weight:400;font-style:normal;font-display:block}
+@font-face{font-family:"BladeUI";src:url("assets/fonts/jua.woff") format("woff");font-weight:700;font-style:normal;font-display:block}
+@font-face{font-family:"BladePix";src:url("assets/fonts/galmuri11-bold.woff") format("woff");font-weight:700;font-style:normal;font-display:block}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:#fff3df;overscroll-behavior:none;touch-action:none;-webkit-user-select:none;-moz-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-user-drag:none;-webkit-text-size-adjust:100%;text-size-adjust:100%}
+html{height:100dvh}
+body{position:fixed;inset:0;width:100vw;height:100dvh;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;background:#fff3df}
+#cv{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;outline:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;pointer-events:auto;background:#fff3df}
+#sab,#sat{position:fixed;left:0;width:1px;pointer-events:none;visibility:hidden;height:0}
+#sab{bottom:0;height:env(safe-area-inset-bottom)}
+#sat{top:0;height:env(safe-area-inset-top)}
+</style>
+</head>
+<body>
+<canvas id="cv" aria-label="블레이드 게임"></canvas>
+<div id="sab" aria-hidden="true"></div>
+<div id="sat" aria-hidden="true"></div>
+<script src="game.js"></script>
+</body>
+</html>
