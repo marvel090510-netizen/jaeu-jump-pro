@@ -1,0 +1,932 @@
+<!DOCTYPE html>
+<html lang="ko" data-wide>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#f3f8ff">
+<title>플레이픽 🎮</title>
+<style>
+@font-face{font-family:'Jua';src:url('fonts/jua.woff') format('woff');font-weight:400;font-display:swap}
+@font-face{font-family:'Black Han Sans';src:url('fonts/black-han-sans.woff') format('woff');font-weight:400;font-display:swap}
+:root{
+  --ink:#0f1f3f; --ink2:#2f3f5c; --muted:#8494ac; --line:#e6effa;
+  --grad-chip:linear-gradient(135deg,#5fe6c7,#46b9ef);
+  --grad-logo:linear-gradient(140deg,#66ecc6,#4bb3f5);
+  --grad-cta:linear-gradient(135deg,#5fe6c7,#46b9ef);
+  --shadow-card:0 8px 20px rgba(31,84,148,.10),0 1px 2px rgba(31,84,148,.05);
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+html,body{margin:0;padding:0}
+body{
+  font-family:'Pretendard',-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo','Noto Sans KR','Malgun Gothic',sans-serif;
+  color:var(--ink);
+  background:
+    radial-gradient(120% 55% at 100% 0%, #e2f5ff 0%, rgba(226,245,255,0) 62%),
+    radial-gradient(120% 45% at 0% 8%, #e8f8f3 0%, rgba(232,248,243,0) 55%),
+    #f3f8ff;
+  background-attachment:fixed;
+  min-height:100vh;min-height:100dvh;
+  -webkit-font-smoothing:antialiased;
+  overflow-x:hidden;
+}
+button{font:inherit;color:inherit;border:none;background:none;padding:0;cursor:pointer}
+a{color:inherit}
+img{display:block}
+.app{max-width:560px;margin:0 auto;padding-bottom:calc(96px + env(safe-area-inset-bottom));min-height:100vh;min-height:100dvh;position:relative}
+
+/* ---------- header ---------- */
+.top{display:flex;align-items:center;justify-content:space-between;padding:calc(14px + env(safe-area-inset-top)) 16px 2px}
+.brand{display:flex;align-items:center;gap:10px;min-width:0}
+.logo{width:46px;height:46px;border-radius:15px;background:var(--grad-logo);display:grid;place-items:center;box-shadow:0 8px 16px rgba(72,196,200,.35);flex:none}
+.logo svg{width:29px;height:29px;color:#fff}
+.brand h1{margin:0;font-family:'Jua','Pretendard',sans-serif;font-weight:400;font-size:26px;line-height:1;letter-spacing:-0.5px;color:#14233f;white-space:nowrap}
+.brand h1 span{background:linear-gradient(135deg,#22c4a6,#2f9fe6);-webkit-background-clip:text;background-clip:text;color:transparent}
+.brand p{margin:5px 0 0;font-size:9px;font-weight:800;letter-spacing:3.2px;color:#8b9ab1;line-height:1;padding-left:1px}
+.bell{width:44px;height:44px;border-radius:50%;background:#fff;box-shadow:var(--shadow-card);display:grid;place-items:center;position:relative;color:#1c2c4a;flex:none}
+.bell svg{width:21px;height:21px}
+.bell .dot{position:absolute;top:8px;right:9px;width:8px;height:8px;border-radius:50%;background:#ff5d6c;box-shadow:0 0 0 2px #fff}
+.bell .dot.off{display:none}
+
+/* ---------- search ---------- */
+.searchrow{display:flex;gap:8px;padding:14px 16px 0}
+.search{flex:1;position:relative;min-width:0}
+.search>svg{position:absolute;left:14px;top:50%;transform:translateY(-50%);width:19px;height:19px;color:#8b9ab1;pointer-events:none}
+.search input{width:100%;height:48px;border:none;outline:none;border-radius:16px;background:#fff;box-shadow:var(--shadow-card);padding:0 40px 0 42px;font-size:15px;font-weight:500;color:var(--ink);font-family:inherit;-webkit-appearance:none;appearance:none}
+.search input::placeholder{color:#97a6bc;font-weight:500}
+.search input::-webkit-search-cancel-button,.search input::-webkit-search-decoration,.search input::-webkit-search-results-button{-webkit-appearance:none;display:none}
+.search input:focus{box-shadow:0 0 0 2px #8edcf3,var(--shadow-card)}
+.search .clr{position:absolute;right:5px;top:50%;transform:translateY(-50%);width:38px;height:38px;border-radius:50%;display:none;place-items:center;color:#8b9ab1}
+.search .clr.show{display:grid}
+.search .clr svg{width:16px;height:16px}
+.fbtn{width:48px;height:48px;border-radius:16px;background:var(--grad-chip);color:#fff;display:grid;place-items:center;box-shadow:0 6px 14px rgba(70,185,239,.36);flex:none}
+.fbtn svg{width:21px;height:21px}
+.fbtn.on{outline:2.5px solid #9fdff5;outline-offset:2px}
+.fpanel{display:none;margin:10px 16px 0;padding:11px 12px;border-radius:16px;background:#fff;box-shadow:var(--shadow-card);gap:9px;flex-direction:column}
+.fpanel.open{display:flex}
+.fpanel .row{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+.fpanel .lbl{font-size:11px;font-weight:800;color:#8b9ab1;width:38px;flex:none}
+.sbtn{height:34px;padding:0 13px;border-radius:999px;background:#f0f6fd;font-size:12px;font-weight:700;color:#42536e}
+.sbtn.on{background:var(--grad-chip);color:#fff}
+.tgl{display:inline-flex;align-items:center;gap:5px;height:34px;padding:0 13px;border-radius:999px;background:#f0f6fd;font-size:12px;font-weight:700;color:#42536e}
+.tgl.on{background:linear-gradient(135deg,#ffd6df,#ffb6c8);color:#b02445}
+
+/* ---------- chips ---------- */
+.chips{display:flex;gap:8px;padding:12px 16px 4px;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.chips::-webkit-scrollbar{display:none}
+.chip{flex:none;display:inline-flex;align-items:center;gap:5px;height:38px;padding:0 13px;border-radius:12px;background:#fff;box-shadow:0 3px 10px rgba(31,84,148,.09);font-size:12.5px;font-weight:800;color:#2a3a56;position:relative;letter-spacing:-.2px}
+.chip::after{content:'';position:absolute;inset:-4px 0}
+.chip svg{width:15px;height:15px;flex:none}
+.chip.on{background:var(--grad-chip);color:#fff;box-shadow:0 6px 14px rgba(70,185,239,.38)}
+
+/* ---------- hero ---------- */
+.hero{display:block;position:relative;margin:10px 16px 0;border-radius:22px;overflow:hidden;height:190px;box-shadow:0 12px 26px rgba(45,146,199,.28);isolation:isolate;text-decoration:none;color:#fff;transition:transform .12s ease}
+.hero:active{transform:scale(.992)}
+.hero>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:72% center;z-index:-2}
+.hero::after{content:'';position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,rgba(12,92,166,.42) 0%,rgba(12,92,166,.18) 42%,rgba(12,92,166,0) 66%)}
+.hero .in{position:absolute;inset:0;padding:13px 14px 13px 16px;display:flex;flex-direction:column;align-items:flex-start}
+.hero .badge{display:inline-flex;align-items:center;gap:4px;padding:5px 10px;border-radius:999px;background:rgba(255,255,255,.30);font-size:11px;font-weight:800;letter-spacing:-.1px;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+.hero h2{margin:9px 0 0;font-family:'Black Han Sans','Jua',sans-serif;font-weight:400;font-size:31px;line-height:1.08;letter-spacing:-.4px;text-shadow:0 2px 10px rgba(7,64,118,.42);max-width:62%}
+.hero p{margin:7px 0 0;font-size:11.5px;line-height:1.45;font-weight:700;text-shadow:0 1px 5px rgba(7,64,118,.5);max-width:66%;word-break:keep-all}
+.hero .go{margin-top:auto;display:inline-flex;align-items:center;gap:6px;height:38px;padding:0 16px;border-radius:999px;background:#fff;color:#16365f;font-size:13px;font-weight:900;box-shadow:0 5px 12px rgba(10,66,116,.24)}
+.hero .go svg{width:12px;height:12px;color:#22bfae}
+
+/* ---------- section + grid ---------- */
+.sec{display:flex;align-items:flex-end;justify-content:space-between;padding:18px 16px 0;scroll-margin-top:10px}
+.sec h2{margin:0;font-family:'Jua','Pretendard',sans-serif;font-weight:400;font-size:21px;color:#0f1f3f;line-height:1;position:relative;padding-bottom:9px}
+.sec h2::after{content:'';position:absolute;left:0;bottom:0;width:22px;height:3.5px;border-radius:3px;background:var(--grad-chip)}
+.sec .more{font-size:12.5px;font-weight:700;color:#5c6d86;padding:8px 0 8px 10px;display:inline-flex;align-items:center;gap:2px}
+.sec .more svg{width:13px;height:13px}
+.resbar{display:none;align-items:center;justify-content:space-between;margin:12px 16px 0;padding:9px 8px 9px 13px;border-radius:14px;background:#e6f4ff;font-size:12px;font-weight:700;color:#265887}
+.resbar.show{display:flex}
+.resbar button{font-size:12px;font-weight:800;color:#1583b6;padding:6px 9px}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:12px 16px 0}
+.card{position:relative;background:#fff;border-radius:18px;padding:8px 8px 10px;box-shadow:var(--shadow-card);border:1px solid rgba(226,238,252,.9);min-width:0;display:flex;flex-direction:column;transition:transform .12s ease}
+.card:active{transform:scale(.985)}
+.thumb{position:relative;aspect-ratio:16/10;border-radius:12px;overflow:hidden;background:#e9f2fc}
+.thumb img{width:100%;height:100%;object-fit:cover}
+.fav{position:absolute;top:6px;right:6px;width:32px;height:32px;border-radius:50%;background:rgba(255,255,255,.86);box-shadow:0 2px 6px rgba(20,60,110,.18);display:grid;place-items:center;color:#a7b5c8}
+.fav::after{content:'';position:absolute;inset:-6px}
+.fav svg{width:16px;height:16px}
+.fav.on{color:#ff5476}
+.fav:active{transform:scale(.88)}
+.card h3{margin:8px 2px 0;font-size:13.5px;font-weight:800;letter-spacing:-.2px;color:#10203e;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card .cat{margin:2px 2px 0;font-size:11px;font-weight:600;color:#8797ae;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cfoot{display:flex;align-items:center;justify-content:space-between;margin-top:8px;padding:0 1px 0 2px}
+.rate{display:inline-flex;align-items:center;gap:3px;font-size:11.5px;white-space:nowrap}
+.rate svg{width:12px;height:12px;color:#ffc233;flex:none}
+.rate b{font-weight:800;color:#17233d}
+.rate span{color:#95a3b8;font-weight:600}
+.play{position:relative;width:32px;height:32px;border-radius:50%;display:grid;place-items:center;color:#fff;text-decoration:none;background:linear-gradient(140deg,#5fe7c5,#41b8ef);box-shadow:0 4px 10px rgba(65,184,239,.38);flex:none}
+.play::after{content:'';position:absolute;inset:-6px}
+.play:active{transform:scale(.9)}
+.play svg{width:13px;height:13px}
+.card:nth-child(even) .play{background:linear-gradient(140deg,#57b2f8,#5c86f4);box-shadow:0 4px 10px rgba(92,134,244,.38)}
+.noresult{padding:46px 24px 20px;text-align:center;color:#7d8da5}
+.noresult b{display:block;font-size:15px;color:#20304f;font-weight:800}
+.noresult p{margin:6px 0 0;font-size:12.5px;line-height:1.5}
+
+/* ---------- views ---------- */
+.view{display:none}
+.view.active{display:block}
+.pagehead{padding:20px 16px 0;display:flex;align-items:flex-end;justify-content:space-between}
+.pagehead h2{margin:0;font-family:'Jua','Pretendard',sans-serif;font-weight:400;font-size:25px;color:#0f1f3f;line-height:1}
+.pagehead p{margin:5px 0 0;font-size:12px;color:#7d8da5;font-weight:600}
+.catgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:16px}
+.catcard{display:flex;align-items:center;gap:11px;padding:13px 12px;border-radius:18px;background:#fff;box-shadow:var(--shadow-card);text-align:left;min-width:0;border:1px solid rgba(226,238,252,.9)}
+.catcard:active{transform:scale(.98)}
+.catcard .ico{width:44px;height:44px;border-radius:14px;display:grid;place-items:center;color:#fff;flex:none}
+.catcard .ico svg{width:23px;height:23px}
+.catcard b{display:block;font-size:14.5px;font-weight:800;color:#112142;line-height:1.15}
+.catcard span{display:block;font-size:11.5px;color:#8797ae;font-weight:600;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+.empty{padding:70px 24px 0;text-align:center;color:#7d8da5}
+.empty .big{width:88px;height:88px;border-radius:50%;margin:0 auto 16px;background:#fff;box-shadow:var(--shadow-card);display:grid;place-items:center;color:#ffb3c4}
+.empty .big svg{width:38px;height:38px}
+.empty b{display:block;font-size:16px;color:#20304f;font-weight:800}
+.empty p{margin:7px 0 0;font-size:12.5px;line-height:1.55}
+.empty .cta{margin-top:18px;display:inline-flex;height:44px;align-items:center;padding:0 22px;border-radius:999px;background:var(--grad-cta);color:#fff;font-weight:800;font-size:13.5px;box-shadow:0 6px 14px rgba(70,185,239,.35)}
+
+.mycard{margin:16px;padding:18px;border-radius:22px;background:linear-gradient(135deg,#5fe6c7 0%,#46b9ef 55%,#5b8cf5 100%);color:#fff;box-shadow:0 12px 26px rgba(50,140,210,.3);display:flex;align-items:center;gap:14px}
+.mycard .av{width:54px;height:54px;border-radius:50%;background:rgba(255,255,255,.95);display:grid;place-items:center;color:#33acd6;flex:none}
+.mycard .av svg{width:28px;height:28px}
+.mycard b{font-size:17px;font-weight:900;display:block;line-height:1.2}
+.mycard span{font-size:12px;font-weight:600;opacity:.92;display:block;margin-top:3px}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;padding:0 16px}
+.stat{background:#fff;border-radius:16px;box-shadow:var(--shadow-card);padding:13px 6px;text-align:center}
+.stat b{display:block;font-family:'Jua','Pretendard',sans-serif;font-weight:400;font-size:23px;color:#14a2b7;line-height:1}
+.stat span{display:block;margin-top:5px;font-size:11px;color:#8494ac;font-weight:700}
+.subhead{display:flex;align-items:center;justify-content:space-between;padding:20px 18px 8px}
+.subhead h3{margin:0;font-family:'Jua','Pretendard',sans-serif;font-weight:400;font-size:17px;color:#0f1f3f}
+.subhead button{font-size:11.5px;font-weight:700;color:#8a9ab2;padding:6px 4px}
+.mylist{padding:0 16px;display:flex;flex-direction:column;gap:8px}
+.mrow{display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:16px;background:#fff;box-shadow:var(--shadow-card);text-decoration:none;border:1px solid rgba(226,238,252,.9)}
+.mrow:active{transform:scale(.985)}
+.mrow img{width:58px;height:38px;border-radius:9px;object-fit:cover;flex:none}
+.mrow b{font-size:13px;font-weight:800;color:#122140;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mrow span{font-size:11px;color:#95a3b8;font-weight:600;flex:none}
+.mrow .arr{width:26px;height:26px;border-radius:50%;background:#eef7ff;display:grid;place-items:center;color:#2fa9d8;font-weight:900;font-style:normal;font-size:15px;flex:none}
+.myempty{margin:0 16px;padding:22px 16px;border-radius:16px;background:#fff;box-shadow:var(--shadow-card);text-align:center;font-size:12.5px;line-height:1.6;color:#7d8da5}
+.credit{text-align:center;font-size:10.5px;letter-spacing:1.5px;color:#a6b3c6;font-weight:700;padding:26px 0 8px}
+
+/* ---------- tab bar ---------- */
+.tabwrap{position:fixed;left:0;right:0;bottom:0;display:flex;justify-content:center;padding:0 12px calc(10px + env(safe-area-inset-bottom));z-index:40;pointer-events:none}
+.tabbar{pointer-events:auto;width:100%;max-width:460px;height:64px;border-radius:22px;background:rgba(255,255,255,.94);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);box-shadow:0 10px 30px rgba(25,75,140,.18);border:1px solid rgba(222,236,252,.9);display:flex;align-items:stretch}
+.tab{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;color:#94a2b7;font-size:10.5px;font-weight:800;position:relative;letter-spacing:-.2px;padding-bottom:3px}
+.tab svg{width:23px;height:23px}
+.tab.on{color:#17b3a1}
+.tab.on::after{content:'';position:absolute;bottom:5px;width:4px;height:4px;border-radius:50%;background:#2fc8b3}
+.tab:active{transform:scale(.94)}
+
+/* ---------- sheet / toast ---------- */
+.ov{position:fixed;inset:0;background:rgba(15,35,70,.36);z-index:60;display:none;align-items:flex-end;justify-content:center;opacity:0;transition:opacity .18s}
+.ov.show{display:flex;opacity:1}
+.sheet{width:100%;max-width:460px;background:#fff;border-radius:26px 26px 0 0;padding:10px 18px calc(22px + env(safe-area-inset-bottom));box-shadow:0 -10px 40px rgba(15,50,100,.2);transform:translateY(16px);transition:transform .2s}
+.ov.show .sheet{transform:none}
+.sheet .grab{width:42px;height:5px;border-radius:3px;background:#dbe7f4;margin:0 auto 12px}
+.sheet h3{margin:0 0 4px;font-family:'Jua','Pretendard',sans-serif;font-weight:400;font-size:19px;display:flex;justify-content:space-between;align-items:center}
+.sheet h3 button{width:34px;height:34px;border-radius:50%;background:#f0f6fd;display:grid;place-items:center;color:#6d7f99}
+.sheet h3 button svg{width:14px;height:14px}
+.note{display:flex;gap:10px;padding:12px 0;border-bottom:1px solid #eef4fb;align-items:flex-start}
+.note:last-child{border-bottom:none}
+.note .ni{width:38px;height:38px;border-radius:12px;background:#eaf7ff;display:grid;place-items:center;font-size:18px;flex:none}
+.note b{font-size:13px;font-weight:800;color:#13213f;display:block}
+.note p{margin:2px 0 0;font-size:11.5px;color:#7f8fa7;line-height:1.45}
+.toast{position:fixed;left:50%;bottom:calc(94px + env(safe-area-inset-bottom));transform:translate(-50%,10px);background:rgba(16,32,62,.92);color:#fff;font-size:12.5px;font-weight:700;padding:10px 17px;border-radius:999px;opacity:0;transition:.2s;z-index:70;pointer-events:none;white-space:nowrap;max-width:92vw;overflow:hidden;text-overflow:ellipsis}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+
+/* ---------- wide layout ---------- */
+@media (min-width:760px){
+  .app{max-width:1080px;padding-left:10px;padding-right:10px;padding-bottom:calc(110px + env(safe-area-inset-bottom))}
+  .top{padding-left:24px;padding-right:24px}
+  .brand h1{font-size:30px}
+  .logo{width:52px;height:52px;border-radius:17px}
+  .logo svg{width:33px;height:33px}
+  .searchrow,.chips{padding-left:24px;padding-right:24px}
+  .hero{margin:14px 24px 0;height:268px;border-radius:28px}
+  .hero .in{padding:20px 22px}
+  .hero .badge{font-size:13px;padding:6px 13px}
+  .hero h2{font-size:46px;max-width:56%}
+  .hero p{font-size:14px;max-width:48%}
+  .hero .go{height:46px;padding:0 22px;font-size:15px}
+  .sec{padding:24px 24px 0}
+  .sec h2{font-size:25px}
+  .resbar{margin-left:24px;margin-right:24px}
+  .grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;padding:14px 24px 0}
+  .card h3{font-size:15px}
+  .pagehead,.catgrid{padding-left:24px;padding-right:24px}
+  .catgrid{grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
+  .mycard{margin:20px 24px 0}
+  .stats{padding:0 24px;gap:16px}
+  .mylist{padding:0 24px}
+  .myempty{margin:0 24px}
+  .empty{padding-top:110px}
+}
+@media (min-width:760px) and (max-height:500px){
+  .top{padding-top:calc(8px + env(safe-area-inset-top))}
+  .brand h1{font-size:24px}
+  .brand p{font-size:8px;margin-top:4px}
+  .logo{width:42px;height:42px;border-radius:14px}
+  .logo svg{width:26px;height:26px}
+  .bell{width:40px;height:40px}
+  .searchrow{padding-top:8px}
+  .chips{padding-top:8px}
+  .hero{margin:8px 24px 0;height:164px;border-radius:22px}
+  .hero .in{padding:10px 16px}
+  .hero .badge{font-size:11px;padding:4px 10px}
+  .hero h2{font-size:29px;margin-top:5px;max-width:62%}
+  .hero p{font-size:11px;margin-top:4px;max-width:62%}
+  .hero .go{height:34px;padding:0 15px;font-size:12.5px}
+  .sec{padding-top:12px}
+  .sec h2{font-size:21px}
+  .grid{grid-template-columns:repeat(3,minmax(0,1fr));padding-top:10px;gap:12px}
+  .tabwrap{padding-bottom:calc(6px + env(safe-area-inset-bottom))}
+  .tabbar{height:52px}
+  .tab{padding-bottom:1px;gap:0}
+  .tab svg{width:20px;height:20px}
+  .tab.on::after{display:none}
+  .app{padding-bottom:calc(76px + env(safe-area-inset-bottom))}
+}
+@media (min-width:1180px){
+  .app{max-width:1240px}
+  .grid{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .hero{height:300px}
+}
+@media (prefers-reduced-motion:reduce){
+  *{transition:none!important;animation:none!important}
+}
+</style>
+</head>
+<body>
+<div class="app">
+
+  <header class="top">
+    <div class="brand">
+      <div class="logo" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M17.4 6.2H6.6A4.8 4.8 0 0 0 1.8 11c0 .9.3 1.8.7 2.6l1.4 2.6c.5 1 1.5 1.6 2.6 1.6.8 0 1.5-.3 2-.9l1.2-1.3h4.6l1.2 1.3c.5.6 1.2.9 2 .9 1.1 0 2.1-.6 2.6-1.6l1.4-2.6c.4-.8.7-1.7.7-2.6a4.8 4.8 0 0 0-4.8-4.8Z"/><rect x="5.6" y="9.3" width="2.2" height="5.4" rx="1.1" fill="#45bfd4"/><rect x="4" y="10.9" width="5.4" height="2.2" rx="1.1" fill="#45bfd4"/><circle cx="15.4" cy="10.4" r="1.3" fill="#45bfd4"/><circle cx="17.9" cy="12.4" r="1.3" fill="#45bfd4"/></svg>
+      </div>
+      <div>
+        <h1>플레이<span>픽</span></h1>
+        <p>PLAY PICK</p>
+      </div>
+    </div>
+    <button class="bell" id="bellBtn" type="button" aria-label="알림">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>
+      <span class="dot" id="bellDot"></span>
+    </button>
+  </header>
+
+  <!-- ================= HOME ================= -->
+  <main class="view active" id="view-home">
+    <div class="searchrow">
+      <div class="search">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/></svg>
+        <input id="q" type="search" inputmode="search" enterkeyhint="search" autocomplete="off" placeholder="어떤 게임을 찾으세요?" aria-label="게임 검색">
+        <button class="clr" id="qClear" type="button" aria-label="검색어 지우기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+      </div>
+      <button class="fbtn" id="fbtn" type="button" aria-label="검색 필터" aria-expanded="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 8h10M18 8h2M4 16h2M10 16h10"/><circle cx="16" cy="8" r="2.2"/><circle cx="8" cy="16" r="2.2"/></svg>
+      </button>
+    </div>
+
+    <div class="fpanel" id="fpanel">
+      <div class="row" role="group" aria-label="정렬">
+        <span class="lbl">정렬</span>
+        <button class="sbtn on" type="button" data-sort="pop">인기순</button>
+        <button class="sbtn" type="button" data-sort="rating">별점 높은순</button>
+        <button class="sbtn" type="button" data-sort="name">이름순</button>
+      </div>
+      <div class="row">
+        <span class="lbl">보기</span>
+        <button class="tgl" type="button" id="favOnly" aria-pressed="false">♥ 즐겨찾기만 보기</button>
+      </div>
+    </div>
+
+    <div class="chips" id="chips" role="tablist" aria-label="카테고리">
+      <button class="chip on" type="button" data-chip="전체" role="tab" aria-selected="true"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="3" y="3" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="2"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="2"/></svg>전체</button>
+      <button class="chip" type="button" data-chip="점핑" role="tab" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M6 11l6-6 6 6"/></svg>점핑</button>
+      <button class="chip" type="button" data-chip="액션" role="tab" aria-selected="false"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M13.2 2.5 5 13.4h5.3L9.4 21.5 18 10.3h-5.4l.6-7.8Z"/></svg>액션</button>
+      <button class="chip" type="button" data-chip="레이싱" role="tab" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 11l1.6-4.2A2 2 0 0 1 8.5 5.6h7a2 2 0 0 1 1.9 1.2L19 11"/><rect x="3" y="11" width="18" height="6" rx="2"/><circle cx="7.2" cy="17.5" r="1.5"/><circle cx="16.8" cy="17.5" r="1.5"/></svg>레이싱</button>
+      <button class="chip" type="button" data-chip="퍼즐" role="tab" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 4a2 2 0 1 1 4 0v1h3a1 1 0 0 1 1 1v3h1a2 2 0 1 1 0 4h-1v3a1 1 0 0 1-1 1h-3v-1a2 2 0 1 0-4 0v1H7a1 1 0 0 1-1-1v-3H5a2 2 0 1 1 0-4h1V6a1 1 0 0 1 1-1h3V4Z"/></svg>퍼즐</button>
+      <button class="chip" type="button" data-chip="슈팅" role="tab" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.5"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg>슈팅</button>
+      <button class="chip" type="button" data-chip="스포츠" role="tab" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7.2l4.2 3-1.6 5H9.4l-1.6-5 4.2-3Z"/><path d="M12 3v4.2M4.2 9.5l3.6 2.7M19.8 9.5l-3.6 2.7M7.5 19.5l1.9-4.3M16.5 19.5l-1.9-4.3"/></svg>스포츠</button>
+      <button class="chip" type="button" data-chip="퀴즈" role="tab" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.2a2.5 2.5 0 1 1 3.6 2.2c-.8.5-1.2 1-1.2 1.9"/><circle cx="12" cy="16.9" r="1" fill="currentColor" stroke="none"/></svg>퀴즈</button>
+    </div>
+
+    <a class="hero" id="hero" href="https://marvel090510-netizen.github.io/jaeu-jump-pro/insung-map/" data-play="insung" aria-label="이주의 추천 인성맵 지금 플레이">
+      <img src="img/hero-insung.jpg" alt="" width="1200" height="675" fetchpriority="high">
+      <span class="in">
+        <span class="badge">이주의 추천 ✨</span>
+        <h2>인성맵 😈</h2>
+        <p>체력 같은 건 없다, 인성만 남는다!<br>숨은 함정을 피하는 점핑 어드벤처</p>
+        <span class="go">지금 플레이 <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.9l11-6.5a1 1 0 0 0 0-1.8l-11-6.5A1 1 0 0 0 8 5.5Z"/></svg></span>
+      </span>
+    </a>
+
+    <div class="resbar" id="resbar"><span id="reslab"></span><button type="button" id="resclear">초기화</button></div>
+
+    <div class="sec" id="secHead">
+      <h2 id="secTitle">인기 게임</h2>
+      <button class="more" id="moreBtn" type="button">더보기 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m9 5 7 7-7 7"/></svg></button>
+    </div>
+
+    <div class="grid" id="grid">
+<article class="card" data-id="insung" data-cat="점핑" data-tags="점핑,액션" data-title="인성맵 😈" data-desc="체력 같은 건 없다, 인성만 남는다! 숨은 함정을 피해 탈출하는 점핑 어드벤처" data-rating="4.9" data-pop="0" style="order:0">
+  <div class="thumb">
+    <img src="img/thumb-insung.jpg" alt="인성맵 😈" width="640" height="400" fetchpriority="high">
+    <button class="fav" type="button" data-fav="insung" aria-label="인성맵 😈 즐겨찾기" aria-pressed="false"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 20.7C10.4 19.4 3.6 14.9 3.6 9.6a4.7 4.7 0 0 1 8.4-2.9 4.7 4.7 0 0 1 8.4 2.9c0 5.3-6.8 9.8-8.4 11.1Z"/></svg></button>
+  </div>
+  <h3>인성맵 😈</h3>
+  <p class="cat">점핑</p>
+  <div class="cfoot">
+    <span class="rate"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="m12 2.6 2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L12 17.4l-5.8 3.1 1.1-6.5L2.6 9.4l6.5-.9L12 2.6Z"/></svg><b>4.9</b><span>(18.2천)</span></span>
+    <a class="play" href="https://marvel090510-netizen.github.io/jaeu-jump-pro/insung-map/" data-play="insung" aria-label="인성맵 😈 플레이"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.9l11-6.5a1 1 0 0 0 0-1.8l-11-6.5A1 1 0 0 0 8 5.5Z"/></svg></a>
+  </div>
+</article>
+<article class="card" data-id="reau" data-cat="점핑" data-tags="점핑,액션" data-title="성공하고싶은 재우" data-desc="꿈을 향해 점프하는 세로 정밀 플랫포머 본편" data-rating="4.8" data-pop="1" style="order:1">
+  <div class="thumb">
+    <img src="img/thumb-reau.jpg" alt="성공하고싶은 재우" width="640" height="400" fetchpriority="high">
+    <button class="fav" type="button" data-fav="reau" aria-label="성공하고싶은 재우 즐겨찾기" aria-pressed="false"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 20.7C10.4 19.4 3.6 14.9 3.6 9.6a4.7 4.7 0 0 1 8.4-2.9 4.7 4.7 0 0 1 8.4 2.9c0 5.3-6.8 9.8-8.4 11.1Z"/></svg></button>
+  </div>
+  <h3>성공하고싶은 재우</h3>
+  <p class="cat">점핑</p>
+  <div class="cfoot">
+    <span class="rate"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="m12 2.6 2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L12 17.4l-5.8 3.1 1.1-6.5L2.6 9.4l6.5-.9L12 2.6Z"/></svg><b>4.8</b><span>(12.4천)</span></span>
+    <a class="play" href="https://marvel090510-netizen.github.io/jaeu-jump-pro/" data-play="reau" aria-label="성공하고싶은 재우 플레이"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.9l11-6.5a1 1 0 0 0 0-1.8l-11-6.5A1 1 0 0 0 8 5.5Z"/></svg></a>
+  </div>
+</article>
+<article class="card" data-id="bowling" data-cat="스포츠" data-tags="스포츠" data-title="네온 스트라이크 볼링" data-desc="드래그 커브 스핀으로 치는 10프레임 정식 룰 볼링" data-rating="4.9" data-pop="2" style="order:2">
+  <div class="thumb">
+    <img src="img/thumb-bowling.jpg" alt="네온 스트라이크 볼링" width="640" height="400" loading="lazy">
+    <button class="fav" type="button" data-fav="bowling" aria-label="네온 스트라이크 볼링 즐겨찾기" aria-pressed="false"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 20.7C10.4 19.4 3.6 14.9 3.6 9.6a4.7 4.7 0 0 1 8.4-2.9 4.7 4.7 0 0 1 8.4 2.9c0 5.3-6.8 9.8-8.4 11.1Z"/></svg></button>
+  </div>
+  <h3>네온 스트라이크 볼링</h3>
+  <p class="cat">스포츠</p>
+  <div class="cfoot">
+    <span class="rate"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="m12 2.6 2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L12 17.4l-5.8 3.1 1.1-6.5L2.6 9.4l6.5-.9L12 2.6Z"/></svg><b>4.9</b><span>(15.1천)</span></span>
+    <a class="play" href="https://marvel090510-netizen.github.io/jaeu-jump-pro/gameland/#/bowling" data-play="bowling" aria-label="네온 스트라이크 볼링 플레이"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.9l11-6.5a1 1 0 0 0 0-1.8l-11-6.5A1 1 0 0 0 8 5.5Z"/></svg></a>
+  </div>
+</article>
+<article class="card" data-id="drift" data-cat="레이싱" data-tags="레이싱,액션" data-title="터보 드리프트 대시" data-desc="차량을 피해 목표 거리까지 달리는 3차선 주행 레이싱" data-rating="4.8" data-pop="3" style="order:3">
+  <div class="thumb">
+    <img src="img/thumb-drift.jpg" alt="터보 드리프트 대시" width="640" height="400" loading="lazy">
+    <button class="fav" type="button" data-fav="drift" aria-label="터보 드리프트 대시 즐겨찾기" aria-pressed="false"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 20.7C10.4 19.4 3.6 14.9 3.6 9.6a4.7 4.7 0 0 1 8.4-2.9 4.7 4.7 0 0 1 8.4 2.9c0 5.3-6.8 9.8-8.4 11.1Z"/></svg></button>
+  </div>
+  <h3>터보 드리프트 대시</h3>
+  <p class="cat">레이싱</p>
+  <div class="cfoot">
+    <span class="rate"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="m12 2.6 2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L12 17.4l-5.8 3.1 1.1-6.5L2.6 9.4l6.5-.9L12 2.6Z"/></svg><b>4.8</b><span>(12.3천)</span></span>
+    <a class="play" href="https://marvel090510-netizen.github.io/jaeu-jump-pro/gameland/#/drift" data-play="drift" aria-label="터보 드리프트 대시 플레이"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.9l11-6.5a1 1 0 0 0 0-1.8l-11-6.5A1 1 0 0 0 8 5.5Z"/></svg></a>
+  </div>
+</article>
+<article class="card" data-id="quiz" data-cat="퀴즈" data-tags="퀴즈" data-title="네온 초성 퀴즈" data-desc="초성을 보고 단어를 맞히는 12초 제한 퀴즈" data-rating="4.8" data-pop="4" style="order:4">
+  <div class="thumb">
+    <img src="img/thumb-quiz.jpg" alt="네온 초성 퀴즈" width="640" height="400" loading="lazy">
+    <button class="fav" type="button" data-fav="quiz" aria-label="네온 초성 퀴즈 즐겨찾기" aria-pressed="false"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 20.7C10.4 19.4 3.6 14.9 3.6 9.6a4.7 4.7 0 0 1 8.4-2.9 4.7 4.7 0 0 1 8.4 2.9c0 5.3-6.8 9.8-8.4 11.1Z"/></svg></button>
+  </div>
+  <h3>네온 초성 퀴즈</h3>
+  <p class="cat">퀴즈</p>
+  <div class="cfoot">
+    <span class="rate"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="m12 2.6 2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L12 17.4l-5.8 3.1 1.1-6.5L2.6 9.4l6.5-.9L12 2.6Z"/></svg><b>4.8</b><span>(9.4천)</span></span>
+    <a class="play" href="https://marvel090510-netizen.github.io/jaeu-jump-pro/gameland/#/chosung-quiz" data-play="quiz" aria-label="네온 초성 퀴즈 플레이"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.9l11-6.5a1 1 0 0 0 0-1.8l-11-6.5A1 1 0 0 0 8 5.5Z"/></svg></a>
+  </div>
+</article>
+<article class="card" data-id="gameland" data-cat="아케이드" data-tags="퍼즐,액션,레이싱,슈팅,스포츠,퀴즈,점핑" data-title="재우의 게임랜드 106종" data-desc="106가지 네온 미니게임이 모인 아케이드 포털" data-rating="4.9" data-pop="5" style="order:5">
+  <div class="thumb">
+    <img src="img/thumb-gameland.jpg" alt="재우의 게임랜드 106종" width="640" height="400" loading="lazy">
+    <button class="fav" type="button" data-fav="gameland" aria-label="재우의 게임랜드 106종 즐겨찾기" aria-pressed="false"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 20.7C10.4 19.4 3.6 14.9 3.6 9.6a4.7 4.7 0 0 1 8.4-2.9 4.7 4.7 0 0 1 8.4 2.9c0 5.3-6.8 9.8-8.4 11.1Z"/></svg></button>
+  </div>
+  <h3>재우의 게임랜드 106종</h3>
+  <p class="cat">아케이드</p>
+  <div class="cfoot">
+    <span class="rate"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="m12 2.6 2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L12 17.4l-5.8 3.1 1.1-6.5L2.6 9.4l6.5-.9L12 2.6Z"/></svg><b>4.9</b><span>(24.0천)</span></span>
+    <a class="play" href="https://marvel090510-netizen.github.io/jaeu-jump-pro/gameland/" data-play="gameland" aria-label="재우의 게임랜드 106종 플레이"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.9l11-6.5a1 1 0 0 0 0-1.8l-11-6.5A1 1 0 0 0 8 5.5Z"/></svg></a>
+  </div>
+</article>
+<article class="card" data-id="blade" data-cat="액션" data-tags="액션" data-title="네온 블레이드" data-desc="스와이프 슬래시로 3웨이브 보스를 베어라" data-rating="4.8" data-pop="6" style="order:6">
+  <div class="thumb">
+    <img src="img/thumb-blade.jpg" alt="네온 블레이드" width="640" height="400" loading="lazy">
+    <button class="fav" type="button" data-fav="blade" aria-label="네온 블레이드 즐겨찾기" aria-pressed="false"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 20.7C10.4 19.4 3.6 14.9 3.6 9.6a4.7 4.7 0 0 1 8.4-2.9 4.7 4.7 0 0 1 8.4 2.9c0 5.3-6.8 9.8-8.4 11.1Z"/></svg></button>
+  </div>
+  <h3>네온 블레이드</h3>
+  <p class="cat">액션</p>
+  <div class="cfoot">
+    <span class="rate"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="m12 2.6 2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L12 17.4l-5.8 3.1 1.1-6.5L2.6 9.4l6.5-.9L12 2.6Z"/></svg><b>4.8</b><span>(9.1천)</span></span>
+    <a class="play" href="https://marvel090510-netizen.github.io/jaeu-jump-pro/gameland/#/neon-blade" data-play="blade" aria-label="네온 블레이드 플레이"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.9l11-6.5a1 1 0 0 0 0-1.8l-11-6.5A1 1 0 0 0 8 5.5Z"/></svg></a>
+  </div>
+</article>
+<article class="card" data-id="puzzle" data-cat="퍼즐" data-tags="퍼즐" data-title="네온 매치3" data-desc="반짝이는 젬을 3개 이상 맞춰 터뜨리는 퍼즐" data-rating="4.7" data-pop="7" style="order:7">
+  <div class="thumb">
+    <img src="img/thumb-puzzle.jpg" alt="네온 매치3" width="640" height="400" loading="lazy">
+    <button class="fav" type="button" data-fav="puzzle" aria-label="네온 매치3 즐겨찾기" aria-pressed="false"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 20.7C10.4 19.4 3.6 14.9 3.6 9.6a4.7 4.7 0 0 1 8.4-2.9 4.7 4.7 0 0 1 8.4 2.9c0 5.3-6.8 9.8-8.4 11.1Z"/></svg></button>
+  </div>
+  <h3>네온 매치3</h3>
+  <p class="cat">퍼즐</p>
+  <div class="cfoot">
+    <span class="rate"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="m12 2.6 2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L12 17.4l-5.8 3.1 1.1-6.5L2.6 9.4l6.5-.9L12 2.6Z"/></svg><b>4.7</b><span>(8.7천)</span></span>
+    <a class="play" href="https://marvel090510-netizen.github.io/jaeu-jump-pro/gameland/#/neon-match3" data-play="puzzle" aria-label="네온 매치3 플레이"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.9l11-6.5a1 1 0 0 0 0-1.8l-11-6.5A1 1 0 0 0 8 5.5Z"/></svg></a>
+  </div>
+</article>
+<article class="card" data-id="climb" data-cat="점핑" data-tags="점핑" data-title="네온 타워 클라임" data-desc="무너지는 발판을 밟고 끝없이 올라가는 점핑" data-rating="4.7" data-pop="8" style="order:8">
+  <div class="thumb">
+    <img src="img/thumb-climb.jpg" alt="네온 타워 클라임" width="640" height="400" loading="lazy">
+    <button class="fav" type="button" data-fav="climb" aria-label="네온 타워 클라임 즐겨찾기" aria-pressed="false"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 20.7C10.4 19.4 3.6 14.9 3.6 9.6a4.7 4.7 0 0 1 8.4-2.9 4.7 4.7 0 0 1 8.4 2.9c0 5.3-6.8 9.8-8.4 11.1Z"/></svg></button>
+  </div>
+  <h3>네온 타워 클라임</h3>
+  <p class="cat">점핑</p>
+  <div class="cfoot">
+    <span class="rate"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="m12 2.6 2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L12 17.4l-5.8 3.1 1.1-6.5L2.6 9.4l6.5-.9L12 2.6Z"/></svg><b>4.7</b><span>(7.8천)</span></span>
+    <a class="play" href="https://marvel090510-netizen.github.io/jaeu-jump-pro/gameland/#/tower-climb" data-play="climb" aria-label="네온 타워 클라임 플레이"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.9l11-6.5a1 1 0 0 0 0-1.8l-11-6.5A1 1 0 0 0 8 5.5Z"/></svg></a>
+  </div>
+</article>
+<article class="card" data-id="tennis" data-cat="스포츠" data-tags="스포츠" data-title="네온 스매시 탁구" data-desc="스와이프 커브와 스매시가 살아있는 11점제 탁구" data-rating="4.7" data-pop="9" style="order:9">
+  <div class="thumb">
+    <img src="img/thumb-tennis.jpg" alt="네온 스매시 탁구" width="640" height="400" loading="lazy">
+    <button class="fav" type="button" data-fav="tennis" aria-label="네온 스매시 탁구 즐겨찾기" aria-pressed="false"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 20.7C10.4 19.4 3.6 14.9 3.6 9.6a4.7 4.7 0 0 1 8.4-2.9 4.7 4.7 0 0 1 8.4 2.9c0 5.3-6.8 9.8-8.4 11.1Z"/></svg></button>
+  </div>
+  <h3>네온 스매시 탁구</h3>
+  <p class="cat">스포츠</p>
+  <div class="cfoot">
+    <span class="rate"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="m12 2.6 2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L12 17.4l-5.8 3.1 1.1-6.5L2.6 9.4l6.5-.9L12 2.6Z"/></svg><b>4.7</b><span>(6.6천)</span></span>
+    <a class="play" href="https://marvel090510-netizen.github.io/jaeu-jump-pro/gameland/#/table-tennis" data-play="tennis" aria-label="네온 스매시 탁구 플레이"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.9l11-6.5a1 1 0 0 0 0-1.8l-11-6.5A1 1 0 0 0 8 5.5Z"/></svg></a>
+  </div>
+</article>
+<article class="card" data-id="shooter" data-cat="슈팅" data-tags="슈팅" data-title="네온 궤도 슈터" data-desc="360° 궤도를 돌며 쏘는 코어 디펜스 슈팅" data-rating="4.6" data-pop="10" style="order:10">
+  <div class="thumb">
+    <img src="img/thumb-orbit.jpg" alt="네온 궤도 슈터" width="640" height="400" loading="lazy">
+    <button class="fav" type="button" data-fav="shooter" aria-label="네온 궤도 슈터 즐겨찾기" aria-pressed="false"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 20.7C10.4 19.4 3.6 14.9 3.6 9.6a4.7 4.7 0 0 1 8.4-2.9 4.7 4.7 0 0 1 8.4 2.9c0 5.3-6.8 9.8-8.4 11.1Z"/></svg></button>
+  </div>
+  <h3>네온 궤도 슈터</h3>
+  <p class="cat">슈팅</p>
+  <div class="cfoot">
+    <span class="rate"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="m12 2.6 2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L12 17.4l-5.8 3.1 1.1-6.5L2.6 9.4l6.5-.9L12 2.6Z"/></svg><b>4.6</b><span>(6.2천)</span></span>
+    <a class="play" href="https://marvel090510-netizen.github.io/jaeu-jump-pro/gameland/#/orbital-shooter" data-play="shooter" aria-label="네온 궤도 슈터 플레이"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.9l11-6.5a1 1 0 0 0 0-1.8l-11-6.5A1 1 0 0 0 8 5.5Z"/></svg></a>
+  </div>
+</article>
+<article class="card" data-id="dodge" data-cat="액션" data-tags="액션,슈팅" data-title="네온 탄막 닷지" data-desc="쏟아지는 탄막을 요리조리 피하는 서바이벌 액션" data-rating="4.6" data-pop="11" style="order:11">
+  <div class="thumb">
+    <img src="img/thumb-dodge.jpg" alt="네온 탄막 닷지" width="640" height="400" loading="lazy">
+    <button class="fav" type="button" data-fav="dodge" aria-label="네온 탄막 닷지 즐겨찾기" aria-pressed="false"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 20.7C10.4 19.4 3.6 14.9 3.6 9.6a4.7 4.7 0 0 1 8.4-2.9 4.7 4.7 0 0 1 8.4 2.9c0 5.3-6.8 9.8-8.4 11.1Z"/></svg></button>
+  </div>
+  <h3>네온 탄막 닷지</h3>
+  <p class="cat">액션</p>
+  <div class="cfoot">
+    <span class="rate"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="m12 2.6 2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L12 17.4l-5.8 3.1 1.1-6.5L2.6 9.4l6.5-.9L12 2.6Z"/></svg><b>4.6</b><span>(5.8천)</span></span>
+    <a class="play" href="https://marvel090510-netizen.github.io/jaeu-jump-pro/gameland/#/dodge" data-play="dodge" aria-label="네온 탄막 닷지 플레이"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.9l11-6.5a1 1 0 0 0 0-1.8l-11-6.5A1 1 0 0 0 8 5.5Z"/></svg></a>
+  </div>
+</article>
+<article class="card" data-id="chase" data-cat="레이싱" data-tags="레이싱" data-title="네온 추격 드리프트" data-desc="경찰을 따돌리며 드리프트 콤보를 쌓는 추격 레이싱" data-rating="4.6" data-pop="12" style="order:12">
+  <div class="thumb">
+    <img src="img/thumb-chase.jpg" alt="네온 추격 드리프트" width="640" height="400" loading="lazy">
+    <button class="fav" type="button" data-fav="chase" aria-label="네온 추격 드리프트 즐겨찾기" aria-pressed="false"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 20.7C10.4 19.4 3.6 14.9 3.6 9.6a4.7 4.7 0 0 1 8.4-2.9 4.7 4.7 0 0 1 8.4 2.9c0 5.3-6.8 9.8-8.4 11.1Z"/></svg></button>
+  </div>
+  <h3>네온 추격 드리프트</h3>
+  <p class="cat">레이싱</p>
+  <div class="cfoot">
+    <span class="rate"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="m12 2.6 2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L12 17.4l-5.8 3.1 1.1-6.5L2.6 9.4l6.5-.9L12 2.6Z"/></svg><b>4.6</b><span>(5.4천)</span></span>
+    <a class="play" href="https://marvel090510-netizen.github.io/jaeu-jump-pro/gameland/#/neon-drift" data-play="chase" aria-label="네온 추격 드리프트 플레이"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.9l11-6.5a1 1 0 0 0 0-1.8l-11-6.5A1 1 0 0 0 8 5.5Z"/></svg></a>
+  </div>
+</article>
+<article class="card" data-id="invaders" data-cat="슈팅" data-tags="슈팅" data-title="네온 인베이더즈" data-desc="우주에서 몰려오는 외계인 무리를 격추하는 슈팅" data-rating="4.5" data-pop="13" style="order:13">
+  <div class="thumb">
+    <img src="img/thumb-shooter.jpg" alt="네온 인베이더즈" width="640" height="400" loading="lazy">
+    <button class="fav" type="button" data-fav="invaders" aria-label="네온 인베이더즈 즐겨찾기" aria-pressed="false"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 20.7C10.4 19.4 3.6 14.9 3.6 9.6a4.7 4.7 0 0 1 8.4-2.9 4.7 4.7 0 0 1 8.4 2.9c0 5.3-6.8 9.8-8.4 11.1Z"/></svg></button>
+  </div>
+  <h3>네온 인베이더즈</h3>
+  <p class="cat">슈팅</p>
+  <div class="cfoot">
+    <span class="rate"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="m12 2.6 2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L12 17.4l-5.8 3.1 1.1-6.5L2.6 9.4l6.5-.9L12 2.6Z"/></svg><b>4.5</b><span>(4.9천)</span></span>
+    <a class="play" href="https://marvel090510-netizen.github.io/jaeu-jump-pro/gameland/#/neon-invaders" data-play="invaders" aria-label="네온 인베이더즈 플레이"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.9l11-6.5a1 1 0 0 0 0-1.8l-11-6.5A1 1 0 0 0 8 5.5Z"/></svg></a>
+  </div>
+</article>
+    </div>
+    <div class="noresult" id="noresult" hidden><b>검색 결과가 없어요</b><p>다른 키워드로 찾아보거나 카테고리를 눌러 보세요.</p></div>
+  </main>
+
+  <!-- ================= CATEGORY ================= -->
+  <section class="view" id="view-cat" aria-label="카테고리">
+    <div class="pagehead">
+      <div><h2>카테고리</h2><p>취향대로 골라서 바로 플레이</p></div>
+    </div>
+    <div class="catgrid" id="catgrid"></div>
+  </section>
+
+  <!-- ================= FAVORITES ================= -->
+  <section class="view" id="view-fav" aria-label="즐겨찾기">
+    <div class="pagehead">
+      <div><h2>즐겨찾기</h2><p id="favSub">♥ 누른 게임을 여기에 모아 뒀어요</p></div>
+    </div>
+    <div class="grid" id="favGrid"></div>
+    <div class="empty" id="favEmpty" hidden>
+      <div class="big"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 20.7C10.4 19.4 3.6 14.9 3.6 9.6a4.7 4.7 0 0 1 8.4-2.9 4.7 4.7 0 0 1 8.4 2.9c0 5.3-6.8 9.8-8.4 11.1Z"/></svg></div>
+      <b>아직 즐겨찾기한 게임이 없어요</b>
+      <p>게임 카드 오른쪽 위 ♥를 누르면<br>여기에 차곡차곡 모여요.</p>
+      <button class="cta" type="button" data-go="home">인기 게임 보러 가기</button>
+    </div>
+  </section>
+
+  <!-- ================= MY ================= -->
+  <section class="view" id="view-my" aria-label="마이">
+    <div class="pagehead">
+      <div><h2>마이</h2><p>나의 플레이 기록</p></div>
+    </div>
+    <div class="mycard">
+      <div class="av" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4.5 20.5a7.5 7.5 0 0 1 15 0"/></svg></div>
+      <div><b>플레이픽 게이머</b><span>오늘도 한 판, 어때요?</span></div>
+    </div>
+    <div class="stats">
+      <div class="stat"><b id="stRecent">0</b><span>최근 플레이</span></div>
+      <div class="stat"><b id="stFav">0</b><span>즐겨찾기</span></div>
+      <div class="stat"><b id="stAll">0</b><span>전체 게임</span></div>
+    </div>
+    <div class="subhead"><h3>최근 플레이</h3><button type="button" id="clearRecent">최근 기록 지우기</button></div>
+    <div class="mylist" id="myRecent"></div>
+    <div class="credit">플레이픽 · PLAY PICK</div>
+  </section>
+
+  <!-- ================= TAB BAR ================= -->
+  <div class="tabwrap">
+    <nav class="tabbar" role="tablist" aria-label="하단 메뉴">
+      <button class="tab on" type="button" role="tab" aria-selected="true" data-tab="home">
+        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M11.2 2.7a1.2 1.2 0 0 1 1.6 0l8.2 7.3a1 1 0 0 1-.7 1.8H19v7.7a1.5 1.5 0 0 1-1.5 1.5h-3.2v-5.2a1 1 0 0 0-1-1h-2.6a1 1 0 0 0-1 1V21H6.5A1.5 1.5 0 0 1 5 19.5v-7.7H3.7a1 1 0 0 1-.7-1.8l8.2-7.3Z"/></svg>
+        <span>홈</span>
+      </button>
+      <button class="tab" type="button" role="tab" aria-selected="false" data-tab="cat">
+        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="3" y="3" width="8" height="8" rx="2.4"/><rect x="13" y="3" width="8" height="8" rx="2.4"/><rect x="3" y="13" width="8" height="8" rx="2.4"/><rect x="13" y="13" width="8" height="8" rx="2.4"/></svg>
+        <span>카테고리</span>
+      </button>
+      <button class="tab" type="button" role="tab" aria-selected="false" data-tab="fav">
+        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 20.7C10.4 19.4 3.6 14.9 3.6 9.6a4.7 4.7 0 0 1 8.4-2.9 4.7 4.7 0 0 1 8.4 2.9c0 5.3-6.8 9.8-8.4 11.1Z"/></svg>
+        <span>즐겨찾기</span>
+      </button>
+      <button class="tab" type="button" role="tab" aria-selected="false" data-tab="my">
+        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="7.6" r="4.4"/><path d="M3.8 21c.5-4.4 3.9-7.2 8.2-7.2s7.7 2.8 8.2 7.2a1 1 0 0 1-1 1.1H4.8a1 1 0 0 1-1-1.1Z"/></svg>
+        <span>마이</span>
+      </button>
+    </nav>
+  </div>
+</div>
+
+<!-- notice sheet -->
+<div class="ov" id="ov" role="dialog" aria-modal="true" aria-label="알림">
+  <div class="sheet" id="sheet">
+    <div class="grab"></div>
+    <h3>알림 <button type="button" id="sheetClose" aria-label="닫기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button></h3>
+    <div class="note"><div class="ni">😈</div><div><b>인성맵이 이주의 추천에 올랐어요</b><p>숨은 함정 가득한 점핑 어드벤처, 지금 바로 도전해 보세요.</p></div></div>
+    <div class="note"><div class="ni">🎮</div><div><b>플레이픽 오픈!</b><p>인성맵 · 성공하고싶은 재우 · 게임랜드 인기작까지 한곳에 모았어요.</p></div></div>
+    <div class="note"><div class="ni">♥</div><div><b>즐겨찾기 기능</b><p>카드의 하트를 누르면 즐겨찾기 탭에 자동으로 모여요.</p></div></div>
+  </div>
+</div>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+(function(){
+'use strict';
+var GAMES = [{"id": "insung", "title": "인성맵 😈", "cat": "점핑", "tags": ["점핑", "액션"], "rating": "4.9", "cnt": "18.2천", "img": "img/thumb-insung.jpg", "url": "https://marvel090510-netizen.github.io/jaeu-jump-pro/insung-map/", "desc": "체력 같은 건 없다, 인성만 남는다! 숨은 함정을 피해 탈출하는 점핑 어드벤처", "pop": 0}, {"id": "reau", "title": "성공하고싶은 재우", "cat": "점핑", "tags": ["점핑", "액션"], "rating": "4.8", "cnt": "12.4천", "img": "img/thumb-reau.jpg", "url": "https://marvel090510-netizen.github.io/jaeu-jump-pro/", "desc": "꿈을 향해 점프하는 세로 정밀 플랫포머 본편", "pop": 1}, {"id": "bowling", "title": "네온 스트라이크 볼링", "cat": "스포츠", "tags": ["스포츠"], "rating": "4.9", "cnt": "15.1천", "img": "img/thumb-bowling.jpg", "url": "https://marvel090510-netizen.github.io/jaeu-jump-pro/gameland/#/bowling", "desc": "드래그 커브 스핀으로 치는 10프레임 정식 룰 볼링", "pop": 2}, {"id": "drift", "title": "터보 드리프트 대시", "cat": "레이싱", "tags": ["레이싱", "액션"], "rating": "4.8", "cnt": "12.3천", "img": "img/thumb-drift.jpg", "url": "https://marvel090510-netizen.github.io/jaeu-jump-pro/gameland/#/drift", "desc": "차량을 피해 목표 거리까지 달리는 3차선 주행 레이싱", "pop": 3}, {"id": "quiz", "title": "네온 초성 퀴즈", "cat": "퀴즈", "tags": ["퀴즈"], "rating": "4.8", "cnt": "9.4천", "img": "img/thumb-quiz.jpg", "url": "https://marvel090510-netizen.github.io/jaeu-jump-pro/gameland/#/chosung-quiz", "desc": "초성을 보고 단어를 맞히는 12초 제한 퀴즈", "pop": 4}, {"id": "gameland", "title": "재우의 게임랜드 106종", "cat": "아케이드", "tags": ["퍼즐", "액션", "레이싱", "슈팅", "스포츠", "퀴즈", "점핑"], "rating": "4.9", "cnt": "24.0천", "img": "img/thumb-gameland.jpg", "url": "https://marvel090510-netizen.github.io/jaeu-jump-pro/gameland/", "desc": "106가지 네온 미니게임이 모인 아케이드 포털", "pop": 5}, {"id": "blade", "title": "네온 블레이드", "cat": "액션", "tags": ["액션"], "rating": "4.8", "cnt": "9.1천", "img": "img/thumb-blade.jpg", "url": "https://marvel090510-netizen.github.io/jaeu-jump-pro/gameland/#/neon-blade", "desc": "스와이프 슬래시로 3웨이브 보스를 베어라", "pop": 6}, {"id": "puzzle", "title": "네온 매치3", "cat": "퍼즐", "tags": ["퍼즐"], "rating": "4.7", "cnt": "8.7천", "img": "img/thumb-puzzle.jpg", "url": "https://marvel090510-netizen.github.io/jaeu-jump-pro/gameland/#/neon-match3", "desc": "반짝이는 젬을 3개 이상 맞춰 터뜨리는 퍼즐", "pop": 7}, {"id": "climb", "title": "네온 타워 클라임", "cat": "점핑", "tags": ["점핑"], "rating": "4.7", "cnt": "7.8천", "img": "img/thumb-climb.jpg", "url": "https://marvel090510-netizen.github.io/jaeu-jump-pro/gameland/#/tower-climb", "desc": "무너지는 발판을 밟고 끝없이 올라가는 점핑", "pop": 8}, {"id": "tennis", "title": "네온 스매시 탁구", "cat": "스포츠", "tags": ["스포츠"], "rating": "4.7", "cnt": "6.6천", "img": "img/thumb-tennis.jpg", "url": "https://marvel090510-netizen.github.io/jaeu-jump-pro/gameland/#/table-tennis", "desc": "스와이프 커브와 스매시가 살아있는 11점제 탁구", "pop": 9}, {"id": "shooter", "title": "네온 궤도 슈터", "cat": "슈팅", "tags": ["슈팅"], "rating": "4.6", "cnt": "6.2천", "img": "img/thumb-orbit.jpg", "url": "https://marvel090510-netizen.github.io/jaeu-jump-pro/gameland/#/orbital-shooter", "desc": "360° 궤도를 돌며 쏘는 코어 디펜스 슈팅", "pop": 10}, {"id": "dodge", "title": "네온 탄막 닷지", "cat": "액션", "tags": ["액션", "슈팅"], "rating": "4.6", "cnt": "5.8천", "img": "img/thumb-dodge.jpg", "url": "https://marvel090510-netizen.github.io/jaeu-jump-pro/gameland/#/dodge", "desc": "쏟아지는 탄막을 요리조리 피하는 서바이벌 액션", "pop": 11}, {"id": "chase", "title": "네온 추격 드리프트", "cat": "레이싱", "tags": ["레이싱"], "rating": "4.6", "cnt": "5.4천", "img": "img/thumb-chase.jpg", "url": "https://marvel090510-netizen.github.io/jaeu-jump-pro/gameland/#/neon-drift", "desc": "경찰을 따돌리며 드리프트 콤보를 쌓는 추격 레이싱", "pop": 12}, {"id": "invaders", "title": "네온 인베이더즈", "cat": "슈팅", "tags": ["슈팅"], "rating": "4.5", "cnt": "4.9천", "img": "img/thumb-shooter.jpg", "url": "https://marvel090510-netizen.github.io/jaeu-jump-pro/gameland/#/neon-invaders", "desc": "우주에서 몰려오는 외계인 무리를 격추하는 슈팅", "pop": 13}];
+var $ = function(s, r){ return (r||document).querySelector(s); };
+var $$ = function(s, r){ return Array.prototype.slice.call((r||document).querySelectorAll(s)); };
+
+/* ---------- storage (one key per item) ---------- */
+function lsGet(k){ try{ return localStorage.getItem(k); }catch(e){ return null; } }
+function lsSet(k,v){ try{ localStorage.setItem(k,v); }catch(e){} }
+function lsDel(k){ try{ localStorage.removeItem(k); }catch(e){} }
+
+var state = { tab:'home', cat:'전체', q:'', sort:'pop', favOnly:false };
+
+/* ---------- svg ---------- */
+var SVG = {
+  heart:'<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 20.7C10.4 19.4 3.6 14.9 3.6 9.6a4.7 4.7 0 0 1 8.4-2.9 4.7 4.7 0 0 1 8.4 2.9c0 5.3-6.8 9.8-8.4 11.1Z"/></svg>',
+  star:'<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="m12 2.6 2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L12 17.4l-5.8 3.1 1.1-6.5L2.6 9.4l6.5-.9L12 2.6Z"/></svg>',
+  tri:'<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.9l11-6.5a1 1 0 0 0 0-1.8l-11-6.5A1 1 0 0 0 8 5.5Z"/></svg>',
+  up:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg>',
+  bolt:'<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13.2 2.5 5 13.4h5.3L9.4 21.5 18 10.3h-5.4l.6-7.8Z"/></svg>',
+  car:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 11l1.6-4.2A2 2 0 0 1 8.5 5.6h7a2 2 0 0 1 1.9 1.2L19 11"/><rect x="3" y="11" width="18" height="6" rx="2"/><circle cx="7.2" cy="17.5" r="1.5"/><circle cx="16.8" cy="17.5" r="1.5"/></svg>',
+  puzzle:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 4a2 2 0 1 1 4 0v1h3a1 1 0 0 1 1 1v3h1a2 2 0 1 1 0 4h-1v3a1 1 0 0 1-1 1h-3v-1a2 2 0 1 0-4 0v1H7a1 1 0 0 1-1-1v-3H5a2 2 0 1 1 0-4h1V6a1 1 0 0 1 1-1h3V4Z"/></svg>',
+  target:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.5"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg>',
+  ball:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7.2l4.2 3-1.6 5H9.4l-1.6-5 4.2-3Z"/><path d="M12 3v4.2M4.2 9.5l3.6 2.7M19.8 9.5l-3.6 2.7M7.5 19.5l1.9-4.3M16.5 19.5l-1.9-4.3"/></svg>',
+  quiz:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.2a2.5 2.5 0 1 1 3.6 2.2c-.8.5-1.2 1-1.2 1.9"/><circle cx="12" cy="16.9" r="1" fill="currentColor" stroke="none"/></svg>'
+};
+var CATS = [
+  {name:'점핑',   icon:SVG.up,     bg:'linear-gradient(135deg,#5fe6c7,#3fbfe8)', note:'점프 · 플랫포머'},
+  {name:'액션',   icon:SVG.bolt,   bg:'linear-gradient(135deg,#ff9a6b,#ff5f88)', note:'난투 · 서바이벌'},
+  {name:'레이싱', icon:SVG.car,    bg:'linear-gradient(135deg,#5ab2f7,#5c86f4)', note:'주행 · 드리프트'},
+  {name:'퍼즐',   icon:SVG.puzzle, bg:'linear-gradient(135deg,#b48cf7,#7a7df5)', note:'매치 · 두뇌'},
+  {name:'슈팅',   icon:SVG.target, bg:'linear-gradient(135deg,#ffb84d,#ff7a4d)', note:'탄막 · 슈터'},
+  {name:'스포츠', icon:SVG.ball,   bg:'linear-gradient(135deg,#45d39a,#2fb3c9)', note:'볼링 · 탁구'},
+  {name:'퀴즈',   icon:SVG.quiz,   bg:'linear-gradient(135deg,#f77fb4,#b77df5)', note:'초성 · 상식'}
+];
+
+function esc(s){ return String(s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+function byId(id){ for(var i=0;i<GAMES.length;i++) if(GAMES[i].id===id) return GAMES[i]; return null; }
+
+/* ---------- favorites ---------- */
+function isFav(id){ return lsGet('pp_fav_'+id) === '1'; }
+function favIds(){ var out=[]; for(var i=0;i<GAMES.length;i++) if(isFav(GAMES[i].id)) out.push(GAMES[i].id); return out; }
+function syncFav(id){
+  var on = isFav(id);
+  $$('[data-fav="'+id+'"]').forEach(function(b){ b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); });
+}
+function toggleFav(id){
+  if(isFav(id)){ lsDel('pp_fav_'+id); toast('즐겨찾기에서 뺐어요'); }
+  else { lsSet('pp_fav_'+id, '1'); toast('즐겨찾기에 추가했어요 ♥'); }
+  syncFav(id);
+  if(state.tab === 'fav') renderFavs();
+}
+
+/* ---------- recent plays ---------- */
+function recordPlay(id){
+  if(!byId(id)) return;
+  lsSet('pp_recent_'+id, String(Date.now()));
+}
+function recentList(){
+  var out = [];
+  for(var i=0;i<GAMES.length;i++){
+    var t = parseInt(lsGet('pp_recent_'+GAMES[i].id) || '0', 10) || 0;
+    if(t > 0) out.push({ g:GAMES[i], t:t });
+  }
+  out.sort(function(a,b){ return b.t - a.t; });
+  return out;
+}
+function clearRecent(){
+  for(var i=0;i<GAMES.length;i++) lsDel('pp_recent_'+GAMES[i].id);
+}
+function ago(t){
+  var s = Math.max(0, Math.floor((Date.now() - t) / 1000));
+  if(s < 60) return '방금 전';
+  if(s < 3600) return Math.floor(s/60) + '분 전';
+  if(s < 86400) return Math.floor(s/3600) + '시간 전';
+  return Math.floor(s/86400) + '일 전';
+}
+
+/* ---------- card markup (dynamic, for favorites) ---------- */
+function cardHTML(g){
+  var i = g.pop;
+  return '<article class="card" data-id="'+g.id+'">' +
+    '<div class="thumb"><img src="'+g.img+'" alt="'+esc(g.title)+'" width="640" height="400" loading="lazy">' +
+    '<button class="fav'+(isFav(g.id)?' on':'')+'" type="button" data-fav="'+g.id+'" aria-label="'+esc(g.title)+' 즐겨찾기" aria-pressed="'+(isFav(g.id)?'true':'false')+'">'+SVG.heart+'</button></div>' +
+    '<h3>'+esc(g.title)+'</h3><p class="cat">'+esc(g.cat)+'</p>' +
+    '<div class="cfoot"><span class="rate">'+SVG.star+'<b>'+g.rating+'</b><span>('+g.cnt+')</span></span>' +
+    '<a class="play" href="'+g.url+'" data-play="'+g.id+'" aria-label="'+esc(g.title)+' 플레이">'+SVG.tri+'</a></div></article>';
+}
+
+/* ---------- filter / sort ---------- */
+var NAME_RANK = {};
+GAMES.slice().sort(function(a,b){ return a.title.localeCompare(b.title, 'ko'); }).forEach(function(g, i){ NAME_RANK[g.id] = i; });
+
+function orderFor(card){
+  if(state.sort === 'rating') return 1000 - Math.round(parseFloat(card.dataset.rating || '0') * 100);
+  if(state.sort === 'name') return NAME_RANK[card.dataset.id] == null ? 500 : NAME_RANK[card.dataset.id];
+  return parseInt(card.dataset.pop || '0', 10) || 0;
+}
+function isFiltering(){ return state.q.trim() !== '' || state.cat !== '전체' || state.favOnly; }
+
+function applyFilter(){
+  var q = state.q.trim().toLowerCase();
+  var cards = $$('#grid .card');
+  var shown = 0;
+  cards.forEach(function(c){
+    var ok = true;
+    var tags = (c.dataset.tags || '').split(',');
+    if(state.cat !== '전체' && tags.indexOf(state.cat) < 0) ok = false;
+    if(ok && q){
+      var hay = ((c.dataset.title || '') + ' ' + (c.dataset.cat || '') + ' ' + (c.dataset.desc || '') + ' ' + (c.dataset.tags || '')).toLowerCase();
+      if(hay.indexOf(q) < 0) ok = false;
+    }
+    if(ok && state.favOnly && !isFav(c.dataset.id)) ok = false;
+    c.hidden = !ok;
+    if(ok){ shown++; c.style.order = String(orderFor(c)); }
+  });
+  var filtering = isFiltering();
+  $('#hero').hidden = filtering;
+  $('#secTitle').textContent = filtering ? '찾은 게임' : '인기 게임';
+  var rb = $('#resbar');
+  if(filtering){
+    rb.classList.add('show');
+    var parts = [];
+    if(state.cat !== '전체') parts.push(state.cat);
+    if(state.q.trim()) parts.push('‘' + state.q.trim() + '’');
+    if(state.favOnly) parts.push('즐겨찾기만');
+    $('#reslab').textContent = parts.join(' · ') + ' 결과 ' + shown + '개';
+  } else {
+    rb.classList.remove('show');
+  }
+  $('#noresult').hidden = shown > 0;
+  $$('#chips .chip').forEach(function(ch){
+    var on = ch.dataset.chip === state.cat;
+    ch.classList.toggle('on', on);
+    ch.setAttribute('aria-selected', on ? 'true' : 'false');
+  });
+}
+
+function resetFilters(){
+  state.cat = '전체'; state.q = ''; state.favOnly = false; state.sort = 'pop';
+  $('#q').value = ''; $('#qClear').classList.remove('show');
+  $('#favOnly').classList.remove('on'); $('#favOnly').setAttribute('aria-pressed','false');
+  $$('#fpanel .sbtn').forEach(function(b){ b.classList.toggle('on', b.dataset.sort === 'pop'); });
+  applyFilter();
+}
+
+/* ---------- tabs & views ---------- */
+function setTab(tab){
+  state.tab = tab;
+  $$('.view').forEach(function(v){ v.classList.toggle('active', v.id === 'view' + '-' + tab); });
+  $$('.tab').forEach(function(t){
+    var on = t.dataset.tab === tab;
+    t.classList.toggle('on', on);
+    t.setAttribute('aria-selected', on ? 'true' : 'false');
+  });
+  if(tab === 'cat') renderCats();
+  if(tab === 'fav') renderFavs();
+  if(tab === 'my') renderMy();
+  window.scrollTo(0, 0);
+}
+
+function renderCats(){
+  var html = '';
+  CATS.forEach(function(c){
+    var n = GAMES.filter(function(g){ return g.tags.indexOf(c.name) >= 0; }).length;
+    html += '<button class="catcard" type="button" data-gocat="'+c.name+'">' +
+      '<span class="ico" style="background:'+c.bg+'">'+c.icon+'</span>' +
+      '<span style="min-width:0"><b>'+c.name+'</b><span>'+n+'개 게임</span></span></button>';
+  });
+  $('#catgrid').innerHTML = html;
+}
+
+function renderFavs(){
+  var ids = favIds();
+  var grid = $('#favGrid'), empty = $('#favEmpty');
+  if(!ids.length){
+    grid.innerHTML = '';
+    grid.hidden = true;
+    empty.hidden = false;
+    $('#favSub').textContent = '♥ 누른 게임을 여기에 모아 뒀어요';
+  } else {
+    grid.hidden = false;
+    empty.hidden = true;
+    $('#favSub').textContent = '♥ 누른 게임 ' + ids.length + '개';
+    var order = {};
+    GAMES.forEach(function(g){ order[g.id] = g.pop; });
+    grid.innerHTML = ids.sort(function(a,b){ return order[a]-order[b]; }).map(function(id){ return cardHTML(byId(id)); }).join('');
+  }
+}
+
+var clearArmed = false, clearTimer = null;
+function renderMy(){
+  var r = recentList(), f = favIds();
+  $('#stRecent').textContent = r.length;
+  $('#stFav').textContent = f.length;
+  $('#stAll').textContent = GAMES.length;
+  var list = $('#myRecent');
+  if(!r.length){
+    list.innerHTML = '<div class="myempty">아직 플레이 기록이 없어요.<br>마음에 드는 게임의 ▶를 눌러 시작해 보세요!</div>';
+  } else {
+    list.innerHTML = r.map(function(x){
+      return '<a class="mrow" href="'+x.g.url+'" data-play="'+x.g.id+'"><img src="'+x.g.img+'" alt="" width="58" height="38" loading="lazy"><b>'+esc(x.g.title)+'</b><span>'+ago(x.t)+'</span><i class="arr">›</i></a>';
+    }).join('');
+  }
+  var cb = $('#clearRecent');
+  cb.hidden = !r.length;
+  cb.textContent = '최근 기록 지우기';
+  cb.dataset.armed = '';
+  clearArmed = false;
+  if(clearTimer){ clearTimeout(clearTimer); clearTimer = null; }
+}
+
+/* ---------- toast ---------- */
+var toastTimer = null;
+function toast(msg){
+  var t = $('#toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  if(toastTimer) clearTimeout(toastTimer);
+  toastTimer = setTimeout(function(){ t.classList.remove('show'); }, 1600);
+}
+
+/* ---------- notice sheet ---------- */
+function openSheet(){
+  var ov = $('#ov');
+  ov.classList.add('show');
+  $('#bellDot').classList.add('off');
+  lsSet('pp_bell_read', '1');
+}
+function closeSheet(){ $('#ov').classList.remove('show'); }
+
+/* ---------- events ---------- */
+document.addEventListener('click', function(e){
+  var el = e.target;
+  if(!el || !el.closest) return;
+
+  var fb = el.closest('[data-fav]');
+  if(fb){ e.preventDefault(); toggleFav(fb.getAttribute('data-fav')); return; }
+
+  var pl = el.closest('a[data-play]');
+  if(pl){ recordPlay(pl.getAttribute('data-play')); return; }
+
+  var gc = el.closest('[data-gocat]');
+  if(gc){
+    state.cat = gc.getAttribute('data-gocat');
+    state.q = ''; $('#q').value = ''; $('#qClear').classList.remove('show');
+    setTab('home');
+    applyFilter();
+    setTimeout(function(){ var s = $('#secHead'); if(s && s.scrollIntoView) s.scrollIntoView({ behavior:'smooth', block:'start' }); }, 60);
+    return;
+  }
+
+  var go = el.closest('[data-go]');
+  if(go){ setTab(go.getAttribute('data-go')); return; }
+
+  var tab = el.closest('.tab');
+  if(tab){
+    var name = tab.dataset.tab;
+    if(name === 'home' && state.tab === 'home') window.scrollTo({ top:0, behavior:'smooth' });
+    setTab(name);
+    return;
+  }
+
+  var chip = el.closest('.chip');
+  if(chip){
+    state.cat = chip.dataset.chip;
+    applyFilter();
+    if(state.cat === '전체' && !state.q.trim()) window.scrollTo({ top:0, behavior:'smooth' });
+    else setTimeout(function(){ var s = $('#secHead'); if(s && s.scrollIntoView) s.scrollIntoView({ behavior:'smooth', block:'start' }); }, 60);
+    return;
+  }
+
+  var sb = el.closest('#fpanel .sbtn');
+  if(sb){
+    state.sort = sb.dataset.sort;
+    $$('#fpanel .sbtn').forEach(function(b){ b.classList.toggle('on', b === sb); });
+    applyFilter();
+    return;
+  }
+}, false);
+
+/* search */
+$('#q').addEventListener('input', function(){
+  state.q = this.value;
+  $('#qClear').classList.toggle('show', this.value.length > 0);
+  applyFilter();
+});
+$('#q').addEventListener('keydown', function(e){
+  if(e.key === 'Enter'){ this.blur(); }
+});
+$('#qClear').addEventListener('click', function(){
+  state.q = ''; $('#q').value = ''; $('#qClear').classList.remove('show'); applyFilter(); $('#q').focus();
+});
+
+/* filter button + panel */
+$('#fbtn').addEventListener('click', function(){
+  var open = $('#fpanel').classList.toggle('open');
+  this.classList.toggle('on', open);
+  this.setAttribute('aria-expanded', open ? 'true' : 'false');
+});
+$('#favOnly').addEventListener('click', function(){
+  state.favOnly = !state.favOnly;
+  this.classList.toggle('on', state.favOnly);
+  this.setAttribute('aria-pressed', state.favOnly ? 'true' : 'false');
+  applyFilter();
+});
+$('#resclear').addEventListener('click', resetFilters);
+$('#moreBtn').addEventListener('click', function(){
+  if(isFiltering()){ resetFilters(); setTimeout(function(){ var s = $('#secHead'); if(s && s.scrollIntoView) s.scrollIntoView({ behavior:'smooth', block:'start' }); }, 40); }
+  else setTab('cat');
+});
+
+/* bell sheet */
+$('#bellBtn').addEventListener('click', openSheet);
+$('#sheetClose').addEventListener('click', closeSheet);
+$('#ov').addEventListener('click', function(e){ if(e.target === this) closeSheet(); });
+document.addEventListener('keydown', function(e){ if(e.key === 'Escape') closeSheet(); });
+
+/* clear recent (two-step confirm built into the button) */
+$('#clearRecent').addEventListener('click', function(){
+  if(!clearArmed){
+    clearArmed = true;
+    this.dataset.armed = '1';
+    this.textContent = '한 번 더 누르면 지워져요';
+    if(clearTimer) clearTimeout(clearTimer);
+    clearTimer = setTimeout(function(){
+      clearArmed = false;
+      var cb = $('#clearRecent'); if(cb){ cb.dataset.armed = ''; cb.textContent = '최근 기록 지우기'; }
+    }, 2500);
+    return;
+  }
+  clearArmed = false;
+  if(clearTimer){ clearTimeout(clearTimer); clearTimer = null; }
+  clearRecent();
+  renderMy();
+  toast('최근 플레이 기록을 지웠어요');
+});
+
+/* ---------- init ---------- */
+function init(){
+  if(lsGet('pp_bell_read') === '1') $('#bellDot').classList.add('off');
+  GAMES.forEach(function(g){ syncFav(g.id); });
+  applyFilter();
+  setTab('home');
+}
+init();
+})();
+</script>
+</body>
+</html>
