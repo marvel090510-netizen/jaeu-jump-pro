@@ -34,26 +34,53 @@ function rr(c,x,y,w,h,r){
 function fmtTime(t){ return (Math.round(t*10)/10).toFixed(1)+'초'; }
 function distPointRect(px,py,r){ const dx = px - clamp(px, r.x, r.x+r.w), dy = py - clamp(py, r.y, r.y+r.h); return Math.hypot(dx,dy); }
 
-/* ───────────────────────────── fonts ───────────────────────────── */
-const F_TITLE = '"Black Han Sans","Jua","Arial Black",Impact,sans-serif';
-const F_UI    = '"Jua","Pretendard",system-ui,-apple-system,sans-serif';
-const F_PIX   = '"Galmuri11","Press Start 2P","Courier New",monospace';
-const F_NUM   = '"Black Han Sans",Impact,"Arial Black",sans-serif';
-const F_BODY  = '"Pretendard",system-ui,-apple-system,sans-serif';
+/* ───────────────────────────── easing ───────────────────────────── */
+const easeOutCubic = k => 1 - Math.pow(1 - k, 3);
+const easeInCubic  = k => k*k*k;
+const easeInQuad   = k => k*k;
+const easeOutQuad  = k => 1 - (1 - k)*(1 - k);
+const easeInOutCubic = k => k < 0.5 ? 4*k*k*k : 1 - Math.pow(-2*k + 2, 3)/2;
+const easeOutBack = k => { const c1 = 1.70158, c3 = c1 + 1; return 1 + c3*Math.pow(k - 1, 3) + c1*Math.pow(k - 1, 2); };
+
+/* ───────────────────────────── fonts (로컬 번들 · assets/fonts/*.woff2) ───────────────────────────── */
+const F_TITLE = '"InsungTitle","Black Han Sans","Jua",sans-serif';
+const F_UI    = '"InsungUI","Jua","Pretendard",system-ui,-apple-system,sans-serif';
+const F_PIX   = '"InsungPix","Galmuri11","Courier New",monospace';
+const F_NUM   = '"InsungTitle","Black Han Sans",sans-serif';
+const F_BODY  = '"InsungUI","Jua",system-ui,-apple-system,sans-serif';
+let fontsReady = false, fontEpoch = 0;
+const FONT_SAMPLE = '체력 같은 건 없다. 인성만 남는다. 게임 시작 스테이지 선택 계속하기 뒤로 점프 이동 세이브 클리어 도전 가능 최종 인성 등급 결과 보기 다음 타이틀로 다시 하기 막혀 있다 ★ ▶ ← → · 0123456789 !?'; 
+const FONT_LOADS = [
+  ['900 40px "InsungTitle"', '인성맵 STAGE DEATH TOTAL 최종 인성 등급 S A B C D F 0123456789 !?'],
+  ['400 15px "InsungUI"', FONT_SAMPLE],
+  ['600 15px "InsungUI"', FONT_SAMPLE],
+  ['700 15px "InsungUI"', FONT_SAMPLE],
+  ['700 12px "InsungPix"', 'STAGE DEATH TOTAL ★ 클리어 ▶ 도전 가능 이전 스테이지 필요 · 0123456789']
+];
+function loadGameFonts(done){
+  let fired = false;
+  const fin = () => { if(fired) return; fired = true; fontsReady = true; fontEpoch++; invalidateRenderCaches(); done(); };
+  const late = () => { fontEpoch++; invalidateRenderCaches(); if(stData && stData.signs) for(const sg of stData.signs){ sg._sp = null; sg.mw = null; } };
+  let p;
+  try{
+    if(document.fonts && document.fonts.load){
+      p = Promise.all(FONT_LOADS.map(s => document.fonts.load(s[0], s[1]).catch(()=>{})))
+        .then(() => document.fonts.ready).catch(()=>{});
+    } else p = Promise.resolve();
+  }catch(e){ p = Promise.resolve(); }
+  p.then(() => { if(fired) late(); else fin(); }, fin);
+  setTimeout(fin, 1600);   // failsafe — never hold the game hostage to a slow font
+}
 
 /* ───────────────────────────── canvas sizing ───────────────────────────── */
-let touchUI = { left:{x:0,y:0,r:44}, right:{x:0,y:0,r:44}, jump:{x:0,y:0,r:48} };
-let hudBtn = { snd:{x:0,y:0,r:22}, pause:{x:0,y:0,r:22} };
+// 인게임 터치 버튼 그래픽은 없다 — 화면 양쪽 절반이 보이지 않는 터치 존.
+// 상단 일시정지/사운드 아이콘만 아주 작고 은은하게 남긴다.
+let hudBtn = { snd:{x:0,y:0,r:14}, pause:{x:0,y:0,r:14} };
 
 function computeBtns(){
-  const r = clamp(Math.min(W*0.118, H*0.135), 34, 54);
-  const y0 = H - safeB - 18 - r;
-  touchUI.left  = { x: 16 + r,           y: y0,        r };
-  touchUI.right = { x: 16 + r*3 + 12,    y: y0,        r };
-  touchUI.jump  = { x: W - 18 - r*1.12,  y: y0 - 12,   r: r*1.12 };
-  const bs = clamp(Math.min(W*0.118, H*0.12), 36, 48);
-  hudBtn.snd   = { x: W - 10 - safeR - bs/2,           y: 10 + safeT + bs/2, r: bs/2 };
-  hudBtn.pause = { x: W - 10 - safeR - bs*1.5 - 8,     y: 10 + safeT + bs/2, r: bs/2 };
+  const bs = clamp(Math.min(W*0.07, H*0.08), 24, 30);
+  hudBtn.snd   = { x: W - 8 - safeR - bs/2,           y: 8 + safeT + bs/2, r: bs/2 };
+  hudBtn.pause = { x: W - 8 - safeR - bs*1.5 - 8,     y: 8 + safeT + bs/2, r: bs/2 };
 }
 let safeL = 0, safeR = 0;
 let _lastW = 0, _lastH = 0, _lastDPR = 0;
@@ -371,7 +398,7 @@ function SIGN(s,x,y,text,w){ s.signs.push({ x, y, text, w: w||undefined, rot:(ha
 const STAGES = [
 /* ───────────────────────────── STAGE 1 ───────────────────────────── */
 {
-  n:1, name:'믿음의 발판', desc:'평범한 척하는 함정들', theme:'candy', width:5320, top:-820, bottom:440, startX:90,
+  n:1, name:'믿음의 발판', desc:'평범한 척하다가 배신한다', theme:'candy', width:5320, top:-820, bottom:440, startX:90,
   build(s){
     // A · 순진한 튜토리얼 → 걸어가면 안전한 '뛰면 부서지는' 바닥 + 천장 기습 + 착지 2연타
     G(s, 0, 235);
@@ -380,11 +407,11 @@ const STAGES = [
     G(s, 790, 1010);
     G(s, 1135, 1900);
     SIGN(s, 150, 0, '← → 이동');
-    SIGN(s, 420, 0, '점프: SPACE / 버튼');
+    SIGN(s, 420, 0, '점프: SPACE · 오른쪽 화면');
     SNEAK(s, 900, 84, 62, 0, 700, 986, 0.40, -176);   // 사슬에 매달린 평범한 블록인 척
     PL(s, 1060, -226, 92, 'ghost', {h:56});          // 투명 천장 블록 (밑면 -170)
     LAND(s, 1140, 78, 0, 66, 0.30);
-    SIGN(s, 1260, 0, '여긴 안전 ㅎ');
+    SIGN(s, 1260, 0, '여긴 진짜 안전');
     FLAG(s, 1470, 0, 'real');
     SPKG(s, 1550, 1640);
     DROP(s, 1860, 84, 66, 0, 1720, 1840, 0.50, 1550);
@@ -413,12 +440,12 @@ const STAGES = [
     PL(s, 4820, -200, 70, 'ghost', {h:50});   // 크게 점프하면 정점에 투명 블록
     s.solids.push({x:4900, y:0, w:240, h:18, kind:'slide', state:'idle', t:0, vy:0});
     const gf = FLAG(s, 5090, 0, 'goal'); gf.hit = [-198, 120];
-    SIGN(s, 4350, 0, '여기서 잠깐 쉬어가세요');
+    SIGN(s, 4350, 0, '잠깐 쉬어가실래요?');
   }
 },
 /* ───────────────────────────── STAGE 2 ───────────────────────────── */
 {
-  n:2, name:'가짜 세이브', desc:'그 깃발은 세이브가 아니다', theme:'purple', width:6060, top:-820, bottom:440, startX:90,
+  n:2, name:'가짜 세이브', desc:'그 깃발, 믿지 마세요', theme:'purple', width:6060, top:-820, bottom:440, startX:90,
   build(s){
     // A · 가짜 세이브 #1 + 불시 천장 강타 + 가짜 안전 엘리베이터 발판
     G(s, 0, 950);
@@ -459,17 +486,17 @@ const STAGES = [
     FLAG(s, 5520, -260, 'fakeBoom');
     SPKG(s, 5630, 5720, -260);
     FLAG(s, 5900, -260, 'goal');
-    SIGN(s, 4560, -440, '미안, 2층으로 옮김 ㅋ');
+    SIGN(s, 4560, -440, '미안, 2층으로 옮겼어');
   }
 },
 /* ───────────────────────────── STAGE 3 ───────────────────────────── */
 {
-  n:3, name:'도망치는 출구', desc:'깃발이 도망친다', theme:'cavern', width:5060, top:-820, bottom:440, startX:90,
+  n:3, name:'도망치는 출구', desc:'쫓아가야만 열린다', theme:'cavern', width:5060, top:-820, bottom:440, startX:90,
   build(s){
     // A · 동굴 입구, 낙하 천장 가시
     G(s, 0, 600);
     G(s, 740, 2150);
-    SIGN(s, 130, 0, '조심히 가세요 ㅎ');
+    SIGN(s, 130, 0, '살살 걸어가세요');
     SNEAK(s, 1960, 84, 66, 0, 1700, 2044, 0.40, -172);
     DROP(s, 1120, 90, 70, 0, 990, 1100, 0.50, 1600);
     FLAG(s, 1310, 0, 'real');
@@ -480,7 +507,7 @@ const STAGES = [
     G(s, 2700, 2960);
     G(s, 3100, 3640);
     s.revZones = [[2380, 3210]];
-    SIGN(s, 2420, 0, '← → 바뀜 ㅋㅋ');
+    SIGN(s, 2420, 0, '← → 반대로 바뀜');
     SPKG(s, 2820, 2910);
     PL(s, 2862, -200, 70, 'ghost', {h:50});
     SPKG(s, 3360, 3450);
@@ -507,7 +534,7 @@ const STAGES = [
 },
 /* ───────────────────────────── STAGE 4 ───────────────────────────── */
 {
-  n:4, name:'중력 반전의 밤', desc:'천장이 바닥이다', theme:'night', width:5760, top:-820, bottom:440, startX:90,
+  n:4, name:'중력 반전의 밤', desc:'천장이 곧 바닥이다', theme:'night', width:5760, top:-820, bottom:440, startX:90,
   build(s){
     // A · 중력 반전 입문
     G(s, 0, 900);
@@ -546,7 +573,7 @@ const STAGES = [
     SPK(s, 5150, -270, 84, 44, 'down');
     s.flipZone = [4930, 5760];
     const gf = FLAG(s, 5480, -270, 'goal'); gf.hit = [-314, 118]; gf.ceil = true;
-    SIGN(s, 5000, -270, '화면 뒤집힘 ㅋ');
+    SIGN(s, 5000, -270, '화면이 뒤집힙니다');
   }
 },
 /* ───────────────────────────── STAGE 5 ───────────────────────────── */
@@ -583,14 +610,14 @@ const STAGES = [
     G(s, 3590, 3700);
     FLAG(s, 3500, 0, 'real');
     s.revZones = [[3560, 4140]];
-    SIGN(s, 3570, 0, '또 바뀜 ㅋ');
+    SIGN(s, 3570, 0, '여기도 반대로');
     PL(s, 3840, -20, 84, 'plat');
     G(s, 4064, 4400);
     FLAG(s, 4230, 0, 'fakeLaunch');
     // D · 가짜 STAGE CLEAR
     G(s, 4540, 6300);
     FLAG(s, 4900, 0, 'fakeGoal');
-    SIGN(s, 4620, 0, '거의 다 왔다!');
+    SIGN(s, 4620, 0, '거의 다 왔다...!');
   }
 },
 ];
@@ -632,24 +659,24 @@ const JUMP = 860, JUMP_CUT = 420, MAXFALL = 1180, COYOTE = 0.1, BUFFER = 0.12;
 const PW = 30, PHt = 40;
 
 const TAUNTS_GEN = [
-  '이걸 속네 ㅋ', '침착해... 폰 던지지 마', '깃발은 장식이야', '한 번 더? ㅋㅋ',
-  '인성 테스트 통과 중 ㅋ', '방금 뭐였지? ㅋ', '또 속았네 ㅋㅋ', '픽클이 웃고 있다',
-  '눈 감고도 되나? ㅋ', '후다닥 다시 가자 ㅋ', '이게 인성맵이지 ㅋㅋ', '아깝다 ㅋ 한 번 더'
+  '이걸 속네', '침착해. 폰 던지지 마', '깃발은 장식이야', '한 번 더?',
+  '인성 테스트 통과 중', '방금 뭐였지?', '또 속았네', '인성맵이 웃고 있다',
+  '눈 감고도 되나?', '후다닥 다시 가자', '이게 인성맵이지', '아깝다, 한 번 더'
 ];
 const TAUNTS_CAUSE = {
-  fall: ['바닥이 배신함 ㅋ', '봐, 거기 바닥 없잖아 ㅋ', '중력은 원래 배신자야'],
-  spike: ['가시는 아프다 ㅋ', '눈 뜨고 걸어 ㅋ', '가시랑 친해졌네 ㅋ'],
-  bonk: ['천장에 뭐가 있었네 ㅋ', '머리 조심 ㅎㅎ', '투명 블록 ㅋㅋ'],
-  fakeBoom: ['그건 세이브가 아니야 ㅋㅋ', '폭발하는 깃발도 있냐고 ㅋ', '세이브된 줄 알았지? ㅋ'],
-  fakeLaunch: ['역발사 ㅋㅋㅋ', '날아가라 얍!', '뒤로 가라고 ㅋㅋ'],
-  rise: ['발밑을 조심해 ㅋ', '바닥이랑 친하지 마'],
-  land: ['발판이 뜨겁다 ㅋ', '계속 뛰어 ㅋㅋ'],
-  drop: ['천장에서 뭐가 떨어진다 ㅋ', '머리 위 조심 ㅎ'],
-  saw: ['톱날은 인성이 없다', '톱날한테 따라잡혔다 ㅋㅋ', '톱날아 너무해'],
-  fakecoin: ['동전 줍지 말랬잖아 ㅋ', '공짜는 없어 ㅋ'],
-  fakeclear: ['클리어라며 ㅋㅋㅋㅋ', '1초 만에 또 속았네 ㅋ', '진짜 클리어는 다음에 ㅋ'],
-  void: ['중력에 실려 우주로 ㅋ', '하늘로 날아갔다 ㅋ'],
-  slide: ['깃발은 장식이야', '바닥이 먼저 갔다 ㅋ']
+  fall: ['바닥이 배신했다', '봐, 거기 바닥 없잖아', '중력은 원래 배신자야'],
+  spike: ['가시는 아프다', '눈 뜨고 걸어', '가시랑 친해졌네'],
+  bonk: ['천장에 뭐가 있었네', '머리 조심해', '투명 블록이었어'],
+  fakeBoom: ['그건 세이브가 아니야', '폭발하는 깃발도 있냐고', '세이브된 줄 알았지?'],
+  fakeLaunch: ['역발사!', '날아가라, 얍!', '뒤로 가라니까'],
+  rise: ['발밑을 조심해', '바닥이랑 친하지 마'],
+  land: ['발판이 뜨겁다', '계속 뛰어봐'],
+  drop: ['천장에서 뭐가 떨어진다', '머리 위 조심해'],
+  saw: ['톱날은 인성이 없다', '톱날한테 따라잡혔다', '톱날아, 너무해'],
+  fakecoin: ['동전 줍지 말랬잖아', '공짜는 없어'],
+  fakeclear: ['클리어라며', '1초 만에 또 속았네', '진짜 클리어는 다음에'],
+  void: ['중력에 실려 우주로', '하늘로 날아갔다'],
+  slide: ['깃발은 장식이야', '바닥이 먼저 갔다']
 };
 
 function pickTaunt(cause){
@@ -861,12 +888,10 @@ function computeInput(){
   if(mouseJump) j = true;
   input.left = l; input.right = r; input.jump = j;
 }
-function hitTouch(x,y){
-  const hit=(c,k)=> Math.hypot(x-c.x, y-c.y) <= c.r + 10;
-  if(hit(touchUI.jump,'jump')) return 'jump';
-  if(hit(touchUI.left,'left')) return 'left';
-  if(hit(touchUI.right,'right')) return 'right';
-  return null;
+// 보이지 않는 터치 존: 왼쪽 절반 = 이동(왼쪽 1/4 좌 · 안쪽 1/4 우, 손가락을 좌우로 밀면 방향 전환), 오른쪽 절반 = 점프
+function touchZone(x){
+  if(x < W*0.5) return x < W*0.25 ? 'left' : 'right';
+  return 'jump';
 }
 
 function onKeyDown(e){
@@ -918,17 +943,15 @@ function onPointerDown(e){
     return;
   }
   unlockAudio();
-  if(e.pointerType==='touch') touchMode = true;
+  if(e.pointerType==='touch' || e.pointerType==='pen') touchMode = true;
   const x = e.clientX, y = e.clientY;
-  if(Math.hypot(x-hudBtn.snd.x, y-hudBtn.snd.y) <= hudBtn.snd.r + 6){ sfx('ui'); toggleMute(); return; }
-  if(Math.hypot(x-hudBtn.pause.x, y-hudBtn.pause.y) <= hudBtn.pause.r + 6){ sfx('ui'); S.paused = true; return; }
+  if(Math.hypot(x-hudBtn.snd.x, y-hudBtn.snd.y) <= hudBtn.snd.r + 12){ sfx('ui'); toggleMute(); return; }
+  if(Math.hypot(x-hudBtn.pause.x, y-hudBtn.pause.y) <= hudBtn.pause.r + 12){ sfx('ui'); S.paused = true; return; }
   if(touchMode){
-    const hit = hitTouch(x,y);
-    if(hit){
-      pointers.set(e.pointerId, hit);
-      if(hit === 'jump' && player && !player.dead) player.buffer = BUFFER;
-      try{ cv.setPointerCapture(e.pointerId); }catch(_){}
-    }
+    const z = touchZone(x);
+    pointers.set(e.pointerId, z);
+    if(z === 'jump' && player && !player.dead) player.buffer = BUFFER;
+    try{ cv.setPointerCapture(e.pointerId); }catch(_){}
   } else if(e.pointerType==='mouse' && e.button===0){
     mouseJump = true;
     if(player && !player.dead) player.buffer = BUFFER;
@@ -937,10 +960,9 @@ function onPointerDown(e){
 function onPointerMove(e){
   if(!touchMode || !pointers.has(e.pointerId)) return;
   const cur = pointers.get(e.pointerId);
-  if(cur === 'jump') return;
-  const hit = hitTouch(e.clientX, e.clientY);
-  if(hit === 'left' || hit === 'right') pointers.set(e.pointerId, hit);
-  else if(hit === null) pointers.set(e.pointerId, 'none');
+  if(cur === 'jump') return;                    // 점프는 누른 뒤 손을 움직여도 점프 유지
+  const z = touchZone(e.clientX);
+  pointers.set(e.pointerId, z === 'jump' ? 'none' : z);
 }
 function onPointerUp(e){
   pointers.delete(e.pointerId);
@@ -957,6 +979,7 @@ function inRevZone(p){
   return false;
 }
 
+function spikeUpProg(h){ return easeOutCubic(Math.min(1, h.t/0.08)); }
 function updateDynamics(dt){
   const s = stData, p = player, t = levelT;
   for(const o of s.solids){
@@ -971,25 +994,34 @@ function updateDynamics(dt){
     } else if(o.kind === 'crumble' || o.kind === 'fragile'){
       if(o.state === 'shake'){
         o.t += dt;
-        if(o.t >= o.delay){ o.state = 'fall'; o.vy = 0; o.t = 0; }
+        if(o.t >= o.delay){
+          o.state = 'fall'; o.vy = 0; o.t = 0;
+          burstDust(o.x + o.w/2, o.y + o.h*0.5, 8, 0); sfx('crumble', 0.9);
+        }
       } else if(o.state === 'fall'){
-        o.t += dt; o.vy += 2500*dt; o.y += o.vy*dt;
+        o.t += dt;
+        o.vy += 2500 * (0.3 + 0.7 * Math.min(1, o.t/0.24)) * dt;   // ease-in: 툭 끊기지 않고 점점 가속
+        o.y += o.vy*dt;
+        if(Math.random() < dt*26) addPart({ x: o.x + Math.random()*o.w, y: o.y + o.h*0.4, vx: (Math.random()-.5)*50, vy: -20 - Math.random()*50, life: 0.28+Math.random()*0.2, max: 0.5, size: 2 + Math.random()*2.6, col: themeDustCol(), kind:'dot', grav: 300, drag: 2.0 });
         if(o.y > s.bottom + 160) o.state = 'gone';
       }
     } else if(o.kind === 'elevator'){
       if(o.armed){
         o.t += dt;
         const D = Math.max(1, Math.hypot(o.bx-o.ax, o.by-o.ay));
-        const k = Math.min(1, (o.speed * o.t) / D);
-        const nx = lerp(o.ax, o.bx, k), ny = lerp(o.ay, o.by, k);
+        const dur = Math.max(0.05, D / o.speed);
+        const k = Math.min(1, o.t / dur);
+        const e = easeInOutCubic(k);
+        const nx = lerp(o.ax, o.bx, e), ny = lerp(o.ay, o.by, e);
         o.dx = nx - o.x; o.dy = ny - o.y; o.x = nx; o.y = ny;
         if(k >= 1){ o.armed = false; o.done = true; o.dx = 0; o.dy = 0; }
       }
     } else if(o.kind === 'slide'){
       if(o.state === 'go'){
         o.t += dt;
-        if(o.t < 0.14){ o.x += 1450*dt; }
+        if(o.t < 0.14){ const k = o.t/0.14; o.x += 1450 * (0.22 + 0.78*k*k) * dt; }   // ease-in 시작
         else { o.vy += 2800*dt; o.x += 560*dt; o.y += o.vy*dt; if(o.y > s.bottom + 200) o.state = 'gone'; }
+        if(Math.random() < dt*42) addPart({ x: o.x + Math.random()*o.w, y: o.y + o.h*0.4 + Math.random()*6, vx: -90 - Math.random()*140, vy: -20 - Math.random()*60, life: 0.26+Math.random()*0.2, max: 0.46, size: 2 + Math.random()*2.6, col: themeDustCol(), kind:'dot', grav: 240, drag: 2.2 });
       }
     } else if(o.kind === 'hudplat'){
       if(o.state === 'shake'){
@@ -999,8 +1031,9 @@ function updateDynamics(dt){
           p.vy = -920; p.vx = (p.x + p.w/2 < o.x + o.w/2 ? -1 : 1) * 240;
           p.grounded = false; p.ground = null; p.jumping = false; p.coyote = 0;
           sfx('launch'); addShake(10);
-          burstText(o.x + o.w/2, o.y - 26, '무거워!! 으악!', '#ffd166', 20);
+          burstText(o.x + o.w/2, o.y - 26, '으악, 무거워!', '#ffd166', 20);
           burstSparks(o.x + o.w/2, o.y, 14, '#ff8a5c');
+          burstDust(o.x + o.w/2, o.y + 4, 10, 0);
         }
       } else if(o.state === 'tired'){
         o.t += dt;
@@ -1014,16 +1047,24 @@ function updateDynamics(dt){
 
   for(const h of s.hazards){
     if(h.kind === 'drop'){
+      // 발동 전까지는 완전히 숨겨진다. 트리거 순간 짧게 바닥 먼지 → 화면 위에서 낙하.
       if(h.state === 'idle'){
         if(h.armed && !p.dead && p.x + p.w > h.triggerX0 && p.x < h.triggerX1 && Math.abs((p.y+p.h) - h.floor) < 430){
-          h.state = 'warn'; h.t = 0; h.armed = false; sfx('trap', 0.7);
+          h.state = 'warn'; h.t = 0; h.armed = false; h.warn = 0.14;
+          sfx('trap', 0.7);
+          burstDust(h.x + h.w/2, h.floor, 7, 0);
         }
       } else if(h.state === 'warn'){
         h.t += dt;
-        if(h.t >= h.warn){ h.state = 'fall'; h.t = 0; h.vy = 0; h.y = h.y0; }
+        if(h.t >= h.warn){
+          h.state = 'fall'; h.t = 0; h.vy = 0;
+          h.y = camY - visH*0.5 - h.h - 10;     // 화면 위에서 등장
+        }
       } else if(h.state === 'fall'){
-        h.t += dt; h.vy += 4200*dt;
+        h.t += dt;
+        h.vy += (2400 + 1800 * Math.min(1, h.t/0.18)) * dt;
         h.y += Math.max(h.speed, h.vy) * dt;
+        if(Math.random() < dt*44) addPart({ x: h.x + Math.random()*h.w, y: h.y + (Math.random()-.5)*h.h, vx: (Math.random()-.5)*36, vy: -240 - Math.random()*200, life: 0.16+Math.random()*0.16, max: 0.32, size: 1.6+Math.random()*2.2, col: themeDustCol(), kind:'line', grav: 0, drag: 0.6 });
         if(h.y + h.h >= h.floor){
           h.y = h.floor - h.h; h.state = 'land'; h.t = 0;
           addShake(7); sfx('trap', 1.0);
@@ -1033,20 +1074,24 @@ function updateDynamics(dt){
         }
       } else if(h.state === 'land'){
         h.t += dt;
-        if(h.t >= (h.dynamic ? 0.75 : 0.9)){ h.state = 'retract'; h.t = 0; }
+        if(h.t >= (h.dynamic ? 0.75 : 0.9)){ h.state = 'retract'; h.t = 0; h.retY = h.y; }
       } else if(h.state === 'retract'){
-        h.t += dt; h.y -= 2800*dt;
-        if(h.y + h.h <= h.y0 + h.h){ h.state = h.dynamic ? 'done' : 'done'; }
+        h.t += dt;
+        const k = Math.min(1, h.t/0.34);
+        h.y = lerp(h.retY == null ? h.y0 : h.retY, h.y0, easeInCubic(k));
+        if(k >= 1){ h.y = h.y0; h.state = 'done'; h.retY = null; }
       }
     } else if(h.kind === 'rise'){
       if(h.state === 'idle'){
         if(!p.dead && p.x + p.w > h.triggerX0 && p.x < h.triggerX1 && Math.abs((p.y+p.h) - h.floor) < 130){
           h.state = 'warn'; h.t = 0; sfx('trap', 0.7);
+          burstDust(h.x + h.w/2, h.floor, 5, 0);
         }
       } else if(h.state === 'warn'){
         h.t += dt; if(h.t >= h.delay){
           h.state = 'up'; h.t = 0; sfx('trap');
           burstRing(h.x + h.w/2, h.floor - 4, '#ffb066', 26);
+          burstDust(h.x + h.w/2, h.floor, 6, 0);
           addShake(3);
         }
       } else if(h.state === 'up'){
@@ -1060,11 +1105,13 @@ function updateDynamics(dt){
       if(h.state === 'idle'){
         if(!p.dead && p.grounded && Math.abs((p.y+p.h) - h.floor) < 7 && p.x + p.w > h.x && p.x < h.x + h.w){
           h.state = 'warn'; h.t = 0; sfx('trap', 0.65);
+          burstDust(h.x + h.w/2, h.floor, 5, 0);
         }
       } else if(h.state === 'warn'){
         h.t += dt; if(h.t >= h.delay){
           h.state = 'up'; h.t = 0; sfx('trap');
           burstRing(h.x + h.w/2, h.floor - 4, '#ffb066', 28);
+          burstDust(h.x + h.w/2, h.floor, 6, 0);
           addShake(4);
         }
       } else if(h.state === 'up'){
@@ -1081,6 +1128,7 @@ function updateDynamics(dt){
   for(const f of s.flags){
     if(f.type === 'fakeBoom' && f.state === 'fuse'){
       f.t += dt;
+      if(Math.random() < dt*90) addPart({ x: f.x + 8 + (Math.random()-.5)*12, y: f.yBase - 64 + (Math.random()-.5)*12, vx: (Math.random()-.5)*220, vy: -120 - Math.random()*180, life: 0.18+Math.random()*0.18, max: 0.36, size: 2 + Math.random()*2, col: Math.random()<0.5 ? '#ffe066' : '#ff8a5c', kind:'dot', grav: 320, drag: 1.5 });
       if(f.t >= 0.22){
         f.state = 'gone';
         sfx('fake'); addShake(12);
@@ -1094,10 +1142,11 @@ function updateDynamics(dt){
       if(f.hopTo){
         f.hopT += dt / f.hopDur;
         const k = Math.min(1, f.hopT);
-        f.x = lerp(f.hopFrom[0], f.hopTo[0], k);
+        const eh = easeOutCubic(k);
+        f.x = lerp(f.hopFrom[0], f.hopTo[0], eh);
         const arc = Math.sin(k*Math.PI) * Math.min(90, Math.abs(f.hopTo[0]-f.hopFrom[0])*0.35 + Math.abs(f.hopTo[1]-f.hopFrom[1])*0.09);
-        f.yBase = lerp(f.hopFrom[1], f.hopTo[1], k) - arc;
-        if(k >= 1){ f.hopTo = null; f.hopT = 0; }
+        f.yBase = lerp(f.hopFrom[1], f.hopTo[1], eh) - arc;
+        if(k >= 1){ f.x = f.hopTo[0]; f.yBase = f.hopTo[1]; f.hopTo = null; f.hopT = 0; burstDust(f.x, f.yBase, 6, 0); burstRing(f.x, f.yBase - 20, '#ffe066', 22); }
       } else if(!p.dead && f.next < f.pos.length){
         const cx = p.x + p.w/2;
         if(Math.abs(cx - f.x) < 330){
@@ -1105,7 +1154,7 @@ function updateDynamics(dt){
           f.hopDur = (Math.abs(f.hopTo[1]-f.hopFrom[1]) > 100) ? 0.62 : 0.24;
           sfx('launch', 0.8);
           burstDust(f.x, f.yBase, 6, 0);
-          burstText(f.x, f.yBase-120, f.next>=f.pos.length ? '잡을 수 있으면 잡아봐 ㅋ' : 'ㅌㅌ', '#ffe066', 17);
+          burstText(f.x, f.yBase-120, f.next>=f.pos.length ? '잡을 수 있으면 잡아봐' : '줄행랑!', '#ffe066', 17);
         }
       }
     }
@@ -1116,12 +1165,29 @@ function updateDynamics(dt){
     const sw = s.saws[i];
     sw.age = (sw.age||0) + dt;
     if(sw.uturn && sw.age >= sw.uturn.t){
-      sw.vx = -sw.vx * (sw.uturn.boost || 1.25); sw.uturn = null; sw.age = 0; sw.life += 1.4;
+      // 즉시 반전 대신 짧게 감속했다가 반대로 가속(스키드 스파크·먼지)
+      sw.rev = { from: sw.vx, to: -sw.vx * (sw.uturn.boost || 1.25), t: 0, dur: 0.24 };
+      sw.uturn = null; sw.age = 0; sw.life += 1.6;
       sfx('saw', 0.85); addShake(3);
       burstRing(sw.x, sw.y, '#ff8a5c', 36);
+      burstDust(sw.x, sw.y + sw.r*0.85, 10, -Math.sign(sw.vx));
+      burstSparks(sw.x, sw.y + sw.r*0.7, 8, '#ffd166');
       burstText(sw.x, sw.y - 34, '유턴!', '#ff8a5c', 16);
     }
+    if(sw.rev){
+      sw.rev.t += dt;
+      const k = Math.min(1, sw.rev.t / sw.rev.dur);
+      sw.vx = lerp(sw.rev.from, sw.rev.to, easeInOutCubic(k));
+      if(Math.random() < dt*46) addPart({ x: sw.x, y: sw.y + sw.r*0.82, vx: -Math.sign(sw.vx)*(70+Math.random()*150), vy: -30-Math.random()*90, life: 0.26+Math.random()*0.2, max: 0.46, size: 2+Math.random()*2.4, col: Math.random()<0.5 ? '#ffd166' : '#ffb066', kind:'dot', grav: 220, drag: 1.8 });
+      if(k >= 1){ sw.vx = sw.rev.to; sw.rev = null; }
+    }
     sw.x += sw.vx*dt; sw.y += sw.vy*dt; sw.life -= dt; sw.spin += dt*22;
+    // 바닥을 굴러가면 흙먼지 트레일
+    if(sw.roll && Math.random() < dt*24){
+      const gy = groundTopAt(sw.x);
+      if(gy !== null && Math.abs((sw.y + sw.r) - gy) < 16)
+        addPart({ x: sw.x - Math.sign(sw.vx)*10, y: gy - 2, vx: -Math.sign(sw.vx)*(50+Math.random()*90), vy: -18-Math.random()*55, life: 0.26+Math.random()*0.2, max: 0.46, size: 2+Math.random()*2.4, col: themeDustCol(), kind:'dot', grav: -10, drag: 2.0 });
+    }
     if(sw.life <= 0 || sw.x < camX - visW || sw.x > camX + visW*1.6 + 400 || sw.y < s.top - 100 || sw.y > s.bottom + 100) s.saws.splice(i,1);
   }
   if(s.sawTraps){
@@ -1129,16 +1195,18 @@ function updateDynamics(dt){
       if(!q.armed || p.dead || clearing || fc.active) continue;
       if(p.x + p.w > q.trigX0 && p.x < q.trigX1){
         q.armed = false;
-        const sx = p.x + q.side * 560;
-        s.saws.push({ x: sx, y: p.y + p.h*0.72, r: 26, vx: -q.side * 345, vy: 0, life: 5.2, spin: 0, age: 0, uturn: { t: q.uturnT, boost: 1.3 } });
-        sfx('saw', 0.75);
-        burstRing(sx, p.y + p.h*0.72, '#ff8a5c', 30);
+        // 화면 밖 지형에서 굴러 들어온다 — 공중에 툭 튀어나오지 않음
+        const edge = camX + q.side * (visW*0.5 + 90);
+        const eg = groundTopAt(edge);
+        const sy = eg != null ? eg - 26 : (p.y + p.h - 26);
+        s.saws.push({ x: edge, y: sy, r: 26, vx: -q.side * 345, vy: 0, life: 6.5, spin: 0, age: 0, uturn: { t: q.uturnT, boost: 1.3 }, roll: true });
+        sfx('saw', 0.5);
       }
     }
   }
   for(let i=s.pending.length-1;i>=0;i--){
     const q = s.pending[i]; q.t -= dt;
-    if(q.t <= 0){ s.saws.push({ x:q.x, y:q.y, r:26, vx:q.vx, vy:0, life:q.life||3.2, spin:Math.random()*6, age:0, uturn:q.uturn||null }); sfx('saw', 0.7); s.pending.splice(i,1); burstRing(q.x, q.y, '#ff8a5c', 26); }
+    if(q.t <= 0){ s.saws.push({ x:q.x, y:q.y, r:26, vx:q.vx, vy:0, life:q.life||3.4, spin:Math.random()*6, age:0, uturn:q.uturn||null, roll:q.roll||false }); sfx('saw', 0.7); s.pending.splice(i,1); }
   }
   // chaser saw (stage 5)
   if(s.chaser){
@@ -1305,7 +1373,7 @@ function stepPhysics(dt){
         // 역심리: 걷기만 하면 안전, 점프로 착지한 충격이 크면 그때만 무너진다
         if(!wasGrounded && vyBefore*g > 470){
           o.state = 'shake'; o.t = 0; o.delay = 0.34; sfx('crumble', 0.85);
-          burstText(o.x + o.w/2, o.y - 18, '?! 바닥이?!', '#ffd166', 16);
+          burstText(o.x + o.w/2, o.y - 18, '어라? 바닥이?!', '#ffd166', 16);
           burstSparks(o.x + o.w/2, o.y, 6, '#ffd166');
         }
       }
@@ -1315,13 +1383,13 @@ function stepPhysics(dt){
           o.armed = true; o.t = 0; o.standT = 0;
           sfx('trap', 0.6); addShake(3);
           burstRing(o.x + o.w/2, o.y + o.h/2, '#ffb066', 28);
-          burstText(o.x + o.w/2, o.y - 18, '으잉? 내려간다...', '#ffb066', 15);
+          burstText(o.x + o.w/2, o.y - 18, '어? 내려간다...', '#ffb066', 15);
         }
       }
       if(o.kind === 'slide' && o.state === 'idle'){
         o.state = 'go'; o.t = 0; o.vy = 0;
         sfx('launch', 0.9); addShake(9);
-        burstText(o.x + o.w/2, o.y - 20, '바닥이 도망간다 ㅋ', '#ffe066', 18);
+        burstText(o.x + o.w/2, o.y - 20, '바닥이 도망간다!', '#ffe066', 18);
         burstDust(o.x + o.w/2, o.y, 10, 0);
       }
     }
@@ -1361,8 +1429,8 @@ function stepPhysics(dt){
       else if(h.kind === 'drop'){
         if(h.state === 'fall' || h.state === 'land'){ _hz.x = h.x; _hz.y = h.y; _hz.w = h.w; _hz.h = h.h; rect = _hz; }
       } else if(h.kind === 'rise' || h.kind === 'land'){
-        if(h.state === 'up' && h.t > 0.035){
-          const prog = Math.min(1, h.t/0.05);
+        if(h.state === 'up' && h.t > 0.02){
+          const prog = spikeUpProg(h);
           _hz.x = h.x; _hz.y = h.floor - h.h*prog; _hz.w = h.w; _hz.h = h.h*prog; rect = _hz;
         }
       }
@@ -1412,8 +1480,11 @@ function stepPhysics(dt){
         burstText(c.x, c.y-24, '동전 획득!', '#ffd23f', 17);
         burstSparks(c.x, c.y, 10, '#ffd23f');
         burstRing(c.x, c.y, '#ffd23f', 34);
-        s.saws.push({ x: p.x + 600, y: p.y + p.h*0.75, r:26, vx:-880, vy:0, life:3.2, spin:0 });
-        s.pending.push({ t:0.34, x: p.x + 640, y: p.y + p.h*0.75, vx:-940 });
+        const sx0 = camX + visW*0.5 + 90;
+        const g0 = groundTopAt(sx0);
+        const sy0 = g0 != null ? g0 - 26 : p.y + p.h*0.75;
+        s.saws.push({ x: sx0, y: sy0, r:26, vx:-880, vy:0, life:3.6, spin:0, roll:true });
+        s.pending.push({ t:0.34, x: sx0 + 30, y: sy0, vx:-940, roll:true });
         sfx('saw', 0.75);
       }
     }
@@ -1458,8 +1529,8 @@ function stepPhysics(dt){
         addShake(8);
         burstRing(f.x, f.yBase-50, '#ffe066', 56);
         burstRing(f.x, f.yBase-50, '#ffffff', 30);
-        burstText(f.x+10, f.yBase-130, '미안, 2층으로 옮김 ㅋ', '#ffe066', 22);
-        toast = { text:'세이브 완료... 라고 할 뻔 ㅋ', t:1.6 };
+        burstText(f.x+10, f.yBase-130, '미안, 2층으로 옮겼어', '#ffe066', 22);
+        toast = { text:'세이브 완료... 라고 할 뻔', t:1.6 };
       } else if(f.type === 'flee'){
         // only reachable when cornered at final position (goal)
         beginClear(); return;
@@ -1612,7 +1683,7 @@ function updatePlay(dt){
     if(lag.t >= lag.dur){
       lag.active = false; lag.done = true;
       sfx('trap'); addShake(9);
-      burstText(p.x+p.w/2, p.y-26, 'ㅋㅋㅋ 렉 아님', '#ffd166', 20);
+      burstText(p.x+p.w/2, p.y-26, '진짜 렉 아님', '#ffd166', 20);
     }
     return;
   }
@@ -2430,6 +2501,29 @@ function bakePlatArt(g, w, h, th, variant){
   }
 }
 
+// 가시 날(블레이드)만 그린다 — 발판/금속 밑판 없이 바닥 홈에서 솟은 것처럼 쓸 때
+function drawSpikeBlades(g, w, h, th){
+  const P = SPK_PAL[th] || SPK_PAL.candy;
+  const n = Math.max(1, Math.round(w/22)), tw = w/n;
+  for(let i=0;i<n;i++){
+    const sx = i*tw;
+    g.beginPath(); g.moveTo(sx + 0.6, h); g.lineTo(sx + tw*0.5, 0.8); g.lineTo(sx + tw - 0.6, h); g.closePath();
+    const gr = g.createLinearGradient(sx, 0, sx + tw, 0);
+    gr.addColorStop(0, P.c); gr.addColorStop(0.30, P.b); gr.addColorStop(0.5, P.a); gr.addColorStop(0.68, P.b); gr.addColorStop(1, P.c);
+    g.fillStyle = gr; g.fill();
+    g.save(); g.clip();
+    const tg = g.createLinearGradient(0, 0, 0, h);
+    tg.addColorStop(0, P.d); tg.addColorStop(0.32, P.d); tg.addColorStop(0.52, 'rgba(0,0,0,0)');
+    g.globalAlpha = 0.78; g.fillStyle = tg; g.fillRect(sx, 0, tw, h); g.globalAlpha = 1;
+    g.strokeStyle = 'rgba(255,255,255,.5)'; g.lineWidth = Math.max(0.8, tw*0.05);
+    g.beginPath(); g.moveTo(sx + tw*0.5, 1.5); g.lineTo(sx + tw*0.5, h); g.stroke();
+    g.fillStyle = 'rgba(10,8,26,.22)'; g.beginPath(); g.moveTo(sx + tw*0.5, 0.8); g.lineTo(sx + tw, h); g.lineTo(sx + tw*0.5, h); g.closePath(); g.fill();
+    g.restore();
+    g.strokeStyle = 'rgba(14,8,22,.9)'; g.lineWidth = 1.7; g.lineJoin = 'round';
+    g.beginPath(); g.moveTo(sx + 0.6, h); g.lineTo(sx + tw*0.5, 0.8); g.lineTo(sx + tw - 0.6, h); g.stroke();
+    g.fillStyle = 'rgba(255,255,255,.92)'; g.beginPath(); g.arc(sx + tw*0.5, 3.4, Math.max(1, tw*0.055), 0, TAU); g.fill();
+  }
+}
 function drawSpikeArt(g, w, h, dir, th){
   const P = SPK_PAL[th] || SPK_PAL.candy;
   g.save();
@@ -2474,20 +2568,35 @@ function getSpikeSp(w, h, dir, th){
   return wSprite('spk|'+th+'|'+dir+'|'+Math.round(w)+'|'+Math.round(h), w, h, g => drawSpikeArt(g, w, h, dir, th));
 }
 function bakeDropArt(g, w, h, th){
-  const P = SPK_PAL[th] || SPK_PAL.candy;
-  const headH = Math.min(28, h*0.5);
-  // chain mount on top
-  g.fillStyle = '#2a2f4a'; rr(g, w/2 - 8, 0, 16, headH*0.5, 3); g.fill();
-  g.fillStyle = 'rgba(255,255,255,.35)'; g.fillRect(w/2 - 5, 2, 3, headH*0.4);
-  const hg = g.createLinearGradient(0, 0, 0, headH);
-  hg.addColorStop(0, '#f0f5ff'); hg.addColorStop(0.4, '#93a6cc'); hg.addColorStop(1, '#3a4466');
-  g.fillStyle = hg; rr(g, -4, 0, w + 8, headH, 6); g.fill();
-  g.strokeStyle = '#141127'; g.lineWidth = 2.4; rr(g, -4, 0, w + 8, headH, 6); g.stroke();
-  g.fillStyle = 'rgba(255,255,255,.55)'; rr(g, -1, 2.4, w + 2, headH*0.22, 3); g.fill();
-  // rivets
-  for(let i=0;i<3;i++){ const rx = w*(0.2 + 0.3*i) + 2, ry = headH*0.62; g.fillStyle = '#2a2140'; g.beginPath(); g.arc(rx, ry, 2.4, 0, TAU); g.fill(); g.fillStyle = P.d; g.beginPath(); g.arc(rx, ry, 1.5, 0, TAU); g.fill(); }
-  // teeth
-  drawSpikeArt(g, w, h - headH, 'down', th);
+  // 테마 돌덩이 + 어두운 철 띠 + 아래로 향한 가시 날 — 지형 재질과 같은 톤
+  const T = TILE_ART[th] || TILE_ART.candy;
+  const teethH = Math.min(26, h*0.42), bodyH = h - teethH;
+  g.save(); rr(g, 0, 0, w, bodyH + 4, 5); g.clip();
+  const bg = g.createLinearGradient(0, 0, 0, bodyH);
+  bg.addColorStop(0, T.rockHi); bg.addColorStop(0.35, T.rock); bg.addColorStop(1, T.rockSh);
+  g.fillStyle = bg; g.fillRect(0, 0, w, bodyH + 2);
+  // brick courses
+  g.strokeStyle = T.rockLine; g.globalAlpha = .55; g.lineWidth = 1.2;
+  const rows = Math.max(1, Math.round(bodyH/15));
+  for(let r=1;r<rows;r++){ const yy = r*bodyH/rows; g.beginPath(); g.moveTo(0, yy); g.lineTo(w, yy); g.stroke(); }
+  for(let r=0;r<rows;r++){ const yy = r*bodyH/rows, xo = (r & 1) ? w*0.3 : w*0.64; g.beginPath(); g.moveTo(xo, yy); g.lineTo(xo, yy + bodyH/rows); g.stroke(); }
+  g.globalAlpha = 1;
+  g.fillStyle = 'rgba(255,255,255,.22)'; g.fillRect(0, 1, w, 2.2);
+  g.fillStyle = 'rgba(0,0,0,.28)'; g.fillRect(0, bodyH - 3, w, 3);
+  // crack detail
+  g.strokeStyle = T.rockLine; g.lineWidth = 1; g.globalAlpha = .8;
+  g.beginPath(); g.moveTo(w*0.3, 3); g.lineTo(w*0.36, bodyH*0.45); g.lineTo(w*0.28, bodyH - 3); g.stroke(); g.globalAlpha = 1;
+  g.restore();
+  // iron band
+  const cg = g.createLinearGradient(0, bodyH - 4, 0, bodyH + 5);
+  cg.addColorStop(0, '#808eae'); cg.addColorStop(0.5, '#3b4669'); cg.addColorStop(1, '#1a2038');
+  g.fillStyle = cg; rr(g, -1, bodyH - 4, w + 2, 8, 2.5); g.fill();
+  g.strokeStyle = 'rgba(10,8,22,.9)'; g.lineWidth = 1.6; rr(g, -1, bodyH - 4, w + 2, 8, 2.5); g.stroke();
+  for(const rx of [w*0.16, w*0.84]){ g.fillStyle = '#161c34'; g.beginPath(); g.arc(rx, bodyH, 1.8, 0, TAU); g.fill(); g.fillStyle = 'rgba(255,255,255,.6)'; g.beginPath(); g.arc(rx-0.5, bodyH-0.6, 0.7, 0, TAU); g.fill(); }
+  // downward teeth
+  g.save(); g.translate(0, h); g.scale(1, -1); drawSpikeBlades(g, w, teethH, th); g.restore();
+  // outline
+  g.strokeStyle = 'rgba(10,6,18,.9)'; g.lineWidth = 2; rr(g, 0.8, 0.8, w - 1.6, bodyH + 0.6, 5); g.stroke();
 }
 function drawCrackOverlay(x, y, w, h, t, seed, flashCol){
   ctx.save();
@@ -2506,13 +2615,26 @@ function drawCrackOverlay(x, y, w, h, t, seed, flashCol){
   ctx.restore();
 }
 
+// 그 지점에 다른 지형 조각이 맞닿아 있는지 (지면·발판 이음새 제거용)
+function solidNeighborAt(px, py){
+  const s = stData; if(!s) return false;
+  for(const o of s.solids){
+    if(o.kind === 'ghost') continue;
+    if(px >= o.x && px <= o.x + o.w && py >= o.y && py <= o.y + o.h) return true;
+  }
+  return false;
+}
+
 function drawGroundChunk(x, y, w, h, th, ox, oy){
   ox = ox || 0; oy = oy || 0;
   const rx = x + ox, ry = y + oy;
   const top = wSprite('gtop|'+th, 128, 44, g => drawGroundTopArt(g, th));
   const body = wSprite('gbody|'+th, 128, 96, g => drawGroundBodyArt(g, th));
+  // 옆 지면과 맞닿은 변은 경계선 없이 월드 좌표 타일 그대로 → 하나의 땅처럼 이어져 보인다
+  const leftOpen = !solidNeighborAt(rx - 2, ry + 4);
+  const rightOpen = !solidNeighborAt(rx + w + 2, ry + 4);
   ctx.save();
-  ctx.beginPath(); ctx.rect(rx, ry - 10, w, h + 10); ctx.clip();
+  ctx.beginPath(); ctx.rect(rx, ry - 2, w, h + 2); ctx.clip();
   if(h > 26){
     let row = 0;
     for(let ty = ry + 22; ty < ry + h; ty += 96, row++){
@@ -2522,8 +2644,8 @@ function drawGroundChunk(x, y, w, h, th, ox, oy){
   }
   for(let tx = Math.floor(rx/128)*128; tx < rx + w + 128; tx += 128) ctx.drawImage(top, tx, ry - 8, 128, 44);
   ctx.restore();
-  ctx.fillStyle = 'rgba(8,5,18,.6)';
-  ctx.fillRect(rx, ry, 2.2, h); ctx.fillRect(rx + w - 2.2, ry, 2.2, h);
+  if(leftOpen){ ctx.fillStyle = 'rgba(8,5,18,.6)'; ctx.fillRect(rx, ry - 2, 2.2, h + 2); }
+  if(rightOpen){ ctx.fillStyle = 'rgba(8,5,18,.6)'; ctx.fillRect(rx + w - 2.2, ry - 2, 2.2, h + 2); }
   ctx.fillStyle = 'rgba(4,2,14,.45)'; ctx.fillRect(rx, ry + h - 2.5, w, 2.5);
 }
 
@@ -2542,8 +2664,18 @@ function drawGround(o, A){
     g.fillStyle = gr; g.fillRect(0, 0, 8, 180);
   });
   const x0 = Math.floor(gx0/128)*128, x1 = Math.ceil(gx1/128)*128;
+  // 맞닿은 이웃 지면이 있으면 그 변은 외곽선·둥근 모서리 없이 이어 그린다
+  const leftOpen = o.x >= viewL - 2 && !solidNeighborAt(o.x - 2, o.y + 4);
+  const rightOpen = o.x + o.w <= viewR + 2 && !solidNeighborAt(o.x + o.w + 2, o.y + 4);
+  const topY = o.y - 2, R = 6;
   ctx.save();
-  ctx.beginPath(); ctx.rect(gx0, o.y - 2, gx1-gx0, y1-o.y+2); ctx.clip();
+  ctx.beginPath();
+  ctx.moveTo(gx0, y1);
+  if(leftOpen){ ctx.lineTo(o.x, topY + R); ctx.quadraticCurveTo(o.x, topY, o.x + R, topY); }
+  else ctx.lineTo(gx0, topY);
+  if(rightOpen){ ctx.lineTo(o.x + o.w - R, topY); ctx.quadraticCurveTo(o.x + o.w, topY, o.x + o.w, topY + R); }
+  else ctx.lineTo(gx1, topY);
+  ctx.lineTo(gx1, y1); ctx.closePath(); ctx.clip();
   let row = 0;
   for(let ty = o.y + 22; ty < y1; ty += 96, row++){
     const off = (row & 1) * 64;
@@ -2552,10 +2684,15 @@ function drawGround(o, A){
   if(y1 > o.y + 66) ctx.drawImage(sh, gx0, o.y + 66, gx1 - gx0, Math.min(180, y1 - (o.y+66)));
   for(let tx = x0; tx < x1; tx += 128) ctx.drawImage(top, tx, o.y - 8, 128, 44);
   ctx.restore();
-  // side borders where an object edge is on screen
-  ctx.fillStyle = 'rgba(8,5,18,.58)';
-  if(o.x >= viewL-2 && o.x <= viewR) ctx.fillRect(o.x, o.y, 2.5, y1 - o.y);
-  if(o.x + o.w >= viewL && o.x + o.w <= viewR + 2) ctx.fillRect(o.x + o.w - 2.5, o.y, 2.5, y1 - o.y);
+  // 실제로 공중에 드러난 낭떠러지 끝에만 측면 석재 마감
+  if(leftOpen && o.x >= viewL - 2 && o.x <= viewR){
+    ctx.fillStyle = 'rgba(8,5,18,.62)'; ctx.fillRect(o.x, o.y + 4, 2.6, y1 - o.y - 4);
+    ctx.fillStyle = 'rgba(255,255,255,.10)'; ctx.fillRect(o.x + 2.6, o.y + 4, 1.4, y1 - o.y - 4);
+  }
+  if(rightOpen && o.x + o.w >= viewL && o.x + o.w <= viewR + 2){
+    ctx.fillStyle = 'rgba(8,5,18,.62)'; ctx.fillRect(o.x + o.w - 2.6, o.y + 4, 2.6, y1 - o.y - 4);
+    ctx.fillStyle = 'rgba(255,255,255,.08)'; ctx.fillRect(o.x + o.w - 4, o.y + 4, 1.2, y1 - o.y - 4);
+  }
 }
 
 function platSprite(th, w, h, variant){
@@ -2616,31 +2753,24 @@ function drawSolid(o, A, t){
       break;
     }
     case 'vanish': {
-      if(o.active){
-        drawPlat(o.x, o.y, o.w, o.h, A, 'plat', t);
-        // 아주 은은한 룬 깜빡임 (위장 유지)
-        ctx.save(); ctx.globalAlpha = 0.18 + 0.14*Math.sin(t*4 + o.x*0.03);
-        ctx.fillStyle = '#ffffff'; rr(ctx, o.x + 6, o.y + 3, o.w - 12, 2, 1); ctx.fill(); ctx.restore();
-      } else {
-        ctx.save(); ctx.setLineDash([7,6]);
-        ctx.strokeStyle = 'rgba(255,255,255,.22)'; ctx.lineWidth = 2; rr(ctx, o.x, o.y, o.w, o.h, 6); ctx.stroke();
-        ctx.fillStyle = 'rgba(255,255,255,.04)'; rr(ctx, o.x, o.y, o.w, o.h, 6); ctx.fill();
-        ctx.restore();
+      // 평소엔 일반 발판과 100% 똑같다. 사라지기 직전/다시 생기는 짧은 순간만 부드럽게 접힌다.
+      const onT = o.on || 1.5, offT = o.off || 0.8;
+      const cyc = (t + (o.phase || 0)) % (onT + offT);
+      if(cyc < onT){
+        const a = clamp(Math.min(cyc/0.16, (onT - cyc)/0.14), 0, 1);
+        if(a > 0.02){
+          const sp = platSprite(th, o.w, o.h, 'plat');
+          const sy = o.h * (0.25 + 0.75 * easeOutCubic(a));
+          ctx.save(); ctx.globalAlpha = a; ctx.drawImage(sp, o.x, o.y + (o.h - sy), o.w, sy); ctx.restore();
+        }
       }
+      // 꺼진 동안에는 아무것도 그리지 않는다 (다시 나타날 자리 티저 없음)
       break;
     }
     case 'elevator': {
-      // 가짜 안전 지대: 평범한 발판처럼 보인다. 누른 지 잠시 뒤 천천히 움직인다
-      drawPlat(o.x, o.y, o.w, o.h, A, 'plat', t);
-      if(o.armed){
-        ctx.save(); ctx.globalAlpha = 0.55 + 0.25*Math.sin(t*30);
-        ctx.strokeStyle = '#ffb066'; ctx.lineWidth = 2; ctx.lineCap = 'round';
-        for(let i=0;i<3;i++){
-          const lx = o.x + 10 + i*(o.w-20)/2;
-          ctx.beginPath(); ctx.moveTo(lx, o.y + 6); ctx.lineTo(lx, o.y + 15 + Math.sin(t*18+i)*3); ctx.stroke();
-        }
-        ctx.restore();
-      }
+      // 평범한 발판과 똑같이 보인다. 밟고 잠시 뒤 미세하게 떨리며 움직인다.
+      const jx = o.armed ? Math.sin(t*64)*1.1 : 0;
+      drawPlat(o.x + jx, o.y, o.w, o.h, A, 'plat', t);
       break;
     }
     case 'move': drawPlat(o.x, o.y, o.w, o.h, A, 'move', t); break;
@@ -2658,48 +2788,39 @@ function drawGhost(o, t){
 }
 
 function drawHudPlat(o, t){
-  const sh = o.state === 'shake';
-  const sx = sh ? Math.sin(t*75) * (2 + o.t*6) : (o.state === 'tired' ? Math.sin(t*30)*1 : 0);
-  const x = o.x + sx, y = o.y, w = o.w, h = o.h;
+  // 진짜 HUD(데스 패널)와 같은 톤의 깔끔한 슬래브 — 밟으면 잠시 뒤 '무거워!' 하며 glitch한다
+  const sh = o.state === 'shake', tired = o.state === 'tired';
+  const jx = sh ? Math.sin(t*95) * (1.5 + o.t*5) : (tired ? Math.sin(t*30)*1.1 : 0);
+  const x = o.x + jx, w = o.w, top = o.y, ph = Math.max(42, o.h + 26);
   ctx.save();
-  // little legs
-  ctx.strokeStyle = '#2b1220'; ctx.lineWidth = 4; ctx.lineCap = 'round';
-  const legPh = sh ? Math.sin(t*40)*5 : Math.sin(t*6)*1.5;
-  ctx.beginPath();
-  ctx.moveTo(x + 26, y + h); ctx.lineTo(x + 24 + legPh, y + h + 9);
-  ctx.moveTo(x + w - 26, y + h); ctx.lineTo(x + w - 24 - legPh, y + h + 9);
-  ctx.stroke();
-  // panel
-  ctx.fillStyle = 'rgba(0,0,0,.35)'; rr(ctx, x+4, y+6, w, h, 14); ctx.fill();
-  rr(ctx, x, y, w, h, 14); ctx.fillStyle = sh ? '#3a1a34' : '#241638'; ctx.fill();
-  rr(ctx, x, y, w, h*0.48, 14); ctx.fillStyle = 'rgba(255,255,255,.06)'; ctx.fill();
-  ctx.lineWidth = 3; ctx.strokeStyle = sh ? '#ff5d5d' : (o.state === 'tired' ? '#8a7ca8' : 'rgba(255,90,90,.85)'); ctx.stroke();
-  rr(ctx, x+4, y+4, w-8, 3.5, 2); ctx.fillStyle = 'rgba(255,255,255,.14)'; ctx.fill();
-  // skull
-  drawSkull(ctx, x + 28, y + h/2, 14);
-  // text
+  ctx.fillStyle = 'rgba(0,0,0,.28)'; rr(ctx, x + 4, top + 6, w, ph, 13); ctx.fill();
+  const gr = ctx.createLinearGradient(0, top, 0, top + ph);
+  if(tired){ gr.addColorStop(0, '#2c2a40'); gr.addColorStop(1, '#191726'); }
+  else { gr.addColorStop(0, '#241a3c'); gr.addColorStop(0.55, '#160f2a'); gr.addColorStop(1, '#0f0a1e'); }
+  rr(ctx, x, top, w, ph, 12); ctx.fillStyle = gr; ctx.fill();
+  ctx.lineWidth = 2.4; ctx.strokeStyle = sh ? 'rgba(255,110,110,.95)' : (tired ? 'rgba(150,140,180,.42)' : 'rgba(255,90,90,.68)');
+  rr(ctx, x, top, w, ph, 12); ctx.stroke();
+  rr(ctx, x + 5, top + 4, w - 10, 2.6, 1.3); ctx.fillStyle = 'rgba(255,255,255,.16)'; ctx.fill();
+  // mini skull + death counter (same family as the real HUD panel)
+  drawSkull(ctx, x + 25, top + ph*0.55, 12);
   ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-  ctx.font = '700 8px '+F_PIX; ctx.fillStyle = '#ff9b9b';
-  ctx.fillText(o.state === 'tired' ? 'DIZZY' : (sh ? '윽!! 무거워!!' : 'DEATH'), x + 48, y + 12);
-  ctx.font = '900 27px '+F_NUM; ctx.fillStyle = '#ffffff';
+  ctx.font = '700 11px ' + F_PIX; ctx.fillStyle = tired ? '#c9c2e2' : '#ff9b9b';
+  ctx.fillText(tired ? 'ERROR' : (sh ? 'HEAVY!' : 'DEATH'), x + 46, top + 12);
   ctx.textBaseline = 'alphabetic';
-  ctx.fillText(String(deathsStage), x + 48, y + h - 7);
-  // angry eyes right
-  const ex = x + w - 34, ey = y + h/2;
-  if(o.state === 'tired'){
-    ctx.strokeStyle = '#cfc6e8'; ctx.lineWidth = 2.4;
-    for(const s of [-1,1]){ ctx.beginPath(); ctx.moveTo(ex + s*9 - 5, ey - 5); ctx.lineTo(ex + s*9 + 5, ey + 5); ctx.moveTo(ex + s*9 + 5, ey - 5); ctx.lineTo(ex + s*9 - 5, ey + 5); ctx.stroke(); }
-  } else {
-    for(const s of [-1,1]){
-      ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(ex + s*10, ey, 7, 0, TAU); ctx.fill();
-      ctx.fillStyle = '#1a0d14'; ctx.beginPath(); ctx.arc(ex + s*10, ey+1, 3.2, 0, TAU); ctx.fill();
-      ctx.strokeStyle = '#ff5d5d'; ctx.lineWidth = 2.4; ctx.beginPath();
-      ctx.moveTo(ex + s*10 - s*7, ey - 11); ctx.lineTo(ex + s*10 + s*4, ey - 6); ctx.stroke();
-    }
-  }
+  ctx.font = '900 ' + Math.round(ph*0.5) + 'px ' + F_NUM; ctx.fillStyle = '#ffffff';
+  ctx.fillText(String(deathsStage), x + 46, top + ph - 5);
+  // right side bait chip
+  const chipW = 62, chipX = x + w - chipW - 10, chipY = top + ph/2 - 12;
+  rr(ctx, chipX, chipY, chipW, 24, 12);
+  ctx.fillStyle = tired ? 'rgba(120,110,150,.25)' : (sh ? 'rgba(255,80,80,.32)' : 'rgba(120,255,170,.16)'); ctx.fill();
+  ctx.lineWidth = 1.4; ctx.strokeStyle = tired ? 'rgba(180,170,210,.4)' : (sh ? 'rgba(255,120,120,.8)' : 'rgba(130,255,180,.6)'); ctx.stroke();
+  ctx.font = '700 11px ' + F_PIX; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillStyle = tired ? '#9c94b8' : (sh ? '#ffd0d0' : '#b8ffcf');
+  ctx.fillText(tired ? 'DIZZY' : (sh ? 'UH-OH' : 'SAFE'), chipX + chipW/2, top + ph/2 + 1);
   if(sh){
-    ctx.fillStyle = 'rgba(255,80,80,'+(0.2 + 0.25*Math.abs(Math.sin(t*30)))+')';
-    rr(ctx, x, y, w, h, 14); ctx.fill();
+    ctx.save(); ctx.globalAlpha = 0.22 + 0.22*Math.abs(Math.sin(t*44)); ctx.fillStyle = '#ff5d5d';
+    for(let i=0;i<3;i++){ const gy = top + 4 + ((t*260 + i*23) % (ph - 8)); ctx.fillRect(x + 3, gy, w - 6, 1.2); }
+    ctx.restore();
   }
   ctx.restore();
 }
@@ -2732,7 +2853,26 @@ function drawPad(pd, t){
 function drawSpikes(x, y, w, h, dir, c1, c2){
   const th = (stData && stData.theme) || 'candy';
   if(dir === 'up' || dir === 'down'){
-    ctx.drawImage(getSpikeSp(w, h, dir, th), x, y, w, h);
+    // 지면 풀/돌 틈에 파인 어두운 홈에서 솟아나온 가시 (스티커처럼 위에 판판하게 얹히지 않음)
+    const sp = wSprite('spkS|' + th + '|' + dir + '|' + Math.round(w) + '|' + Math.round(h), w + 8, h + 6, g => {
+      g.translate(4, 0);
+      const P = SPK_PAL[th] || SPK_PAL.candy;
+      // narrow recessed groove cut into the ground surface (y = h)
+      g.fillStyle = 'rgba(7,4,14,.92)'; rr(g, -1.5, h - 3.5, w + 3, 8.5, 3); g.fill();
+      // blades tucked into the groove
+      g.save(); g.beginPath(); g.rect(-1, -4, w + 2, h + 2.5); g.clip();
+      drawSpikeBlades(g, w, h, th);
+      g.restore();
+      const lip = g.createLinearGradient(0, h - 9, 0, h + 4);
+      lip.addColorStop(0, 'rgba(7,4,14,0)'); lip.addColorStop(0.55, 'rgba(7,4,14,.34)'); lip.addColorStop(1, 'rgba(7,4,14,.74)');
+      g.fillStyle = lip; rr(g, -1.5, h - 3.5, w + 3, 8.5, 3); g.fill();
+      g.strokeStyle = 'rgba(255,255,255,.18)'; g.lineWidth = 1; g.beginPath(); g.moveTo(1, h - 3.2); g.lineTo(w - 1, h - 3.2); g.stroke();
+    });
+    if(dir === 'up'){
+      ctx.drawImage(sp, x - 4, y, w + 8, h + 6);
+    } else {
+      ctx.save(); ctx.translate(x - 4, y + h); ctx.scale(1, -1); ctx.drawImage(sp, 0, 0, w + 8, h + 6); ctx.restore();
+    }
   } else {
     ctx.save();
     ctx.translate(x + w/2, y + h/2);
@@ -2788,64 +2928,60 @@ function drawSneakChain(h, t){
 function drawHazard(h, A, t){
   const th = (stData && stData.theme) || 'candy';
   if(h.kind === 'drop'){
-    if(h.state === 'idle'){
-      if(h.sneak){
-        // 위장: 사슬에 매달린 평범한 돌 블록처럼 보인다 (밑에 지나가면 가시를 드러내고 낙하)
-        drawSneakChain(h, t);
-        const sp = platSprite(th, h.w, h.h, 'plat');
-        ctx.drawImage(sp, h.x, h.y, h.w, h.h);
-        ctx.fillStyle = 'rgba(20,14,34,.7)'; ctx.fillRect(h.x + h.w*0.2, h.y - 5, 7, 7); ctx.fillRect(h.x + h.w*0.8 - 7, h.y - 5, 7, 7);
-        ctx.fillStyle = 'rgba(255,255,255,.25)'; ctx.fillRect(h.x + h.w*0.2 + 1, h.y - 4, 2, 2); ctx.fillRect(h.x + h.w*0.8 - 6, h.y - 4, 2, 2);
-      }
+    // 발동 전(idle/done)에는 아무것도 그리지 않는다 — 허공에 매달린 사슬/블록 없음
+    if(h.state === 'idle' || h.state === 'done') return;
+    if(h.state === 'warn'){
+      // 0.14초짜리 짧은 바닥 티저만 스친다
+      const fl = 0.5 + 0.5*Math.sin(t*46);
+      ctx.save();
+      ctx.fillStyle = 'rgba(255,80,60,' + (0.22 + 0.34*fl) + ')'; rr(ctx, h.x + h.w*0.15, h.floor - 3, h.w*0.7, 4, 2); ctx.fill();
+      ctx.restore();
       return;
     }
-    if(h.state === 'warn'){
-      const shx = Math.sin(t*60)*3;
-      const fl = 0.5 + 0.5*Math.sin(t*26);
-      ctx.save();
-      ctx.fillStyle = 'rgba(255,60,60,'+(0.05 + 0.08*fl)+')'; ctx.fillRect(h.x, h.floor - 420, h.w, 420);
-      ctx.fillStyle = 'rgba(255,60,60,'+(0.5 + 0.45*fl)+')'; rr(ctx, h.x, h.floor - 8, h.w, 8, 3); ctx.fill();
-      ctx.globalAlpha = 0.55 + 0.45*Math.abs(Math.sin(t*30));
-      drawDropBlock(h.x + shx, (h.y==null?h.y0:h.y), h.w, h.h, t);
-      ctx.globalAlpha = 1;
-      const cx = h.x + h.w/2, ty = h.floor - 150 - fl*10;
-      drawGlow(cx, ty, 44, 'red', 0.45);
-      ctx.fillStyle = '#ff3d3d'; ctx.strokeStyle = '#2b1220'; ctx.lineWidth = 3;
-      ctx.beginPath(); ctx.moveTo(cx, ty - 26); ctx.lineTo(cx + 24, ty + 14); ctx.lineTo(cx - 24, ty + 14); ctx.closePath(); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#fff'; ctx.font = '900 26px '+F_NUM; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText('!', cx, ty + 1);
-      ctx.restore();
-    } else if(h.state === 'fall'){
-      ctx.save(); ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.lineWidth = 3;
-      for(let i=0;i<3;i++) ctx.strokeRect(h.x + 12 + i*(h.w-24)/3, h.y - 46, 4, 40 + i*10);
+    if(h.state === 'fall'){
+      // 화면 위에서 떨어지는 중 — 속도선 + 블록
+      ctx.save(); ctx.globalAlpha = 0.32; ctx.strokeStyle = 'rgba(255,255,255,.5)'; ctx.lineWidth = 2.4; ctx.lineCap = 'round';
+      for(let i=0;i<3;i++){ const sx = h.x + 14 + i*(h.w - 28)/2; ctx.beginPath(); ctx.moveTo(sx, h.y - 40 - (i%2)*16); ctx.lineTo(sx, h.y - 6); ctx.stroke(); }
       ctx.restore();
       drawDropBlock(h.x, h.y, h.w, h.h, t);
     } else if(h.state === 'land' || h.state === 'retract'){
+      if(h.state === 'retract'){
+        // 다시 위로 스르륵 사라지며 돌아간다 (공중에 다시 떠 보이지 않게 페이드아웃)
+        const k = clamp(h.t/0.34, 0, 1);
+        ctx.save(); ctx.globalAlpha = 1 - k; drawDropBlock(h.x, h.y, h.w, h.h, t); ctx.restore();
+        return;
+      }
       drawDropBlock(h.x, h.y, h.w, h.h, t);
-      if(h.state === 'land' && h.t < 0.12){
+      if(h.t < 0.12){
         ctx.save(); ctx.globalAlpha = 1 - h.t/0.12; ctx.fillStyle = '#fff';
         rr(ctx, h.x - 10, h.floor - 8, h.w + 20, 8, 4); ctx.fill(); ctx.restore();
       }
     }
   } else if(h.kind === 'rise' || h.kind === 'land'){
+    // 발동 전(idle)에는 평범한 풀밭/돌바닥 그대로 — 가시·경고선 전혀 없음
+    if(h.state === 'idle') return;
     let prog = 0;
-    if(h.state === 'warn') prog = 0.12 + 0.06*Math.sin(t*40);
-    else if(h.state === 'up') prog = Math.min(1, h.t/0.05);
-    else if(h.state === 'down') prog = Math.max(0, 1 - h.t/0.16);
-    if(prog > 0){
+    if(h.state === 'up') prog = spikeUpProg(h);
+    else if(h.state === 'down') prog = Math.max(0, 1 - easeInCubic(Math.min(1, h.t/0.16)));
+    if(prog > 0.01){
+      const slot = wSprite('slot|' + th + '|' + Math.round(h.w), h.w + 4, 10, g => {
+        g.fillStyle = 'rgba(7,4,14,.92)'; rr(g, 0, 1, h.w + 4, 8, 3); g.fill();
+        const rg2 = g.createLinearGradient(0, 1, 0, 9); rg2.addColorStop(0, 'rgba(255,255,255,.18)'); rg2.addColorStop(0.45, 'rgba(0,0,0,.15)'); rg2.addColorStop(1, 'rgba(0,0,0,.6)');
+        g.fillStyle = rg2; rr(g, 0, 1, h.w + 4, 8, 3); g.fill();
+      });
+      ctx.drawImage(slot, h.x - 2, h.floor - 4, h.w + 4, 8);
+      const sp = wSprite('blade|' + th + '|' + Math.round(h.w) + '|' + Math.round(h.h), h.w, h.h, g => drawSpikeBlades(g, h.w, h.h, th));
       const hh = h.h * prog;
-      const sp = getSpikeSp(h.w, h.h, 'up', th);
-      ctx.save(); ctx.beginPath(); ctx.rect(h.x - 4, h.floor - hh, h.w + 8, hh + 2); ctx.clip();
+      ctx.save(); ctx.beginPath(); ctx.rect(h.x - 2, h.floor - hh, h.w + 4, hh + 1.5); ctx.clip();
       ctx.drawImage(sp, h.x, h.floor - h.h, h.w, h.h);
       ctx.restore();
+      ctx.fillStyle = 'rgba(8,5,16,.42)'; ctx.fillRect(h.x, h.floor - 1.4, h.w, 1.8);
     }
     if(h.state === 'warn'){
-      const fl = 0.5 + 0.5*Math.sin(t*30);
-      ctx.save(); ctx.fillStyle = 'rgba(255,80,60,'+(0.30 + 0.36*fl)+')';
-      rr(ctx, h.x, h.floor - 5, h.w, 5, 2); ctx.fill();
-      ctx.fillStyle = 'rgba(255,80,60,'+(0.10+0.08*fl)+')';
-      rr(ctx, h.x, h.floor - 30, h.w, 30, 6); ctx.fill();
-      ctx.restore();
+      // 0.2초 남짓 바닥 틈에 붉은 기운만 살짝 스치는 정도
+      const k = clamp(h.t / Math.max(0.01, h.delay), 0, 1), fl = 0.5 + 0.5*Math.sin(t*50);
+      ctx.save(); ctx.fillStyle = 'rgba(255,90,70,' + ((0.16 + 0.26*fl) * (0.4 + 0.6*k)) + ')';
+      rr(ctx, h.x + 2, h.floor - 2, h.w - 4, 3, 1.5); ctx.fill(); ctx.restore();
     }
   }
 }
@@ -3427,7 +3563,8 @@ function drawSign(sg){
   ctx.fillStyle = '#3f6e2e'; ctx.beginPath(); ctx.ellipse(sg.x, sg.y - 0.5, 9, 2.6, 0, 0, TAU); ctx.fill();
   // board + text are static: baked once per sign at the world render scale (DPR·scale)
   const k = DPR * scale;
-  if(!sg._sp || sg._spK !== k){
+  if(!sg._sp || sg._spK !== k || sg._spE !== fontEpoch){
+    sg.mw = null;
     if(sg.mw == null){ ctx.font = '700 15px '+F_UI; sg.mw = ctx.measureText(sg.text).width + 24; }
     const tw = sg.w || sg.mw;
     const wCss = tw + 16, hCss = 48, ox = tw/2 + 8, oy = 26;
@@ -3458,7 +3595,7 @@ function drawSign(sg){
     g.fillStyle = 'rgba(255,244,214,.6)'; g.fillText(sg.text, 0, 2, tw - 14);
     g.fillStyle = '#3a2416'; g.fillText(sg.text, 0, 1, tw - 14);
     c._wc = wCss; c._hc = hCss; sg._ox = ox; sg._oy = oy;
-    sg._sp = c; sg._spK = k;
+    sg._sp = c; sg._spK = k; sg._spE = fontEpoch;
   }
   const sp = sg._sp;
   ctx.save(); ctx.translate(sg.x, sg.y - 54); ctx.rotate(sg.rot || 0);
@@ -3487,25 +3624,29 @@ function drawSkull(c, x, y, r){
 }
 
 function drawRoundBtn(b, icon, pressed, id){
-  uiBtns.push({ id: id || 'snd', x: b.x - b.r - 4, y: b.y - b.r - 4, w: b.r*2 + 8, h: b.r*2 + 8 });
+  // 터치 타겟은 넉넉하게(+12px), 보이는 원은 아주 작고 은은하게
+  uiBtns.push({ id: id || 'snd', x: b.x - b.r - 12, y: b.y - b.r - 12, w: b.r*2 + 24, h: b.r*2 + 24 });
   const key = 'rb|' + icon + '|' + (pressed ? 1 : 0) + '|' + b.r.toFixed(1);
   let sp = spriteCache[key];
   if(!sp){
     const r = b.r;
     sp = spriteCache[key] = makeSprite(r*2 + 4, r*2 + 4, g => {
-      g.translate(r + 2, r + 2); if(pressed) g.scale(0.9, 0.9);
+      g.translate(r + 2, r + 2); if(pressed) g.scale(0.92, 0.92);
+      g.beginPath(); g.arc(0, 1.2, r, 0, TAU); g.fillStyle = 'rgba(0,0,0,.22)'; g.fill();
       g.beginPath(); g.arc(0, 0, r, 0, TAU);
-      g.fillStyle = 'rgba(14,10,28,.78)'; g.fill();
-      g.lineWidth = 2.2; g.strokeStyle = 'rgba(255,255,255,.4)'; g.stroke();
-      g.fillStyle = '#fff'; g.strokeStyle = '#fff'; g.lineWidth = r*0.13; g.lineCap = 'round'; g.lineJoin = 'round';
-      const s = r*0.5;
+      g.fillStyle = pressed ? 'rgba(255,255,255,.24)' : 'rgba(14,10,30,.42)'; g.fill();
+      g.lineWidth = 1.3; g.strokeStyle = pressed ? 'rgba(255,255,255,.7)' : 'rgba(255,255,255,.26)'; g.stroke();
+      const al = pressed ? 0.95 : 0.68;
+      g.fillStyle = icon === 'muted' ? 'rgba(255,150,150,'+al+')' : 'rgba(255,255,255,'+al+')';
+      g.strokeStyle = g.fillStyle; g.lineWidth = r*0.13; g.lineCap = 'round'; g.lineJoin = 'round';
+      const s = r*0.46;
       if(icon === 'sound' || icon === 'muted'){
         g.beginPath(); g.moveTo(-s*1.0, -s*0.4); g.lineTo(-s*0.5, -s*0.4); g.lineTo(0, -s*0.9); g.lineTo(0, s*0.9); g.lineTo(-s*0.5, s*0.4); g.lineTo(-s*1.0, s*0.4); g.closePath(); g.fill();
         if(icon === 'sound'){
           g.beginPath(); g.arc(s*0.1, 0, s*0.55, -0.9, 0.9); g.stroke();
           g.beginPath(); g.arc(s*0.1, 0, s*0.95, -0.85, 0.85); g.stroke();
         } else {
-          g.strokeStyle = '#ff5d5d'; g.beginPath(); g.moveTo(s*0.4, -s*0.5); g.lineTo(s*1.1, s*0.5); g.moveTo(s*1.1, -s*0.5); g.lineTo(s*0.4, s*0.5); g.stroke();
+          g.strokeStyle = '#ff6b6b'; g.beginPath(); g.moveTo(s*0.4, -s*0.5); g.lineTo(s*1.1, s*0.5); g.moveTo(s*1.1, -s*0.5); g.lineTo(s*0.4, s*0.5); g.stroke();
         }
       } else if(icon === 'pause'){
         g.fillRect(-s*0.55, -s*0.75, s*0.38, s*1.5); g.fillRect(s*0.17, -s*0.75, s*0.38, s*1.5);
@@ -3619,7 +3760,7 @@ function drawHUD(t){
   if(lag && lag.active) chip = '렉...?';
   else if(fc && fc.active && fc.phase === 'banner') chip = null;
   else if(inRevZone(player) && !player.dead){ chip = '← → 조작 반전!'; chipCol = 'rgba(255,120,120,.9)'; }
-  else if(flipA > 0.5){ chip = '화면 뒤집힘 ㅋㅋ (조작 반대)'; chipCol = 'rgba(120,180,255,.9)'; }
+  else if(flipA > 0.5){ chip = '화면 뒤집힘 · 조작 반대'; chipCol = 'rgba(120,180,255,.9)'; }
   else if(toast){ chip = toast.text; }
   if(chip){
     ctx.font = '700 ' + (15*us) + 'px ' + F_UI; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
@@ -3629,57 +3770,6 @@ function drawHUD(t){
     ctx.lineWidth = 2; ctx.strokeStyle = chipCol; ctx.stroke();
     ctx.fillStyle = '#f6e6ff'; ctx.fillText(chip, cx, cy + 1, tw - 16*us);
   }
-}
-
-function drawTouchUI(t){
-  if(!touchMode || !player) return;
-  let pl = false, pr = false, pj = false;
-  for(const v of pointers.values()){ if(v === 'left') pl = true; if(v === 'right') pr = true; if(v === 'jump') pj = true; }
-  pl = pl || keys.has('ArrowLeft') || keys.has('KeyA');
-  pr = pr || keys.has('ArrowRight') || keys.has('KeyD');
-  // pads and the jump button are baked sprites (the jump label was a stroked text call every frame)
-  const padSprite = (b, dir, pressed) => {
-    const key = 'pad|' + dir + '|' + (pressed ? 1 : 0) + '|' + b.r.toFixed(1);
-    let sp = spriteCache[key];
-    if(!sp){
-      const r = b.r;
-      sp = spriteCache[key] = makeSprite(r*2 + 2, r*2 + 2, g => {
-        g.translate(r + 1, r + 1); const k = pressed ? 0.92 : 1; g.scale(k, k);
-        g.beginPath(); g.arc(0, 0, r, 0, TAU);
-        g.fillStyle = pressed ? 'rgba(255,255,255,.26)' : 'rgba(16,10,30,.42)'; g.fill();
-        g.lineWidth = 2.5; g.strokeStyle = pressed ? 'rgba(255,255,255,.9)' : 'rgba(255,255,255,.4)'; g.stroke();
-        g.fillStyle = pressed ? '#fff' : 'rgba(255,255,255,.85)';
-        const s = r*0.42;
-        g.beginPath();
-        if(dir < 0){ g.moveTo(-s, 0); g.lineTo(s*0.6, -s); g.lineTo(s*0.6, s); }
-        else { g.moveTo(s, 0); g.lineTo(-s*0.6, -s); g.lineTo(-s*0.6, s); }
-        g.closePath(); g.fill();
-      });
-    }
-    blit(sp, b.x - b.r - 1, b.y - b.r - 1);
-  };
-  padSprite(touchUI.left, -1, pl);
-  padSprite(touchUI.right, 1, pr);
-  const b = touchUI.jump;
-  const jkey = 'jmp|' + (pj ? 1 : 0) + '|' + b.r.toFixed(1);
-  let jsp = spriteCache[jkey];
-  if(!jsp){
-    const r = b.r;
-    jsp = spriteCache[jkey] = makeSprite(r*2 + 4, r*2 + 4, g => {
-      g.translate(r + 2, r + 2); const k = pj ? 0.92 : 1; g.scale(k, k);
-      g.beginPath(); g.arc(0, 0, r, 0, TAU); g.fillStyle = pj ? '#ff8a4a' : '#ff6b4a'; g.fill();
-      g.beginPath(); g.arc(-r*0.16, -r*0.18, r*0.68, 0, TAU); g.fillStyle = pj ? 'rgba(255,233,168,.5)' : 'rgba(255,179,92,.38)'; g.fill();
-      g.beginPath(); g.arc(0, 0, r, 0, TAU);
-      g.lineWidth = 3; g.strokeStyle = 'rgba(255,255,255,.75)'; g.stroke();
-      if(pj){ g.beginPath(); g.arc(0, 0, r - 5, 0, TAU); g.strokeStyle = 'rgba(255,255,255,.9)'; g.lineWidth = 3; g.stroke(); }
-      g.fillStyle = '#fff'; const s = r*0.38;
-      g.beginPath(); g.moveTo(0, -s*1.2); g.lineTo(s, 0.0); g.lineTo(-s, 0.0); g.closePath(); g.fill();
-      g.fillRect(-s*0.34, 0, s*0.68, s*0.95);
-      g.font = '700 ' + (r*0.34) + 'px ' + F_UI; g.textAlign = 'center'; g.textBaseline = 'middle';
-      g.lineWidth = 4; g.strokeStyle = 'rgba(60,10,20,.85)'; g.strokeText('점프', 0, r*0.62); g.fillStyle = '#fff'; g.fillText('점프', 0, r*0.62);
-    });
-  }
-  blit(jsp, b.x - b.r - 2, b.y - b.r - 2);
 }
 
 function drawDeathBubble(t){
@@ -3717,7 +3807,7 @@ function drawLagOverlay(t){
   ctx.font = '700 '+clamp(W*0.046,16,24)+'px '+F_PIX; ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   ctx.fillText('버퍼링...', cx, cy + s*2.4);
   ctx.font = '700 '+clamp(W*0.042,14,20)+'px '+F_UI; ctx.fillStyle = '#ffd166';
-  ctx.fillText('렉 걸린 척하는 중 ㅋ', cx, cy + s*3.6);
+  ctx.fillText('렉 걸린 척하는 중', cx, cy + s*3.6);
   ctx.restore();
 }
 
@@ -3740,7 +3830,7 @@ function drawFakeClearOverlay(t){
   ctx.fillStyle = g; ctx.fillText(txt, 0, 0, W - 26);
   ctx.font = '700 '+clamp(W*0.043,15,25)+'px '+F_UI; ctx.fillStyle = '#fff';
   ctx.lineWidth = 6; ctx.strokeStyle = 'rgba(20,8,24,.88)';
-  const sub = isReal ? '진짜 클리어! 인성 회복 완료' : '축하합니다! 인성 테스트 통과!!';
+  const sub = isReal ? '진짜 클리어! 인성 회복 완료' : '축하합니다! 인성 시험 합격!';
   ctx.strokeText(sub, 0, fs*0.8); ctx.fillText(sub, 0, fs*0.8);
   ctx.restore();
   if(!isReal && k > 0.6){
@@ -3751,6 +3841,12 @@ function drawFakeClearOverlay(t){
   }
 }
 
+const BTN_PAL = {
+  primary:   { c0:'#ffe97a', c1:'#ff9a1f', c2:'#df3a2c', lip:'#7a1c12', outline:'#2b1220', hi:'rgba(255,255,255,.55)' },
+  secondary: { c0:'#b0a4ff', c1:'#6a55ea', c2:'#3a278f', lip:'#1f1450', outline:'#150d2e', hi:'rgba(255,255,255,.45)' },
+  dark:      { c0:'#63528f', c1:'#3a2c64', c2:'#241a44', lip:'#110b22', outline:'#0b0616', hi:'rgba(255,255,255,.28)' },
+  ghost:     { c0:'rgba(70,58,104,.9)', c1:'rgba(38,30,64,.9)', c2:'rgba(24,18,44,.9)', lip:'rgba(10,6,20,.92)', outline:'rgba(255,255,255,.28)', hi:'rgba(255,255,255,.2)' }
+};
 function btn(id, x, y, w, h, label, opt){
   opt = opt || {};
   uiBtns.push({ id, x, y, w, h });
@@ -3758,32 +3854,60 @@ function btn(id, x, y, w, h, label, opt){
   const style = opt.style || 'primary';
   const fs = opt.fs || Math.min(h*0.44, w*0.09);
   const col = opt.col || '#ffffff';
-  const key = 'btn|' + id + '|' + w.toFixed(1) + '|' + h.toFixed(1) + '|' + fs.toFixed(1) + '|' + style + '|' + (pressed ? 1 : 0) + '|' + label + '|' + col;
+  const icon = opt.icon || '';
+  const key = 'btn|' + w.toFixed(1) + '|' + h.toFixed(1) + '|' + fs.toFixed(1) + '|' + style + '|' + (pressed ? 1 : 0) + '|' + label + '|' + col + '|' + icon;
   let sp = spriteCache[key];
   if(!sp){
-    sp = spriteCache[key] = makeSprite(w + 8, h + 10, g => {
-      g.translate(4, 2);
-      if(pressed){ g.translate(w/2, h/2); g.scale(0.95, 0.95); g.translate(-w/2, -h/2); }
-      g.fillStyle = 'rgba(0,0,0,.45)'; rr(g, 3, 6, w, h, h*0.32); g.fill();
-      let gr;
-      if(style === 'primary'){ gr = g.createLinearGradient(0,0,0,h); gr.addColorStop(0,'#ffe066'); gr.addColorStop(0.5,'#ff9f1c'); gr.addColorStop(1,'#e5383b'); }
-      else if(style === 'secondary'){ gr = g.createLinearGradient(0,0,0,h); gr.addColorStop(0,'#7c6bf0'); gr.addColorStop(1,'#3d2a86'); }
-      else if(style === 'dark'){ gr = g.createLinearGradient(0,0,0,h); gr.addColorStop(0,'#3a2a5c'); gr.addColorStop(1,'#1d1334'); }
-      else gr = 'rgba(20,12,34,.8)';
-      rr(g, 0, 0, w, h, h*0.32); g.fillStyle = gr; g.fill();
-      g.lineWidth = Math.max(2.5, h*0.06); g.strokeStyle = style === 'ghost' ? 'rgba(255,255,255,.35)' : '#2b1220'; g.stroke();
-      rr(g, w*0.06, h*0.1, w*0.88, h*0.28, h*0.14); g.fillStyle = 'rgba(255,255,255,.2)'; g.fill();
-      g.font = '700 ' + fs + 'px ' + F_UI; g.textAlign = 'center'; g.textBaseline = 'middle';
-      g.fillStyle = 'rgba(43,18,32,.9)'; g.fillText(label, w/2 + 2, h/2 + 2.5, w - 18);
-      g.fillStyle = col; g.fillText(label, w/2, h/2, w - 18);
+    sp = spriteCache[key] = makeSprite(w + 14, h + 18, g => {
+      const X = 5, Y = 3, R = Math.min(h*0.34, w*0.5);
+      const pal = BTN_PAL[style] || BTN_PAL.dark;
+      const dy = pressed ? 3 : 0;           // 눌리면 3px 쑥 들어간다
+      // soft drop shadow
+      g.fillStyle = 'rgba(0,0,0,.36)'; rr(g, X + 2, Y + h + 4, w - 4, 5, R); g.fill();
+      // 3D lip (base thickness)
+      rr(g, X, Y + 4, w, h, R); g.fillStyle = pal.lip; g.fill();
+      g.lineWidth = 2.4; g.strokeStyle = pal.outline; rr(g, X, Y + 4, w, h, R); g.stroke();
+      // face
+      const fy = Y + dy;
+      const gr = g.createLinearGradient(0, fy, 0, fy + h);
+      gr.addColorStop(0, pal.c0); gr.addColorStop(0.5, pal.c1); gr.addColorStop(1, pal.c2);
+      rr(g, X, fy, w, h, R); g.fillStyle = gr; g.fill();
+      // top gloss band
+      rr(g, X + w*0.03, fy + h*0.08, w*0.94, h*0.30, R*0.72);
+      const gl = g.createLinearGradient(0, fy + h*0.08, 0, fy + h*0.08 + h*0.30);
+      gl.addColorStop(0, pal.hi); gl.addColorStop(1, 'rgba(255,255,255,0)');
+      g.fillStyle = gl; g.fill();
+      // inner rim light / pressed inner shadow
+      rr(g, X + 2.4, fy + 2.4, w - 4.8, h - 4.8, Math.max(2, R - 2));
+      g.lineWidth = 1.6; g.strokeStyle = pressed ? 'rgba(0,0,0,.28)' : 'rgba(255,255,255,.26)'; g.stroke();
+      if(pressed){ const ish = g.createLinearGradient(0, fy, 0, fy + h*0.4); ish.addColorStop(0,'rgba(0,0,0,.32)'); ish.addColorStop(1,'rgba(0,0,0,0)'); rr(g, X, fy, w, h, R); g.fillStyle = ish; g.fill(); }
+      // outer outline
+      rr(g, X, fy, w, h, R); g.lineWidth = 2.6; g.strokeStyle = pal.outline; g.stroke();
+      // label (and optional little icon)
+      g.font = '700 ' + fs + 'px ' + F_UI; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
+      const lblW = Math.min(w - 26, g.measureText(label).width);
+      let tx = X + w/2;
+      if(icon){
+        const gap = fs*0.38, iw = fs*0.62;
+        const gx = X + (w - (lblW + gap + iw))/2;
+        g.save(); g.translate(gx + iw/2, fy + h/2 + 1); g.fillStyle = col; g.strokeStyle = col; g.lineJoin = 'round'; g.lineCap = 'round';
+        if(icon === 'play'){ g.beginPath(); g.moveTo(-iw*0.34, -iw*0.52); g.lineTo(iw*0.54, 0); g.lineTo(-iw*0.34, iw*0.52); g.closePath(); g.fill(); }
+        else if(icon === 'back'){ g.lineWidth = Math.max(2.2, fs*0.2); g.beginPath(); g.moveTo(iw*0.24, -iw*0.42); g.lineTo(-iw*0.28, 0); g.lineTo(iw*0.24, iw*0.42); g.stroke(); }
+        else if(icon === 'next'){ g.lineWidth = Math.max(2.2, fs*0.2); g.beginPath(); g.moveTo(-iw*0.24, -iw*0.42); g.lineTo(iw*0.28, 0); g.lineTo(-iw*0.24, iw*0.42); g.stroke(); }
+        g.restore();
+        tx = gx + iw + gap + lblW/2;
+      }
+      g.strokeStyle = 'rgba(28,10,22,.82)'; g.lineWidth = Math.max(2, fs*0.16);
+      g.strokeText(label, tx, fy + h/2 + 2.2, w - 24);
+      g.fillStyle = col; g.fillText(label, tx, fy + h/2 + 1, w - 24);
     });
   }
-  blit(sp, x - 4, y - 2);
+  blit(sp, x - 5, y - 3);
 }
 
 function drawLogo(text, cx, cy, size, t){
   const chars = Array.from(text);
-  const cw = size*0.94;
+  const cw = size*1.0;
   // each character is baked once as a sprite (the 5-layer shadow + 2 strokes + gradient fill were
   // 32 text draws per frame on the title screen)
   const sw = size*1.5, sh = size*1.9, ox = sw/2, oy = sh*0.42;
@@ -3847,20 +3971,20 @@ function drawTitle(){
   if(short){
     bw = Math.min(W*0.3, 230); bh = clamp(H*0.12, 42, 54);
     const gap = 12, y = H*0.69;
-    btn('start', W/2 - gap/2 - bw, y, bw, bh, '▶  게임 시작', { style:'primary', fs: clamp(bh*0.42, 18, 24) });
+    btn('start', W/2 - gap/2 - bw, y, bw, bh, '게임 시작', { style:'primary', icon:'play', fs: clamp(bh*0.42, 18, 24) });
     btn('select', W/2 + gap/2, y, bw, bh, '스테이지 선택', { style:'secondary', fs: clamp(bh*0.38, 16, 22) });
     by = y + bh + 22;
   } else {
-    btn('start', bx, by, bw, bh, '▶  게임 시작', { style:'primary', fs: clamp(bh*0.44, 20, 28) });
+    btn('start', bx, by, bw, bh, '게임 시작', { style:'primary', icon:'play', fs: clamp(bh*0.44, 20, 28) });
     by += bh + 12;
     btn('select', bx + bw*0.1, by, bw*0.8, bh*0.82, '스테이지 선택', { style:'secondary', fs: clamp(bh*0.36, 16, 22) });
     by += bh*0.82 + 24;
   }
   const cleared = progress.rec.filter(r => r && r.c).length;
   ctx.font = '700 '+clamp(W*0.034,12,16)+'px '+F_UI; ctx.fillStyle = 'rgba(255,255,255,.82)'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.fillText(cleared ? ('클리어 '+cleared+'/5 · 총 데스 '+(progress.totalDeaths||0)) : '아직 클리어한 스테이지가 없다 ㅋ', W/2, by);
+  ctx.fillText(cleared ? ('클리어 '+cleared+'/5 · 총 데스 '+(progress.totalDeaths||0)) : '아직 클리어한 스테이지가 없다', W/2, by);
   ctx.font = '600 '+clamp(W*0.03,11,14)+'px '+F_BODY; ctx.fillStyle = 'rgba(255,255,255,.55)';
-  ctx.fillText(touchMode ? '왼쪽: 이동 · 오른쪽: 점프' : '← → / A D 이동 · SPACE 점프 · R 리스폰 · ESC 일시정지', W/2, H - safeB - 16, W - 20);
+  ctx.fillText(touchMode ? '왼쪽 화면: 이동 · 오른쪽 화면: 점프' : '← → / A D 이동 · SPACE 점프 · R 리스폰 · ESC 일시정지', W/2, H - safeB - 16, W - 20);
   drawRoundBtn(hudBtn.snd, muted ? 'muted' : 'sound', pressId === 'snd' && pressT > 0, 'snd');
   drawSconf();
 }
@@ -3876,7 +4000,7 @@ function drawSelect(){
   ctx.lineWidth = headFS*0.16; ctx.lineJoin = 'round'; ctx.strokeStyle = '#2b1220'; ctx.strokeText('스테이지 선택', W/2, hy);
   ctx.fillStyle = '#ffe066'; ctx.fillText('스테이지 선택', W/2, hy);
   const bbh = clamp(H*0.06, 38, 48);
-  btn('back', 12 + safeL, 14 + safeT, 94, bbh, '← 뒤로', { style:'dark', fs: clamp(bbh*0.4, 13, 17) });
+  btn('back', 12 + safeL, 14 + safeT, 96, bbh, '뒤로', { style:'dark', icon:'back', fs: clamp(bbh*0.4, 13, 17) });
   const topY = 30 + safeT + headFS + 20;
   const bottomPad = 18 + safeB;
   const cols = land ? (W >= 760 ? 3 : 2) : (W >= 560 ? 2 : 1);
@@ -3953,7 +4077,7 @@ function drawClearBanner(text, cx, cy, fs, t){
 }
 
 function statRow(label, val, y, pw){
-  const us = clamp(W/390, 0.86, 1.15);
+  const us = clamp(W/390, 0.86, 1.15) * (H < 480 ? 0.88 : 1);
   ctx.font = '600 '+(14*us)+'px '+F_UI; ctx.fillStyle = 'rgba(255,255,255,.74)'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
   ctx.fillText(label, W/2 - pw/2 + 24, y, pw*0.5);
   ctx.font = '700 '+(16*us)+'px '+F_UI; ctx.fillStyle = '#ffe066'; ctx.textAlign = 'right';
@@ -3965,9 +4089,9 @@ function getGrade(d){
   if(d <= 2) return { mark:'S', title:'성인군자', sub:'인성 만렙. 거짓말을 못 하는 사람.', c1:'#ffe066', c2:'#ff9f1c' };
   if(d <= 8) return { mark:'A', title:'개념 있는 시민', sub:'속아도 두 번까지만 속는다.', c1:'#8be86b', c2:'#2f9e44' };
   if(d <= 18) return { mark:'B', title:'장난꾸러기', sub:'웃으면서 다시 도전하는 타입.', c1:'#4ee1ff', c2:'#2f7cff' };
-  if(d <= 35) return { mark:'C', title:'인성 파괴자', sub:'인성맵이 당신을 이겼다 ㅋ', c1:'#c77dff', c2:'#7b2cbf' };
-  if(d <= 65) return { mark:'D', title:'인성 실종자', sub:'폰은 아직 멀쩡한가? ㅋㅋ', c1:'#ff9f43', c2:'#e5383b' };
-  return { mark:'F', title:'악마 그 자체', sub:'이 정도면 인성맵이 사과해야 함', c1:'#ff5d5d', c2:'#9d0208' };
+  if(d <= 35) return { mark:'C', title:'인성 파괴자', sub:'인성맵에 한 판 졌다', c1:'#c77dff', c2:'#7b2cbf' };
+  if(d <= 65) return { mark:'D', title:'인성 실종자', sub:'폰은 아직 멀쩡한가요?', c1:'#ff9f43', c2:'#e5383b' };
+  return { mark:'F', title:'악마 그 자체', sub:'이 정도면 인성맵이 사과해야겠다', c1:'#ff5d5d', c2:'#9d0208' };
 }
 
 function drawClearScreen(){
@@ -3977,19 +4101,21 @@ function drawClearScreen(){
   const us = clamp(W/390, 0.86, 1.15);
   ctx.fillStyle = 'rgba(8,6,20,.74)'; ctx.fillRect(0,0,W,H);
   drawSconf();
-  const fs = clamp(W*0.105, 32, 80);
-  const bnY = Math.max(safeT + fs*0.72 + 14, H*0.13);
+  const shortH = H < 480;
+  const fs = clamp(Math.min(W*0.105, H*0.17), 30, 80);
+  const bnY = Math.max(safeT + fs*0.62 + 12, H*0.11);
   drawClearBanner(final ? 'ALL CLEAR!' : 'STAGE CLEAR!', W/2, bnY, fs, t);
   const pw = Math.min(W - 28, final ? 470 : 430);
-  const rowH = clamp(H*0.042, 27, 34);
+  const rowH = clamp(H*(shortH ? 0.052 : 0.042), shortH ? 21 : 27, 34);
+  const gr = (shortH ? 25 : 34) * us;
   let ph;
-  if(!final) ph = 16*us + rowH*1.25 + rowH*4 + 12;
-  else ph = 16*us + rowH*1.15 + (28*us + 68*us) + rowH*2 + 24*us + 14;
-  const px0 = W/2 - pw/2, py0 = bnY + fs*0.66 + 6;
+  if(!final) ph = 14*us + rowH*1.25 + rowH*4 + 10;
+  else ph = 14*us + rowH*1.15 + gr*1.72 + 12*us + rowH*2 + 12*us;
+  const px0 = W/2 - pw/2, py0 = bnY + fs*0.62 + 6;
   ctx.fillStyle = 'rgba(18,12,36,.93)'; rr(ctx, px0, py0, pw, ph, 20); ctx.fill();
   ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(255,209,102,.8)'; ctx.stroke();
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  let y = py0 + 16*us + rowH*0.6;
+  let y = py0 + 12*us + rowH*0.6;
   if(!final){
     ctx.font = '700 '+clamp(W*0.048,17,23)+'px '+F_UI; ctx.fillStyle = '#ffffff';
     ctx.fillText('STAGE '+rec.n+' · '+rec.name, W/2, y, pw - 24); y += rowH*1.25;
@@ -4001,7 +4127,6 @@ function drawClearScreen(){
     ctx.font = '700 '+clamp(W*0.048,17,23)+'px '+F_UI; ctx.fillStyle = '#ffe066';
     ctx.fillText('최종 인성 등급', W/2, y, pw - 24); y += rowH*1.15;
     const grade = getGrade(progress.totalDeaths || 0);
-    const gr = 34*us;
     const gx = px0 + 26 + gr, gy = y + gr*0.72;
     ctx.beginPath(); ctx.arc(gx, gy, gr, 0, TAU);
     const gg = ctx.createRadialGradient(gx - gr*0.3, gy - gr*0.35, 3, gx, gy, gr);
@@ -4016,7 +4141,7 @@ function drawClearScreen(){
     ctx.font = '600 '+clamp(W*0.033,12,15)+'px '+F_UI; ctx.fillStyle = 'rgba(255,255,255,.82)';
     ctx.fillText(grade.sub, tx, gy + gr*0.62, px0 + pw - 18 - tx);
     ctx.textAlign = 'center';
-    y += gr*1.72 + 12*us;
+    y += gr*1.72 + 10*us;
     statRow('총 데스', (progress.totalDeaths || 0)+'회', y, pw); y += rowH;
     let sumT = 0; for(let i=1;i<=5;i++){ const r = progress.rec[i]; if(r && r.t) sumT += r.t; }
     statRow('총 클리어 타임', fmtTime(sumT), y, pw); y += rowH;
@@ -4089,7 +4214,6 @@ function renderPlay(){
     ctx.save(); ctx.globalAlpha = 0.55*flashRed; ctx.fillStyle = flashGrad; ctx.fillRect(0,0,W,H); ctx.restore();
   }
   drawHUD(S.t);
-  drawTouchUI(S.t);
   drawFakeClearOverlay(S.t);
   if(lag && lag.active) drawLagOverlay(S.t);
   drawDeathBubble(S.t);
@@ -4191,7 +4315,8 @@ loadBgArt();
 resize();
 initAudio();
 if(progress.totalDeaths || progress.rec.some(r => r && r.c)) setBgm(null);
-requestAnimationFrame(frame);
+// 로컬 폰트가 준비된 뒤에 첫 프레임을 그린다 — 시스템 폰트로 한 프레임 그려지는 일 없음
+loadGameFonts(() => { lastT = 0; requestAnimationFrame(frame); });
 
 /* debug / test hooks (harmless) */
 window.__IM = {
@@ -4199,6 +4324,8 @@ window.__IM = {
   get player(){ return player; }, get data(){ return stData; }, get deaths(){ return deathsStage; },
   get time(){ return stageTime; }, get flipA(){ return flipA; }, get lag(){ return lag; }, get fc(){ return fc; },
   get touchMode(){ return touchMode; }, get muted(){ return muted; }, get unlocked(){ return unlocked; },
+  get fontsReady(){ return fontsReady; }, get fontEpoch(){ return fontEpoch; },
+  zone(x){ return touchZone(x); },
   get progress(){ return progress; },
   get dpr(){ return DPR; }, get cw(){ return cv.width; }, get ch(){ return cv.height; },
   ctxOpts(){ return { alpha: CTX_OPTS.alpha, desynchronized: !!CTX_OPTS.desynchronized }; },
