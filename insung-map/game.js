@@ -73,8 +73,9 @@ function loadGameFonts(done){
 }
 
 /* ───────────────────────────── canvas sizing ───────────────────────────── */
-// 인게임 터치 버튼 그래픽은 없다 — 화면 양쪽 절반이 보이지 않는 터치 존.
-// 상단 일시정지/사운드 아이콘만 아주 작고 은은하게 남긴다.
+// 터치 존은 화면 양쪽 절반(왼쪽 절반 = 좌/우 이동 반반, 오른쪽 절반 = 점프)이고,
+// 터치 모드에서는 왼쪽 아래 이동 존 위에만 은은한 ◀ ▶ 방향키를 겹쳐 그린다(점프 버튼 그래픽은 없음).
+// 상단 일시정지/사운드 아이콘도 아주 작고 은은하게 남긴다.
 let hudBtn = { snd:{x:0,y:0,r:14}, pause:{x:0,y:0,r:14} };
 
 function computeBtns(){
@@ -888,7 +889,8 @@ function computeInput(){
   if(mouseJump) j = true;
   input.left = l; input.right = r; input.jump = j;
 }
-// 보이지 않는 터치 존: 왼쪽 절반 = 이동(왼쪽 1/4 좌 · 안쪽 1/4 우, 손가락을 좌우로 밀면 방향 전환), 오른쪽 절반 = 점프
+// 터치 존: 왼쪽 절반 = 이동(왼쪽 1/4 좌 · 안쪽 1/4 우, 손가락을 좌우로 밀면 방향 전환), 오른쪽 절반 = 점프
+// (터치 모드에서 왼쪽 1/4·안쪽 1/4 구간 중심에 각각 ◀ ▶ 방향키를 은은하게 표시 — drawTouchPad)
 function touchZone(x){
   if(x < W*0.5) return x < W*0.25 ? 'left' : 'right';
   return 'jump';
@@ -3770,6 +3772,52 @@ function drawHUD(t){
     ctx.lineWidth = 2; ctx.strokeStyle = chipCol; ctx.stroke();
     ctx.fillStyle = '#f6e6ff'; ctx.fillText(chip, cx, cy + 1, tw - 16*us);
   }
+  drawTouchPad();
+}
+
+/* ── 터치 모드 방향키(◀ ▶) ─────────────────────────────────────────────
+   터치 존(x < W/4 = 좌, W/4~W/2 = 우)의 한가운데에 맞춰 하단 좌측에 배치.
+   오프스크린 스프라이트로 한 번만 구워 매 프레임 drawImage 2번(성능 영향 0).
+   평소 아주 은은(alpha .27), 누르면 살짝 밝아지며(alpha .58) 1.5px 눌린다. */
+function padMetrics(){
+  const d = clamp(Math.min(W*0.19, H*0.24), 52, 96);
+  return { d, cy: H - safeB - clamp(H*0.07, 16, 40) - d/2, cxL: W*0.125, cxR: W*0.375 };
+}
+function drawPadKey(dir, cx, cy, d, down){
+  const key = 'pad|' + dir + '|' + (down ? 1 : 0) + '|' + d.toFixed(1);
+  let sp = spriteCache[key];
+  if(!sp){
+    const PD = 4;
+    sp = spriteCache[key] = makeSprite(d + PD*2, d + PD*2, g => {
+      const r = d/2;
+      g.translate(r + PD, r + PD);
+      if(down) g.scale(0.95, 0.95);
+      g.beginPath(); g.arc(0, 1.5, r - 1, 0, TAU); g.fillStyle = 'rgba(0,0,0,.38)'; g.fill();
+      g.beginPath(); g.arc(0, 0, r - 1.5, 0, TAU);
+      g.fillStyle = down ? 'rgba(48,40,84,.72)' : 'rgba(14,10,30,.56)'; g.fill();
+      g.lineWidth = Math.max(1.4, d*0.024);
+      g.strokeStyle = down ? 'rgba(255,255,255,.96)' : 'rgba(255,255,255,.82)'; g.stroke();
+      // 깔끔한 ◀ / ▶ 화살표 (둥근 모서리 삼각형)
+      const s = d*0.225;
+      const tip = dir === 'left' ? -s*1.05 : s*1.05;
+      const base = dir === 'left' ? s*0.55 : -s*0.55;
+      g.beginPath(); g.moveTo(tip, 0); g.lineTo(base, -s); g.lineTo(base, s); g.closePath();
+      g.fillStyle = down ? '#ffffff' : 'rgba(255,255,255,.94)'; g.fill();
+      g.lineJoin = 'round'; g.lineWidth = Math.max(1.5, d*0.055); g.strokeStyle = g.fillStyle; g.stroke();
+    });
+  }
+  ctx.save();
+  ctx.globalAlpha = down ? 0.58 : 0.27;
+  ctx.drawImage(sp, cx - d/2 - 4, cy - d/2 - 4 + (down ? 1.5 : 0), d + 8, d + 8);
+  ctx.restore();
+}
+function drawTouchPad(){
+  if(!touchMode) return;
+  const m = padMetrics();
+  let l = false, r = false;
+  for(const v of pointers.values()){ if(v === 'left') l = true; else if(v === 'right') r = true; }
+  drawPadKey('left', m.cxL, m.cy, m.d, l);
+  drawPadKey('right', m.cxR, m.cy, m.d, r);
 }
 
 function drawDeathBubble(t){
