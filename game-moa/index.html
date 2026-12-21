@@ -133,6 +133,7 @@ img{display:block}
 .pagehead h2{margin:0;font-family:'Jua','Pretendard',sans-serif;font-weight:400;font-size:25px;color:#0f1f3f;line-height:1}
 .pagehead p{margin:5px 0 0;font-size:12px;color:#7d8da5;font-weight:600}
 .catgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:16px}
+.catgrid.single{grid-template-columns:1fr}
 .catcard{display:flex;align-items:center;gap:11px;padding:13px 12px;border-radius:18px;background:#fff;box-shadow:var(--shadow-card);text-align:left;min-width:0;border:1px solid rgba(226,238,252,.9)}
 .catcard:active{transform:scale(.98)}
 .catcard .ico{width:44px;height:44px;border-radius:14px;display:grid;place-items:center;color:#fff;flex:none}
@@ -305,12 +306,6 @@ img{display:block}
     <div class="chips" id="chips" role="tablist" aria-label="카테고리">
       <button class="chip on" type="button" data-chip="전체" role="tab" aria-selected="true"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="3" y="3" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="2"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="2"/></svg>전체</button>
       <button class="chip" type="button" data-chip="점핑" role="tab" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M6 11l6-6 6 6"/></svg>점핑</button>
-      <button class="chip" type="button" data-chip="액션" role="tab" aria-selected="false"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M13.2 2.5 5 13.4h5.3L9.4 21.5 18 10.3h-5.4l.6-7.8Z"/></svg>액션</button>
-      <button class="chip" type="button" data-chip="레이싱" role="tab" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 11l1.6-4.2A2 2 0 0 1 8.5 5.6h7a2 2 0 0 1 1.9 1.2L19 11"/><rect x="3" y="11" width="18" height="6" rx="2"/><circle cx="7.2" cy="17.5" r="1.5"/><circle cx="16.8" cy="17.5" r="1.5"/></svg>레이싱</button>
-      <button class="chip" type="button" data-chip="퍼즐" role="tab" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 4a2 2 0 1 1 4 0v1h3a1 1 0 0 1 1 1v3h1a2 2 0 1 1 0 4h-1v3a1 1 0 0 1-1 1h-3v-1a2 2 0 1 0-4 0v1H7a1 1 0 0 1-1-1v-3H5a2 2 0 1 1 0-4h1V6a1 1 0 0 1 1-1h3V4Z"/></svg>퍼즐</button>
-      <button class="chip" type="button" data-chip="슈팅" role="tab" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.5"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg>슈팅</button>
-      <button class="chip" type="button" data-chip="스포츠" role="tab" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7.2l4.2 3-1.6 5H9.4l-1.6-5 4.2-3Z"/><path d="M12 3v4.2M4.2 9.5l3.6 2.7M19.8 9.5l-3.6 2.7M7.5 19.5l1.9-4.3M16.5 19.5l-1.9-4.3"/></svg>스포츠</button>
-      <button class="chip" type="button" data-chip="퀴즈" role="tab" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.2a2.5 2.5 0 1 1 3.6 2.2c-.8.5-1.2 1-1.2 1.9"/><circle cx="12" cy="16.9" r="1" fill="currentColor" stroke="none"/></svg>퀴즈</button>
     </div>
 
     <a class="hero" id="hero" href="https://marvel090510-netizen.github.io/jaeu-jump-pro/insung-map/" data-play="insung" aria-label="이주의 추천 인성맵 지금 플레이">
@@ -331,7 +326,7 @@ img{display:block}
     </div>
 
     <div class="grid" id="grid">
-<article class="card" data-id="insung" data-cat="점핑" data-tags="점핑,액션" data-title="인성맵 😈" data-desc="체력 같은 건 없다, 인성만 남는다! 숨은 함정을 피해 탈출하는 점핑 어드벤처" data-rating="4.9" data-pop="0" style="order:0">
+<article class="card" data-id="insung" data-cat="점핑" data-tags="점핑" data-title="인성맵 😈" data-desc="체력 같은 건 없다, 인성만 남는다! 숨은 함정을 피해 탈출하는 점핑 어드벤처" data-rating="4.9" data-pop="0" style="order:0">
   <div class="thumb">
     <img src="img/thumb-insung.jpg" alt="인성맵 😈" width="640" height="400" fetchpriority="high">
     <button class="fav" type="button" data-fav="insung" aria-label="인성맵 😈 즐겨찾기" aria-pressed="false"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 20.7C10.4 19.4 3.6 14.9 3.6 9.6a4.7 4.7 0 0 1 8.4-2.9 4.7 4.7 0 0 1 8.4 2.9c0 5.3-6.8 9.8-8.4 11.1Z"/></svg></button>
@@ -343,7 +338,7 @@ img{display:block}
     <a class="play" href="https://marvel090510-netizen.github.io/jaeu-jump-pro/insung-map/" data-play="insung" aria-label="인성맵 😈 플레이"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.9l11-6.5a1 1 0 0 0 0-1.8l-11-6.5A1 1 0 0 0 8 5.5Z"/></svg></a>
   </div>
 </article>
-<article class="card" data-id="reau" data-cat="점핑" data-tags="점핑,액션" data-title="성공하고싶은 재우" data-desc="꿈을 향해 점프하는 세로 정밀 플랫포머 본편" data-rating="4.8" data-pop="1" style="order:1">
+<article class="card" data-id="reau" data-cat="점핑" data-tags="점핑" data-title="성공하고싶은 재우" data-desc="꿈을 향해 점프하는 세로 정밀 플랫포머 본편" data-rating="4.8" data-pop="1" style="order:1">
   <div class="thumb">
     <img src="img/thumb-reau.jpg" alt="성공하고싶은 재우" width="640" height="400" fetchpriority="high">
     <button class="fav" type="button" data-fav="reau" aria-label="성공하고싶은 재우 즐겨찾기" aria-pressed="false"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 20.7C10.4 19.4 3.6 14.9 3.6 9.6a4.7 4.7 0 0 1 8.4-2.9 4.7 4.7 0 0 1 8.4 2.9c0 5.3-6.8 9.8-8.4 11.1Z"/></svg></button>
@@ -353,150 +348,6 @@ img{display:block}
   <div class="cfoot">
     <span class="rate"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="m12 2.6 2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L12 17.4l-5.8 3.1 1.1-6.5L2.6 9.4l6.5-.9L12 2.6Z"/></svg><b>4.8</b><span>(12.4천)</span></span>
     <a class="play" href="https://marvel090510-netizen.github.io/jaeu-jump-pro/" data-play="reau" aria-label="성공하고싶은 재우 플레이"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.9l11-6.5a1 1 0 0 0 0-1.8l-11-6.5A1 1 0 0 0 8 5.5Z"/></svg></a>
-  </div>
-</article>
-<article class="card" data-id="bowling" data-cat="스포츠" data-tags="스포츠" data-title="네온 스트라이크 볼링" data-desc="드래그 커브 스핀으로 치는 10프레임 정식 룰 볼링" data-rating="4.9" data-pop="2" style="order:2">
-  <div class="thumb">
-    <img src="img/thumb-bowling.jpg" alt="네온 스트라이크 볼링" width="640" height="400" loading="lazy">
-    <button class="fav" type="button" data-fav="bowling" aria-label="네온 스트라이크 볼링 즐겨찾기" aria-pressed="false"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 20.7C10.4 19.4 3.6 14.9 3.6 9.6a4.7 4.7 0 0 1 8.4-2.9 4.7 4.7 0 0 1 8.4 2.9c0 5.3-6.8 9.8-8.4 11.1Z"/></svg></button>
-  </div>
-  <h3>네온 스트라이크 볼링</h3>
-  <p class="cat">스포츠</p>
-  <div class="cfoot">
-    <span class="rate"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="m12 2.6 2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L12 17.4l-5.8 3.1 1.1-6.5L2.6 9.4l6.5-.9L12 2.6Z"/></svg><b>4.9</b><span>(15.1천)</span></span>
-    <a class="play" href="https://marvel090510-netizen.github.io/jaeu-jump-pro/gameland/#/bowling" data-play="bowling" aria-label="네온 스트라이크 볼링 플레이"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.9l11-6.5a1 1 0 0 0 0-1.8l-11-6.5A1 1 0 0 0 8 5.5Z"/></svg></a>
-  </div>
-</article>
-<article class="card" data-id="drift" data-cat="레이싱" data-tags="레이싱,액션" data-title="터보 드리프트 대시" data-desc="차량을 피해 목표 거리까지 달리는 3차선 주행 레이싱" data-rating="4.8" data-pop="3" style="order:3">
-  <div class="thumb">
-    <img src="img/thumb-drift.jpg" alt="터보 드리프트 대시" width="640" height="400" loading="lazy">
-    <button class="fav" type="button" data-fav="drift" aria-label="터보 드리프트 대시 즐겨찾기" aria-pressed="false"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 20.7C10.4 19.4 3.6 14.9 3.6 9.6a4.7 4.7 0 0 1 8.4-2.9 4.7 4.7 0 0 1 8.4 2.9c0 5.3-6.8 9.8-8.4 11.1Z"/></svg></button>
-  </div>
-  <h3>터보 드리프트 대시</h3>
-  <p class="cat">레이싱</p>
-  <div class="cfoot">
-    <span class="rate"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="m12 2.6 2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L12 17.4l-5.8 3.1 1.1-6.5L2.6 9.4l6.5-.9L12 2.6Z"/></svg><b>4.8</b><span>(12.3천)</span></span>
-    <a class="play" href="https://marvel090510-netizen.github.io/jaeu-jump-pro/gameland/#/drift" data-play="drift" aria-label="터보 드리프트 대시 플레이"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.9l11-6.5a1 1 0 0 0 0-1.8l-11-6.5A1 1 0 0 0 8 5.5Z"/></svg></a>
-  </div>
-</article>
-<article class="card" data-id="quiz" data-cat="퀴즈" data-tags="퀴즈" data-title="네온 초성 퀴즈" data-desc="초성을 보고 단어를 맞히는 12초 제한 퀴즈" data-rating="4.8" data-pop="4" style="order:4">
-  <div class="thumb">
-    <img src="img/thumb-quiz.jpg" alt="네온 초성 퀴즈" width="640" height="400" loading="lazy">
-    <button class="fav" type="button" data-fav="quiz" aria-label="네온 초성 퀴즈 즐겨찾기" aria-pressed="false"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 20.7C10.4 19.4 3.6 14.9 3.6 9.6a4.7 4.7 0 0 1 8.4-2.9 4.7 4.7 0 0 1 8.4 2.9c0 5.3-6.8 9.8-8.4 11.1Z"/></svg></button>
-  </div>
-  <h3>네온 초성 퀴즈</h3>
-  <p class="cat">퀴즈</p>
-  <div class="cfoot">
-    <span class="rate"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="m12 2.6 2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L12 17.4l-5.8 3.1 1.1-6.5L2.6 9.4l6.5-.9L12 2.6Z"/></svg><b>4.8</b><span>(9.4천)</span></span>
-    <a class="play" href="https://marvel090510-netizen.github.io/jaeu-jump-pro/gameland/#/chosung-quiz" data-play="quiz" aria-label="네온 초성 퀴즈 플레이"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.9l11-6.5a1 1 0 0 0 0-1.8l-11-6.5A1 1 0 0 0 8 5.5Z"/></svg></a>
-  </div>
-</article>
-<article class="card" data-id="gameland" data-cat="아케이드" data-tags="퍼즐,액션,레이싱,슈팅,스포츠,퀴즈,점핑" data-title="재우의 게임랜드 106종" data-desc="106가지 네온 미니게임이 모인 아케이드 포털" data-rating="4.9" data-pop="5" style="order:5">
-  <div class="thumb">
-    <img src="img/thumb-gameland.jpg" alt="재우의 게임랜드 106종" width="640" height="400" loading="lazy">
-    <button class="fav" type="button" data-fav="gameland" aria-label="재우의 게임랜드 106종 즐겨찾기" aria-pressed="false"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 20.7C10.4 19.4 3.6 14.9 3.6 9.6a4.7 4.7 0 0 1 8.4-2.9 4.7 4.7 0 0 1 8.4 2.9c0 5.3-6.8 9.8-8.4 11.1Z"/></svg></button>
-  </div>
-  <h3>재우의 게임랜드 106종</h3>
-  <p class="cat">아케이드</p>
-  <div class="cfoot">
-    <span class="rate"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="m12 2.6 2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L12 17.4l-5.8 3.1 1.1-6.5L2.6 9.4l6.5-.9L12 2.6Z"/></svg><b>4.9</b><span>(24.0천)</span></span>
-    <a class="play" href="https://marvel090510-netizen.github.io/jaeu-jump-pro/gameland/" data-play="gameland" aria-label="재우의 게임랜드 106종 플레이"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.9l11-6.5a1 1 0 0 0 0-1.8l-11-6.5A1 1 0 0 0 8 5.5Z"/></svg></a>
-  </div>
-</article>
-<article class="card" data-id="blade" data-cat="액션" data-tags="액션" data-title="네온 블레이드" data-desc="스와이프 슬래시로 3웨이브 보스를 베어라" data-rating="4.8" data-pop="6" style="order:6">
-  <div class="thumb">
-    <img src="img/thumb-blade.jpg" alt="네온 블레이드" width="640" height="400" loading="lazy">
-    <button class="fav" type="button" data-fav="blade" aria-label="네온 블레이드 즐겨찾기" aria-pressed="false"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 20.7C10.4 19.4 3.6 14.9 3.6 9.6a4.7 4.7 0 0 1 8.4-2.9 4.7 4.7 0 0 1 8.4 2.9c0 5.3-6.8 9.8-8.4 11.1Z"/></svg></button>
-  </div>
-  <h3>네온 블레이드</h3>
-  <p class="cat">액션</p>
-  <div class="cfoot">
-    <span class="rate"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="m12 2.6 2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L12 17.4l-5.8 3.1 1.1-6.5L2.6 9.4l6.5-.9L12 2.6Z"/></svg><b>4.8</b><span>(9.1천)</span></span>
-    <a class="play" href="https://marvel090510-netizen.github.io/jaeu-jump-pro/gameland/#/neon-blade" data-play="blade" aria-label="네온 블레이드 플레이"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.9l11-6.5a1 1 0 0 0 0-1.8l-11-6.5A1 1 0 0 0 8 5.5Z"/></svg></a>
-  </div>
-</article>
-<article class="card" data-id="puzzle" data-cat="퍼즐" data-tags="퍼즐" data-title="네온 매치3" data-desc="반짝이는 젬을 3개 이상 맞춰 터뜨리는 퍼즐" data-rating="4.7" data-pop="7" style="order:7">
-  <div class="thumb">
-    <img src="img/thumb-puzzle.jpg" alt="네온 매치3" width="640" height="400" loading="lazy">
-    <button class="fav" type="button" data-fav="puzzle" aria-label="네온 매치3 즐겨찾기" aria-pressed="false"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 20.7C10.4 19.4 3.6 14.9 3.6 9.6a4.7 4.7 0 0 1 8.4-2.9 4.7 4.7 0 0 1 8.4 2.9c0 5.3-6.8 9.8-8.4 11.1Z"/></svg></button>
-  </div>
-  <h3>네온 매치3</h3>
-  <p class="cat">퍼즐</p>
-  <div class="cfoot">
-    <span class="rate"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="m12 2.6 2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L12 17.4l-5.8 3.1 1.1-6.5L2.6 9.4l6.5-.9L12 2.6Z"/></svg><b>4.7</b><span>(8.7천)</span></span>
-    <a class="play" href="https://marvel090510-netizen.github.io/jaeu-jump-pro/gameland/#/neon-match3" data-play="puzzle" aria-label="네온 매치3 플레이"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.9l11-6.5a1 1 0 0 0 0-1.8l-11-6.5A1 1 0 0 0 8 5.5Z"/></svg></a>
-  </div>
-</article>
-<article class="card" data-id="climb" data-cat="점핑" data-tags="점핑" data-title="네온 타워 클라임" data-desc="무너지는 발판을 밟고 끝없이 올라가는 점핑" data-rating="4.7" data-pop="8" style="order:8">
-  <div class="thumb">
-    <img src="img/thumb-climb.jpg" alt="네온 타워 클라임" width="640" height="400" loading="lazy">
-    <button class="fav" type="button" data-fav="climb" aria-label="네온 타워 클라임 즐겨찾기" aria-pressed="false"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 20.7C10.4 19.4 3.6 14.9 3.6 9.6a4.7 4.7 0 0 1 8.4-2.9 4.7 4.7 0 0 1 8.4 2.9c0 5.3-6.8 9.8-8.4 11.1Z"/></svg></button>
-  </div>
-  <h3>네온 타워 클라임</h3>
-  <p class="cat">점핑</p>
-  <div class="cfoot">
-    <span class="rate"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="m12 2.6 2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L12 17.4l-5.8 3.1 1.1-6.5L2.6 9.4l6.5-.9L12 2.6Z"/></svg><b>4.7</b><span>(7.8천)</span></span>
-    <a class="play" href="https://marvel090510-netizen.github.io/jaeu-jump-pro/gameland/#/tower-climb" data-play="climb" aria-label="네온 타워 클라임 플레이"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.9l11-6.5a1 1 0 0 0 0-1.8l-11-6.5A1 1 0 0 0 8 5.5Z"/></svg></a>
-  </div>
-</article>
-<article class="card" data-id="tennis" data-cat="스포츠" data-tags="스포츠" data-title="네온 스매시 탁구" data-desc="스와이프 커브와 스매시가 살아있는 11점제 탁구" data-rating="4.7" data-pop="9" style="order:9">
-  <div class="thumb">
-    <img src="img/thumb-tennis.jpg" alt="네온 스매시 탁구" width="640" height="400" loading="lazy">
-    <button class="fav" type="button" data-fav="tennis" aria-label="네온 스매시 탁구 즐겨찾기" aria-pressed="false"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 20.7C10.4 19.4 3.6 14.9 3.6 9.6a4.7 4.7 0 0 1 8.4-2.9 4.7 4.7 0 0 1 8.4 2.9c0 5.3-6.8 9.8-8.4 11.1Z"/></svg></button>
-  </div>
-  <h3>네온 스매시 탁구</h3>
-  <p class="cat">스포츠</p>
-  <div class="cfoot">
-    <span class="rate"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="m12 2.6 2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L12 17.4l-5.8 3.1 1.1-6.5L2.6 9.4l6.5-.9L12 2.6Z"/></svg><b>4.7</b><span>(6.6천)</span></span>
-    <a class="play" href="https://marvel090510-netizen.github.io/jaeu-jump-pro/gameland/#/table-tennis" data-play="tennis" aria-label="네온 스매시 탁구 플레이"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.9l11-6.5a1 1 0 0 0 0-1.8l-11-6.5A1 1 0 0 0 8 5.5Z"/></svg></a>
-  </div>
-</article>
-<article class="card" data-id="shooter" data-cat="슈팅" data-tags="슈팅" data-title="네온 궤도 슈터" data-desc="360° 궤도를 돌며 쏘는 코어 디펜스 슈팅" data-rating="4.6" data-pop="10" style="order:10">
-  <div class="thumb">
-    <img src="img/thumb-orbit.jpg" alt="네온 궤도 슈터" width="640" height="400" loading="lazy">
-    <button class="fav" type="button" data-fav="shooter" aria-label="네온 궤도 슈터 즐겨찾기" aria-pressed="false"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 20.7C10.4 19.4 3.6 14.9 3.6 9.6a4.7 4.7 0 0 1 8.4-2.9 4.7 4.7 0 0 1 8.4 2.9c0 5.3-6.8 9.8-8.4 11.1Z"/></svg></button>
-  </div>
-  <h3>네온 궤도 슈터</h3>
-  <p class="cat">슈팅</p>
-  <div class="cfoot">
-    <span class="rate"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="m12 2.6 2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L12 17.4l-5.8 3.1 1.1-6.5L2.6 9.4l6.5-.9L12 2.6Z"/></svg><b>4.6</b><span>(6.2천)</span></span>
-    <a class="play" href="https://marvel090510-netizen.github.io/jaeu-jump-pro/gameland/#/orbital-shooter" data-play="shooter" aria-label="네온 궤도 슈터 플레이"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.9l11-6.5a1 1 0 0 0 0-1.8l-11-6.5A1 1 0 0 0 8 5.5Z"/></svg></a>
-  </div>
-</article>
-<article class="card" data-id="dodge" data-cat="액션" data-tags="액션,슈팅" data-title="네온 탄막 닷지" data-desc="쏟아지는 탄막을 요리조리 피하는 서바이벌 액션" data-rating="4.6" data-pop="11" style="order:11">
-  <div class="thumb">
-    <img src="img/thumb-dodge.jpg" alt="네온 탄막 닷지" width="640" height="400" loading="lazy">
-    <button class="fav" type="button" data-fav="dodge" aria-label="네온 탄막 닷지 즐겨찾기" aria-pressed="false"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 20.7C10.4 19.4 3.6 14.9 3.6 9.6a4.7 4.7 0 0 1 8.4-2.9 4.7 4.7 0 0 1 8.4 2.9c0 5.3-6.8 9.8-8.4 11.1Z"/></svg></button>
-  </div>
-  <h3>네온 탄막 닷지</h3>
-  <p class="cat">액션</p>
-  <div class="cfoot">
-    <span class="rate"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="m12 2.6 2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L12 17.4l-5.8 3.1 1.1-6.5L2.6 9.4l6.5-.9L12 2.6Z"/></svg><b>4.6</b><span>(5.8천)</span></span>
-    <a class="play" href="https://marvel090510-netizen.github.io/jaeu-jump-pro/gameland/#/dodge" data-play="dodge" aria-label="네온 탄막 닷지 플레이"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.9l11-6.5a1 1 0 0 0 0-1.8l-11-6.5A1 1 0 0 0 8 5.5Z"/></svg></a>
-  </div>
-</article>
-<article class="card" data-id="chase" data-cat="레이싱" data-tags="레이싱" data-title="네온 추격 드리프트" data-desc="경찰을 따돌리며 드리프트 콤보를 쌓는 추격 레이싱" data-rating="4.6" data-pop="12" style="order:12">
-  <div class="thumb">
-    <img src="img/thumb-chase.jpg" alt="네온 추격 드리프트" width="640" height="400" loading="lazy">
-    <button class="fav" type="button" data-fav="chase" aria-label="네온 추격 드리프트 즐겨찾기" aria-pressed="false"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 20.7C10.4 19.4 3.6 14.9 3.6 9.6a4.7 4.7 0 0 1 8.4-2.9 4.7 4.7 0 0 1 8.4 2.9c0 5.3-6.8 9.8-8.4 11.1Z"/></svg></button>
-  </div>
-  <h3>네온 추격 드리프트</h3>
-  <p class="cat">레이싱</p>
-  <div class="cfoot">
-    <span class="rate"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="m12 2.6 2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L12 17.4l-5.8 3.1 1.1-6.5L2.6 9.4l6.5-.9L12 2.6Z"/></svg><b>4.6</b><span>(5.4천)</span></span>
-    <a class="play" href="https://marvel090510-netizen.github.io/jaeu-jump-pro/gameland/#/neon-drift" data-play="chase" aria-label="네온 추격 드리프트 플레이"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.9l11-6.5a1 1 0 0 0 0-1.8l-11-6.5A1 1 0 0 0 8 5.5Z"/></svg></a>
-  </div>
-</article>
-<article class="card" data-id="invaders" data-cat="슈팅" data-tags="슈팅" data-title="네온 인베이더즈" data-desc="우주에서 몰려오는 외계인 무리를 격추하는 슈팅" data-rating="4.5" data-pop="13" style="order:13">
-  <div class="thumb">
-    <img src="img/thumb-shooter.jpg" alt="네온 인베이더즈" width="640" height="400" loading="lazy">
-    <button class="fav" type="button" data-fav="invaders" aria-label="네온 인베이더즈 즐겨찾기" aria-pressed="false"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 20.7C10.4 19.4 3.6 14.9 3.6 9.6a4.7 4.7 0 0 1 8.4-2.9 4.7 4.7 0 0 1 8.4 2.9c0 5.3-6.8 9.8-8.4 11.1Z"/></svg></button>
-  </div>
-  <h3>네온 인베이더즈</h3>
-  <p class="cat">슈팅</p>
-  <div class="cfoot">
-    <span class="rate"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="m12 2.6 2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L12 17.4l-5.8 3.1 1.1-6.5L2.6 9.4l6.5-.9L12 2.6Z"/></svg><b>4.5</b><span>(4.9천)</span></span>
-    <a class="play" href="https://marvel090510-netizen.github.io/jaeu-jump-pro/gameland/#/neon-invaders" data-play="invaders" aria-label="네온 인베이더즈 플레이"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.9l11-6.5a1 1 0 0 0 0-1.8l-11-6.5A1 1 0 0 0 8 5.5Z"/></svg></a>
   </div>
 </article>
     </div>
@@ -573,7 +424,7 @@ img{display:block}
     <div class="grab"></div>
     <h3>알림 <button type="button" id="sheetClose" aria-label="닫기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button></h3>
     <div class="note"><div class="ni">😈</div><div><b>인성맵이 이주의 추천에 올랐어요</b><p>숨은 함정 가득한 점핑 어드벤처, 지금 바로 도전해 보세요.</p></div></div>
-    <div class="note"><div class="ni">🎮</div><div><b>플레이픽 오픈!</b><p>인성맵 · 성공하고싶은 재우 · 게임랜드 인기작까지 한곳에 모았어요.</p></div></div>
+    <div class="note"><div class="ni">🎮</div><div><b>플레이픽 오픈!</b><p>인성맵 · 성공하고싶은 재우, 두 게임을 한곳에 모았어요.</p></div></div>
     <div class="note"><div class="ni">♥</div><div><b>즐겨찾기 기능</b><p>카드의 하트를 누르면 즐겨찾기 탭에 자동으로 모여요.</p></div></div>
   </div>
 </div>
@@ -582,7 +433,7 @@ img{display:block}
 <script>
 (function(){
 'use strict';
-var GAMES = [{"id": "insung", "title": "인성맵 😈", "cat": "점핑", "tags": ["점핑", "액션"], "rating": "4.9", "cnt": "18.2천", "img": "img/thumb-insung.jpg", "url": "https://marvel090510-netizen.github.io/jaeu-jump-pro/insung-map/", "desc": "체력 같은 건 없다, 인성만 남는다! 숨은 함정을 피해 탈출하는 점핑 어드벤처", "pop": 0}, {"id": "reau", "title": "성공하고싶은 재우", "cat": "점핑", "tags": ["점핑", "액션"], "rating": "4.8", "cnt": "12.4천", "img": "img/thumb-reau.jpg", "url": "https://marvel090510-netizen.github.io/jaeu-jump-pro/", "desc": "꿈을 향해 점프하는 세로 정밀 플랫포머 본편", "pop": 1}, {"id": "bowling", "title": "네온 스트라이크 볼링", "cat": "스포츠", "tags": ["스포츠"], "rating": "4.9", "cnt": "15.1천", "img": "img/thumb-bowling.jpg", "url": "https://marvel090510-netizen.github.io/jaeu-jump-pro/gameland/#/bowling", "desc": "드래그 커브 스핀으로 치는 10프레임 정식 룰 볼링", "pop": 2}, {"id": "drift", "title": "터보 드리프트 대시", "cat": "레이싱", "tags": ["레이싱", "액션"], "rating": "4.8", "cnt": "12.3천", "img": "img/thumb-drift.jpg", "url": "https://marvel090510-netizen.github.io/jaeu-jump-pro/gameland/#/drift", "desc": "차량을 피해 목표 거리까지 달리는 3차선 주행 레이싱", "pop": 3}, {"id": "quiz", "title": "네온 초성 퀴즈", "cat": "퀴즈", "tags": ["퀴즈"], "rating": "4.8", "cnt": "9.4천", "img": "img/thumb-quiz.jpg", "url": "https://marvel090510-netizen.github.io/jaeu-jump-pro/gameland/#/chosung-quiz", "desc": "초성을 보고 단어를 맞히는 12초 제한 퀴즈", "pop": 4}, {"id": "gameland", "title": "재우의 게임랜드 106종", "cat": "아케이드", "tags": ["퍼즐", "액션", "레이싱", "슈팅", "스포츠", "퀴즈", "점핑"], "rating": "4.9", "cnt": "24.0천", "img": "img/thumb-gameland.jpg", "url": "https://marvel090510-netizen.github.io/jaeu-jump-pro/gameland/", "desc": "106가지 네온 미니게임이 모인 아케이드 포털", "pop": 5}, {"id": "blade", "title": "네온 블레이드", "cat": "액션", "tags": ["액션"], "rating": "4.8", "cnt": "9.1천", "img": "img/thumb-blade.jpg", "url": "https://marvel090510-netizen.github.io/jaeu-jump-pro/gameland/#/neon-blade", "desc": "스와이프 슬래시로 3웨이브 보스를 베어라", "pop": 6}, {"id": "puzzle", "title": "네온 매치3", "cat": "퍼즐", "tags": ["퍼즐"], "rating": "4.7", "cnt": "8.7천", "img": "img/thumb-puzzle.jpg", "url": "https://marvel090510-netizen.github.io/jaeu-jump-pro/gameland/#/neon-match3", "desc": "반짝이는 젬을 3개 이상 맞춰 터뜨리는 퍼즐", "pop": 7}, {"id": "climb", "title": "네온 타워 클라임", "cat": "점핑", "tags": ["점핑"], "rating": "4.7", "cnt": "7.8천", "img": "img/thumb-climb.jpg", "url": "https://marvel090510-netizen.github.io/jaeu-jump-pro/gameland/#/tower-climb", "desc": "무너지는 발판을 밟고 끝없이 올라가는 점핑", "pop": 8}, {"id": "tennis", "title": "네온 스매시 탁구", "cat": "스포츠", "tags": ["스포츠"], "rating": "4.7", "cnt": "6.6천", "img": "img/thumb-tennis.jpg", "url": "https://marvel090510-netizen.github.io/jaeu-jump-pro/gameland/#/table-tennis", "desc": "스와이프 커브와 스매시가 살아있는 11점제 탁구", "pop": 9}, {"id": "shooter", "title": "네온 궤도 슈터", "cat": "슈팅", "tags": ["슈팅"], "rating": "4.6", "cnt": "6.2천", "img": "img/thumb-orbit.jpg", "url": "https://marvel090510-netizen.github.io/jaeu-jump-pro/gameland/#/orbital-shooter", "desc": "360° 궤도를 돌며 쏘는 코어 디펜스 슈팅", "pop": 10}, {"id": "dodge", "title": "네온 탄막 닷지", "cat": "액션", "tags": ["액션", "슈팅"], "rating": "4.6", "cnt": "5.8천", "img": "img/thumb-dodge.jpg", "url": "https://marvel090510-netizen.github.io/jaeu-jump-pro/gameland/#/dodge", "desc": "쏟아지는 탄막을 요리조리 피하는 서바이벌 액션", "pop": 11}, {"id": "chase", "title": "네온 추격 드리프트", "cat": "레이싱", "tags": ["레이싱"], "rating": "4.6", "cnt": "5.4천", "img": "img/thumb-chase.jpg", "url": "https://marvel090510-netizen.github.io/jaeu-jump-pro/gameland/#/neon-drift", "desc": "경찰을 따돌리며 드리프트 콤보를 쌓는 추격 레이싱", "pop": 12}, {"id": "invaders", "title": "네온 인베이더즈", "cat": "슈팅", "tags": ["슈팅"], "rating": "4.5", "cnt": "4.9천", "img": "img/thumb-shooter.jpg", "url": "https://marvel090510-netizen.github.io/jaeu-jump-pro/gameland/#/neon-invaders", "desc": "우주에서 몰려오는 외계인 무리를 격추하는 슈팅", "pop": 13}];
+var GAMES = [{"id": "insung", "title": "인성맵 😈", "cat": "점핑", "tags": ["점핑"], "rating": "4.9", "cnt": "18.2천", "img": "img/thumb-insung.jpg", "url": "https://marvel090510-netizen.github.io/jaeu-jump-pro/insung-map/", "desc": "체력 같은 건 없다, 인성만 남는다! 숨은 함정을 피해 탈출하는 점핑 어드벤처", "pop": 0}, {"id": "reau", "title": "성공하고싶은 재우", "cat": "점핑", "tags": ["점핑"], "rating": "4.8", "cnt": "12.4천", "img": "img/thumb-reau.jpg", "url": "https://marvel090510-netizen.github.io/jaeu-jump-pro/", "desc": "꿈을 향해 점프하는 세로 정밀 플랫포머 본편", "pop": 1}];
 var $ = function(s, r){ return (r||document).querySelector(s); };
 var $$ = function(s, r){ return Array.prototype.slice.call((r||document).querySelectorAll(s)); };
 
@@ -598,22 +449,10 @@ var SVG = {
   heart:'<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 20.7C10.4 19.4 3.6 14.9 3.6 9.6a4.7 4.7 0 0 1 8.4-2.9 4.7 4.7 0 0 1 8.4 2.9c0 5.3-6.8 9.8-8.4 11.1Z"/></svg>',
   star:'<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="m12 2.6 2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L12 17.4l-5.8 3.1 1.1-6.5L2.6 9.4l6.5-.9L12 2.6Z"/></svg>',
   tri:'<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.9l11-6.5a1 1 0 0 0 0-1.8l-11-6.5A1 1 0 0 0 8 5.5Z"/></svg>',
-  up:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg>',
-  bolt:'<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13.2 2.5 5 13.4h5.3L9.4 21.5 18 10.3h-5.4l.6-7.8Z"/></svg>',
-  car:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 11l1.6-4.2A2 2 0 0 1 8.5 5.6h7a2 2 0 0 1 1.9 1.2L19 11"/><rect x="3" y="11" width="18" height="6" rx="2"/><circle cx="7.2" cy="17.5" r="1.5"/><circle cx="16.8" cy="17.5" r="1.5"/></svg>',
-  puzzle:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 4a2 2 0 1 1 4 0v1h3a1 1 0 0 1 1 1v3h1a2 2 0 1 1 0 4h-1v3a1 1 0 0 1-1 1h-3v-1a2 2 0 1 0-4 0v1H7a1 1 0 0 1-1-1v-3H5a2 2 0 1 1 0-4h1V6a1 1 0 0 1 1-1h3V4Z"/></svg>',
-  target:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.5"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg>',
-  ball:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7.2l4.2 3-1.6 5H9.4l-1.6-5 4.2-3Z"/><path d="M12 3v4.2M4.2 9.5l3.6 2.7M19.8 9.5l-3.6 2.7M7.5 19.5l1.9-4.3M16.5 19.5l-1.9-4.3"/></svg>',
-  quiz:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.2a2.5 2.5 0 1 1 3.6 2.2c-.8.5-1.2 1-1.2 1.9"/><circle cx="12" cy="16.9" r="1" fill="currentColor" stroke="none"/></svg>'
+  up:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg>'
 };
 var CATS = [
-  {name:'점핑',   icon:SVG.up,     bg:'linear-gradient(135deg,#5fe6c7,#3fbfe8)', note:'점프 · 플랫포머'},
-  {name:'액션',   icon:SVG.bolt,   bg:'linear-gradient(135deg,#ff9a6b,#ff5f88)', note:'난투 · 서바이벌'},
-  {name:'레이싱', icon:SVG.car,    bg:'linear-gradient(135deg,#5ab2f7,#5c86f4)', note:'주행 · 드리프트'},
-  {name:'퍼즐',   icon:SVG.puzzle, bg:'linear-gradient(135deg,#b48cf7,#7a7df5)', note:'매치 · 두뇌'},
-  {name:'슈팅',   icon:SVG.target, bg:'linear-gradient(135deg,#ffb84d,#ff7a4d)', note:'탄막 · 슈터'},
-  {name:'스포츠', icon:SVG.ball,   bg:'linear-gradient(135deg,#45d39a,#2fb3c9)', note:'볼링 · 탁구'},
-  {name:'퀴즈',   icon:SVG.quiz,   bg:'linear-gradient(135deg,#f77fb4,#b77df5)', note:'초성 · 상식'}
+  {name:'점핑',   icon:SVG.up,     bg:'linear-gradient(135deg,#5fe6c7,#3fbfe8)', note:'점프 · 플랫포머'}
 ];
 
 function esc(s){ return String(s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
@@ -742,14 +581,18 @@ function setTab(tab){
 }
 
 function renderCats(){
-  var html = '';
+  var html = '', shown = 0;
   CATS.forEach(function(c){
     var n = GAMES.filter(function(g){ return g.tags.indexOf(c.name) >= 0; }).length;
+    if(!n) return;
+    shown++;
     html += '<button class="catcard" type="button" data-gocat="'+c.name+'">' +
       '<span class="ico" style="background:'+c.bg+'">'+c.icon+'</span>' +
       '<span style="min-width:0"><b>'+c.name+'</b><span>'+n+'개 게임</span></span></button>';
   });
-  $('#catgrid').innerHTML = html;
+  var cg = $('#catgrid');
+  cg.classList.toggle('single', shown === 1);
+  cg.innerHTML = html;
 }
 
 function renderFavs(){
