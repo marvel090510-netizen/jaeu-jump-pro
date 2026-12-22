@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="ko" data-wide>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0,maximum-scale=1.0,minimum-scale=1.0,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#160c20">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="format-detection" content="telephone=no">
+<title>보석 공방 매치3 💎</title>
+<style>
+@font-face{font-family:"GWTitle";src:url("assets/fonts/black-han-sans.woff") format("woff");font-weight:400 900;font-style:normal;font-display:block}
+@font-face{font-family:"GWBody";src:url("assets/fonts/jua.woff") format("woff");font-weight:400 900;font-style:normal;font-display:block}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:#120a18;overscroll-behavior:none;touch-action:none;-webkit-user-select:none;-moz-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-user-drag:none;-webkit-text-size-adjust:100%;text-size-adjust:100%}
+html{height:100dvh}
+body{position:fixed;inset:0;width:100vw;height:100dvh;overflow:hidden;touch-action:none;background:#120a18}
+#cv{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;outline:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+#sat,#sab{position:fixed;left:0;width:1px;pointer-events:none;visibility:hidden}
+#sat{top:0;height:env(safe-area-inset-top)}
+#sab{bottom:0;height:env(safe-area-inset-bottom)}
+#loading{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#ffe9b0;font-family:"GWBody","Apple SD Gothic Neo",sans-serif;font-size:20px;letter-spacing:.06em;background:#120a18;transition:opacity .4s;z-index:5;pointer-events:none}
+</style>
+</head>
+<body>
+<canvas id="cv" aria-label="보석 공방 매치3 게임"></canvas>
+<div id="sat" aria-hidden="true"></div>
+<div id="sab" aria-hidden="true"></div>
+<div id="loading">보석 공방 여는 중…</div>
+<script src="game.js"></script>
+</body>
+</html>

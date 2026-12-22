@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="ko" data-wide>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0,maximum-scale=1.0,minimum-scale=1.0,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#120a1e">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="format-detection" content="telephone=no">
+<title>드리프트 랠리 🏎️</title>
+<style>
+@font-face{font-family:"DRTitle";src:url("assets/fonts/black-han-sans.woff") format("woff");font-weight:400;font-style:normal;font-display:block}
+@font-face{font-family:"DRUI";src:url("assets/fonts/jua.woff") format("woff");font-weight:400;font-style:normal;font-display:block}
+@font-face{font-family:"DRPix";src:url("assets/fonts/galmuri11-bold.woff") format("woff");font-weight:700;font-style:normal;font-display:block}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:#120a1e;overscroll-behavior:none;touch-action:none;-webkit-user-select:none;-moz-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-user-drag:none;-webkit-text-size-adjust:100%;text-size-adjust:100%}
+html{height:100%;height:100dvh}
+body{position:fixed;top:0;right:0;bottom:0;left:0;inset:0;width:100%;height:100%;height:100dvh;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;background:#120a1e}
+#cv{position:fixed;top:0;right:0;bottom:0;left:0;inset:0;width:100%;height:100%;display:block;touch-action:none;outline:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;pointer-events:auto;background:#120a1e}
+#sab,#sat{position:fixed;left:0;width:1px;pointer-events:none;visibility:hidden;height:0}
+#sab{bottom:0;height:env(safe-area-inset-bottom)}
+#sat{top:0;height:env(safe-area-inset-top)}
+</style>
+</head>
+<body>
+<canvas id="cv" aria-label="드리프트 랠리 게임"></canvas>
+<div id="sab" aria-hidden="true"></div>
+<div id="sat" aria-hidden="true"></div>
+<script src="game.js"></script>
+</body>
+</html>
