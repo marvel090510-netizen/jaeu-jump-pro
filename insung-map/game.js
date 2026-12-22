@@ -1171,22 +1171,22 @@ const STAGES = [
     SIGN(s, 1560, -220, '기어는 천천히 돈다 · 타이밍을 봐');
     // B · 타이밍 진자(시계추) 사이로
     PL(s, 2280, -220, 90);
-    CLOCKPEND(s, 2570, -640, 420, 0.55, 2.6, 0);
+    CLOCKPEND(s, 2555, -640, 420, 0.55, 2.6, 0);
     PL(s, 2540, -220, 70);
     G(s, 2760, 3520, -220);
-    FLAG(s, 2900, -220, 'real');
-    CLOCKPEND(s, 3130, -640, 420, 0.55, 2.2, 0.8);
+    FLAG(s, 2907, -220, 'real');
+    CLOCKPEND(s, 3260, -640, 420, 0.55, 2.2, 0.8);
     // C · 시계바늘 스위프 장애물
     G(s, 3520, 4900, -220);
     SIGN(s, 3600, -220, '거대한 시계바늘이 지면을 쓸고 지나간다!');
     HAND(s, 4200, -480, 470, 1.1, 0);
-    FLAG(s, 4720, -220, 'real');
+    FLAG(s, 4780, -220, 'real');
     // D · 왕복하는 기어 발판 (가운데서 아래로 처졌다가 올라온다)
     G(s, 4900, 5120, -220);
     GEAR(s, 5500, -270, 160, -0.7, Math.PI, 110);
     G(s, 5820, 6600, -270);
-    FLAG(s, 5940, -270, 'real');
-    CLOCKPEND(s, 6140, -690, 420, 0.5, 2.3, 0.4);
+    FLAG(s, 5860, -270, 'real');
+    CLOCKPEND(s, 6195, -690, 420, 0.5, 2.3, 0.4);
     CLOCKPEND(s, 6420, -690, 420, 0.5, 2.3, 1.3);
     // E · 진자 사이 정밀 발판
     SIGN(s, 6660, -270, '시계추를 피해 발판을 건너라');
@@ -1201,7 +1201,7 @@ const STAGES = [
     // F · 회전 시계바늘 2연속 + 계단
     G(s, 8600, 9700, -360);
     SIGN(s, 8640, -360, '시계바늘 주의!');
-    HAND(s, 9150, -620, 470, -1.05, 0.6);
+    HAND(s, 9150, -620, 310, -1.05, 0.6);
     FLAG(s, 8800, -360, 'real');
     FLAG(s, 9620, -360, 'real');
     PL(s, 9890, -400, 80);
@@ -1213,7 +1213,7 @@ const STAGES = [
     // G · 최종 기어를 타고 꼭대기 출구로
     GEAR(s, 11430, -590, 110, -0.65, Math.PI/2, 100);
     G(s, 11660, 11900, -700);
-    FLAG(s, 11770, -700, 'real');
+    FLAG(s, 11710, -700, 'real');
     // H · 꼭대기 마지막 시계추 계단 → 출구
     SIGN(s, 11790, -700, '마지막 시계추 계단 — 출구는 앞!');
     CLOCKPEND(s, 12030, -1130, 420, 0.45, 2.1, 0);
@@ -1460,7 +1460,7 @@ const STAGES = [
     PL(s, 5600, -380, 110);
     PL(s, 5870, -410, 110);
     G(s, 6130, 7000, -380);
-    FLAG(s, 6260, -380, 'real');
+    FLAG(s, 6680, -380, 'real');
     // E · 상승 기류 2 + 구름 발판
     UPDRAFT(s, 7040, 170, -880, -340, 850);
     PL(s, 7370, -760, 160, 'cloud', {delay:0.46});
@@ -1859,7 +1859,7 @@ const STAGES = [
     SIGN(s, 2990, -40, '[12 시계탑] 기어를 타고 꼭대기로 — 시계추를 피해라');
     GEAR(s, 3280, -150, 110, -0.65, Math.PI/2, 100);
     G(s, 3470, 4300, -260);
-    FLAG(s, 3600, -260, 'real');
+    FLAG(s, 3510, -260, 'real');
     CLOCKPEND(s, 3820, -700, 420, 0.5, 2.2, 0);
     CLOCKPEND(s, 4120, -700, 420, 0.5, 2.2, 1.1);
     PL(s, 4480, -290, 80);
@@ -2095,7 +2095,7 @@ function addShake(v){ shake = Math.max(shake, v); }
 function makePlayer(x, yBase){
   return { x, y: yBase-PHt, prevX:x, prevY:yBase-PHt, w:PW, h:PHt, vx:0, vy:0, grounded:false, ground:null, coyote:0, buffer:0,
     jumping:false, jumpHeld:false, facing:1, gravitySign:1, flipCd:0, dead:false, squash:0, squashV:0,
-    blinkT: 2.0, blink:0, invuln:0.2, mood:'smile', runT:0, turnCd:0, airPeak:false,
+    blinkT: 2.0, blink:0, invuln:0, mood:'smile', runT:0, turnCd:0, airPeak:false,
     revActive:false, revIdx:-1, revFlip:false, revT:0, revHold:0 };
 }
 
@@ -2148,7 +2148,7 @@ function placeAtRespawn(){
   const p = player;
   p.dead = false; p.x = respawn.x; p.y = respawn.yBase - p.h; p.prevX = p.x; p.prevY = p.y; p.vx = 0; p.vy = 0;
   p.grounded = false; p.ground = null; p.coyote = 0; p.buffer = 0; p.jumping = false;
-  p.gravitySign = 1; p.flipCd = 0; p.facing = 1; p.invuln = 0.25; p.squash = 0.35; p.squashV = 0; p.mood = 'smile';
+  p.gravitySign = 1; p.flipCd = 0; p.facing = 1; p.invuln = 1.0; p.squash = 0.35; p.squashV = 0; p.mood = 'smile';
   deadT = 0;
   camX = camClampX(p.x + p.w/2 + 60);
   camY = camClampY(p.y + p.h/2 - 0.06*visH);
@@ -2274,6 +2274,8 @@ function kill(cause){
   const p = player;
   if(!p || p.dead || clearing || S.state !== 'play') return;
   if(p.flipCd > 0.3) return; // tiny grace right after gravity flip
+  // 스폰 보호: 부활·테슬라 워프·중력 반전 직후의 짧은 무적(invuln) 동안에는 함정에 닿아도 죽지 않는다 (낙사·이탈은 예외)
+  if(p.invuln > 0 && cause !== 'fall' && cause !== 'void') return;
   p.dead = true; deadT = 0;
   deathsStage++;
   deathPop = 1;
@@ -4547,9 +4549,12 @@ function bakeBGVector(th){
 
 /* ── 고퀄 배경 일러스트(assets/bg_N.jpg) 로더 & 베이크 ───────────────────────── */
 const BG_IMG_SRC = { candy:'assets/bg_1.jpg', purple:'assets/bg_2.jpg', cavern:'assets/bg_3.jpg', night:'assets/bg_4.jpg', hell:'assets/bg_5.jpg',
-  ice:'assets/bg_6.jpg', cyber:'assets/bg_7.jpg', desert:'assets/bg_8.jpg', space:'assets/bg_9.jpg', abyss:'assets/bg_10.jpg' };
+  ice:'assets/bg_6.jpg', cyber:'assets/bg_7.jpg', desert:'assets/bg_8.jpg', space:'assets/bg_9.jpg', abyss:'assets/bg_10.jpg',
+  aqua:'assets/bg_11.jpg', clock:'assets/bg_12.jpg', mirror:'assets/bg_13.jpg', volt:'assets/bg_14.jpg', wind:'assets/bg_15.jpg',
+  magma:'assets/bg_16.jpg', library:'assets/bg_17.jpg', synth:'assets/bg_18.jpg', orbit:'assets/bg_19.jpg', finale:'assets/bg_20.jpg' };
 const BG_IMGS = {};
-const BG_VEIL = { candy:0.13, purple:0.10, cavern:0.07, night:0.05, hell:0.03, ice:0.08, cyber:0.06, desert:0.07, space:0.05, abyss:0.08 };
+const BG_VEIL = { candy:0.13, purple:0.10, cavern:0.07, night:0.05, hell:0.03, ice:0.08, cyber:0.06, desert:0.07, space:0.05, abyss:0.08,
+  aqua:0.07, clock:0.06, mirror:0.05, volt:0.05, wind:0.05, magma:0.04, library:0.05, synth:0.05, orbit:0.05, finale:0.05 };
 function loadBgArt(){
   for(const k in BG_IMG_SRC){
     try{
