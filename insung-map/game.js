@@ -1,6 +1,7 @@
 /* ============================================================
-   인성맵 😈 v16 — LEVEL DEVIL-style minimalist vector reboot
-   하나의 응집된 플랫 벡터 아트(외부 이미지 0장) · 12개 수작업 스테이지 · 테마 배경 12종
+   인성맵 😈 v16.1 — LEVEL DEVIL-style minimalist vector reboot
+   응집된 플랫 벡터 아트 · 12개 수작업 스테이지 · 테마 배경 12종
+   + 1번 동글순둥 노란 후드 고양이 실제 투명 스프라이트 6포즈(assets/cat_*.webp)
    ============================================================ */
 (() => {
 'use strict';
@@ -773,7 +774,7 @@ function respawn() {
   G.p = makePlayer(G.st);
   G.cleared = false;
   G.mode = 'play';
-  G.hitstop = 0; G.shake = 0; G.banner = null;
+  G.hitstop = 0; G.shake = 0; G.flash = 0; G.banner = null; G.toast = null;
   G.fx.length = 0;
   const st = G.st, p = G.p;
   if (G.cp) {
@@ -1139,9 +1140,9 @@ function updateEnt(e, st, p, dt) {
       } else if (e.state === 'stuck') {
         e.t += dt; if (e.t >= 0.55) { e.state = 'retract'; e.t = 0; sfx('retract'); }
       } else if (e.state === 'retract') {
-        e.t += dt; const k = clamp(e.t / 0.30, 0, 1); e.sy = lerp(FY - 36, 80, easeInOutQuad(k));
+        e.t += dt; const k = clamp(e.t / 0.30, 0, 1); e.sy = lerp(FY - 36, 80, easeInOutQuad(k)); e.rot = lerp(0.42, 0, k);
         if (!p.dead && ov2(p.x + 4, p.y + 4, PW - 8, PH - 8, e.x - 26, e.sy, 52, 36)) killPlayer('spike');
-        if (k >= 1) e.state = 'done';
+        if (k >= 1) { e.state = 'done'; e.rot = 0; }
       }
       break;
     }
@@ -3132,19 +3133,28 @@ function drawCheckpoint(c, e, pal, t) {
 }
 function drawPopSpike(c, e, pal, t) {
   const x = e.x, w = e.w;
-  c.fillStyle = 'rgba(0,0,0,0.25)'; rr(c, x - 2, FY - 2, w + 4, 6, 3); c.fill();
-  if (e.state === 'warn' || e.state === 'up') {
-    const k = e.state === 'warn' ? clamp(e.t / e.warn, 0, 1) : 1;
-    c.strokeStyle = pal.terrInk; c.lineWidth = 2; c.lineCap = 'round'; c.globalAlpha = 0.75;
-    for (let i = 0; i < 3; i++) {
-      const bx = x + w * (0.2 + i * 0.3), bh = (6 + 6 * k) * (i % 2 ? 1 : 0.7);
-      c.beginPath(); c.moveTo(bx, FY - 2); c.lineTo(bx + (i - 1) * 2, FY - 2 - bh); c.stroke();
-    }
-    c.globalAlpha = 1;
-    if (e.state === 'warn') { c.fillStyle = pal.accentHi; c.globalAlpha = 0.6 + 0.4 * Math.sin(t * 30); c.beginPath(); c.arc(x + w / 2, FY - 26 - 4 * k, 3.2, 0, TAU); c.fill(); c.globalAlpha = 1; }
-  }
   const ch = e.curH || 0;
+  if (e.state === 'warn') {
+    // telegraph: a jittering crack INSIDE the floor cap + a pulsing warning dot (no spike shapes above the floor)
+    const k = clamp(e.t / e.warn, 0, 1);
+    const jit = Math.sin(t * 72) * 1.6;
+    c.save();
+    c.beginPath(); c.rect(x + 1, FY + 2, w - 2, 15); c.clip();
+    c.strokeStyle = pal.terrInk; c.lineWidth = 2.2; c.lineCap = 'round'; c.lineJoin = 'round'; c.globalAlpha = 0.85;
+    c.beginPath();
+    const n = 5;
+    for (let i = 0; i <= n; i++) {
+      const px = x + w * (0.12 + 0.76 * i / n) + jit, py = FY + 4 + (i % 2 ? 7 : 0.5);
+      if (i === 0) c.moveTo(px, py); else c.lineTo(px, py);
+    }
+    c.stroke();
+    c.restore();
+    c.fillStyle = pal.accentHi; c.globalAlpha = 0.72 + 0.28 * Math.sin(t * 30);
+    c.beginPath(); c.arc(x + w / 2, FY - 22 - 5 * k, 4, 0, TAU); c.fill(); c.globalAlpha = 1;
+  }
   if (ch <= 0.5) return;
+  // slot + spikes are drawn only while the trap is actually showing
+  c.fillStyle = 'rgba(0,0,0,0.25)'; rr(c, x - 2, FY - 2, w + 4, 6, 3); c.fill();
   drawSpikeStrip(c, x, FY - ch, w, ch, 'up', pal, {});
   c.fillStyle = pal.spikeLo; c.globalAlpha = 0.25; c.fillRect(x, FY - 4, w, 4); c.globalAlpha = 1;
 }
@@ -3216,9 +3226,64 @@ function drawEnt(c, e, st, pal, t) {
   }
 }
 
-// ---------- cat (노란 후드 고양이 — 「능글맞은 장난꾸러기」 레퍼런스) ----------
+// ---------- cat (1번 동글순둥 고양이 — 실제 투명 스프라이트 6포즈) ----------
+const CAT_SPRITES = {
+  idle: 'assets/cat_idle.webp',
+  run1: 'assets/cat_run1.webp',
+  run2: 'assets/cat_run2.webp',
+  jump: 'assets/cat_jump.webp',
+  shock: 'assets/cat_shock.webp',
+  dead: 'assets/cat_dead.webp',
+};
+const CAT_IMG = {};
+let catImgLeft = 0;
+function loadCatSprites() {
+  const keys = Object.keys(CAT_SPRITES);
+  catImgLeft = keys.length;
+  for (const k of keys) {
+    const im = new Image();
+    im.onload = () => { catImgLeft = Math.max(0, catImgLeft - 1); };
+    im.onerror = () => { catImgLeft = Math.max(0, catImgLeft - 1); };
+    im.src = CAT_SPRITES[k];
+    CAT_IMG[k] = im;
+  }
+}
+function catSpritesReady() {
+  if (catImgLeft > 0) return false;
+  for (const k in CAT_IMG) if (!CAT_IMG[k].complete || !CAT_IMG[k].naturalWidth) return false;
+  return true;
+}
+const CAT_SPR_SIZE = 80;               // world units: full 256px sprite canvas edge
+const CAT_SPR_FOOT = 251 / 256;        // foot baseline inside the sprite canvas
+function drawCatSprite(c, key, cx, feetY, size) {
+  const im = CAT_IMG[key];
+  if (!im || !im.complete || !im.naturalWidth) return false;
+  c.drawImage(im, cx - size / 2, feetY - size * CAT_SPR_FOOT, size, size);
+  return true;
+}
+// compact vector stand-in, used only if a sprite file failed to load
+function drawCatFallback(c, key) {
+  const pal = G.pal || PAL.cream, ink = pal.catInk;
+  c.lineJoin = 'round'; c.lineCap = 'round';
+  c.fillStyle = pal.cat; c.strokeStyle = ink; c.lineWidth = 3;
+  rr(c, -17, -60, 34, 38, 15); c.fill(); c.stroke();
+  bgPoly(c, [[-15, -54], [-19, -70], [-4, -58]], pal.cat, ink, 3);
+  bgPoly(c, [[15, -54], [19, -70], [4, -58]], pal.cat, ink, 3);
+  rr(c, -14, -34, 28, 30, 11); c.fillStyle = pal.cat; c.fill(); c.stroke();
+  c.beginPath(); c.ellipse(0, -46, 11, 9.4, 0, 0, TAU); c.fillStyle = pal.catFace; c.fill(); c.stroke();
+  c.fillStyle = ink;
+  if (key === 'dead') {
+    c.lineWidth = 2.2; for (const ex of [-4.5, 4.5]) { c.beginPath(); c.moveTo(ex - 2.4, -48.4); c.lineTo(ex + 2.4, -43.6); c.moveTo(ex + 2.4, -48.4); c.lineTo(ex - 2.4, -43.6); c.stroke(); }
+  } else if (key === 'shock') {
+    for (const ex of [-4.5, 4.5]) { c.fillStyle = '#ffffff'; c.beginPath(); c.arc(ex, -46, 3.6, 0, TAU); c.fill(); c.stroke(); c.fillStyle = ink; c.beginPath(); c.arc(ex, -46, 1.2, 0, TAU); c.fill(); }
+    c.beginPath(); c.ellipse(0, -39.6, 2.6, 3, 0, 0, TAU); c.fill();
+  } else {
+    c.beginPath(); c.arc(-4.5, -46.5, 1.7, 0, TAU); c.arc(4.5, -46.5, 1.7, 0, TAU); c.fill();
+    c.lineWidth = 1.6; c.beginPath(); c.moveTo(-2.8, -42.4); c.quadraticCurveTo(-1.4, -40.8, 0, -42.3); c.quadraticCurveTo(1.4, -40.8, 2.8, -42.4); c.stroke();
+  }
+  for (const lx of [-7.5, 7.5]) { rr(c, lx - 4, -10, 8, 10, 3.5); c.fillStyle = pal.catFace; c.fill(); c.stroke(); }
+}
 function drawCat(c, p, t, deadFlag) {
-  const pal = G.pal;
   const cx = p.x + PW / 2, cy = p.y + PH / 2;
   // ground shadow ellipse (thins when airborne)
   if (p.grav > 0 && !p.spin) {
@@ -3230,11 +3295,13 @@ function drawCat(c, p, t, deadFlag) {
   const runPhase = p.runPhase || 0;
   const running = !deadFlag && p.onGround && Math.abs(p.vx) > 40;
   const air = !deadFlag && !p.onGround && !p.fly;
-  const rising = p.vy < -30;
   const scared = !deadFlag && p.exprT > 0.05;
-  const ink = pal.catInk;
-  const HOOD = pal.cat, HSH = pal.catLo, HHI = pal.catHi, FACE = pal.catFace, EAR = pal.catEar;
-  const LEG = '#F6D992', LEGSH = '#E0BC6C';
+  // pose: dead > air(jump) > startled(shock) > run cycle 2 frames > idle
+  let key = 'idle';
+  if (deadFlag) key = 'dead';
+  else if (air) key = 'jump';
+  else if (scared) key = 'shock';
+  else if (running) key = Math.sin(runPhase) >= 0 ? 'run1' : 'run2';
   c.save();
   if (p.spin) {
     c.translate(cx, cy); c.rotate(p.spin); c.translate(0, PH * 0.5); c.scale(p.facing * p.sx * 1.12, p.sy * 1.12);
@@ -3245,232 +3312,10 @@ function drawCat(c, p, t, deadFlag) {
   }
   if (deadFlag) { c.globalAlpha = 0.95; c.scale(1.18, 0.82); }
   if (running) c.rotate(0.09);
-  const bob = running ? Math.abs(Math.sin(runPhase)) * 1.8 : Math.sin(t * 3.1) * 0.8;
-  const wag = Math.sin(t * (running ? 13 : 4.6) + p.x * 0.05) * (running ? 5 : 4.2);
-  const legSwing = running ? Math.sin(runPhase) : 0;
-  c.lineJoin = 'round'; c.lineCap = 'round';
-
-  // ===== S-curved tail (behind everything) =====
-  const tailA = running ? 0.45 : 0; // streams back when running
-  const tw1 = wag, tw2 = wag * 0.6 + Math.sin(t * 2.2 + p.x * 0.03) * 2;
-  const tailPath = () => {
-    c.beginPath();
-    c.moveTo(-12, -11 + bob);
-    c.bezierCurveTo(-26 - tailA * 8, -10 + tw1 * 0.5 + bob, -35 - tailA * 12, -24 + tw1, -28 - tailA * 12, -37 + tw2);
-    c.quadraticCurveTo(-22 - tailA * 8, -48 + tw2 * 0.4, -31 - tailA * 10, -52 + tw2 * 0.5);
-  };
-  tailPath(); c.strokeStyle = ink; c.lineWidth = 11.5; c.stroke();
-  tailPath(); c.strokeStyle = HOOD; c.lineWidth = 6.4; c.stroke();
-  // tail highlight
-  tailPath(); c.strokeStyle = HHI; c.lineWidth = 1.8; c.globalAlpha = 0.55; c.stroke(); c.globalAlpha = 1;
-
-  // ===== LEGS =====
-  if (deadFlag) {
-    // sprawled legs
-    for (const sx of [-9, 9]) { c.save(); c.translate(sx, -8); c.rotate(sx > 0 ? 0.5 : -0.5); rr(c, -4, 0, 8, 10, 3.5); c.fillStyle = LEG; c.fill(); c.strokeStyle = ink; c.lineWidth = 2.4; c.stroke(); c.restore(); }
-  } else if (air) {
-    // jump/fall tuck: front leg lifted, back leg trailing
-    const tuck = rising ? -4 : 1.5;
-    for (const [lx, ang] of [[-7, rising ? 0.55 : 0.25], [6, rising ? -0.5 : -0.3]]) {
-      c.save(); c.translate(lx, -10); c.rotate(ang);
-      c.beginPath(); c.moveTo(0, 0); c.lineTo(0, 9 + tuck * 0.3);
-      c.strokeStyle = ink; c.lineWidth = 9; c.stroke(); c.strokeStyle = LEG; c.lineWidth = 5; c.stroke();
-      c.beginPath(); c.ellipse(0.6, 10 + tuck * 0.3, 4.2, 2.8, 0, 0, TAU); c.fillStyle = LEG; c.fill(); c.strokeStyle = ink; c.lineWidth = 2.2; c.stroke();
-      c.restore();
-    }
-  } else if (running) {
-    // dynamic run cycle: legs swing forward/back
-    for (const sgn of [1, -1]) {
-      const a = legSwing * 0.85 * sgn;
-      const hx = -1 + sgn * 6, hy = -10;
-      c.save(); c.translate(hx, hy); c.rotate(a);
-      c.beginPath(); c.moveTo(0, 0); c.lineTo(0, 9.5);
-      c.strokeStyle = ink; c.lineWidth = 9.4; c.stroke(); c.strokeStyle = LEG; c.lineWidth = 5.4; c.stroke();
-      // foot
-      c.beginPath(); c.ellipse(1.6, 11, 4.6, 3.0, 0.1, 0, TAU); c.fillStyle = LEG; c.fill(); c.strokeStyle = ink; c.lineWidth = 2.3; c.stroke();
-      c.restore();
-    }
-  } else {
-    // standing: two short sturdy legs with rounded paws
-    for (const lx of [-7.5, 7.5]) {
-      rr(c, lx - 4.2, -11, 8.4, 11, 3.8);
-      c.fillStyle = LEG; c.fill(); c.strokeStyle = ink; c.lineWidth = 2.5; c.stroke();
-      c.fillStyle = LEGSH; c.globalAlpha = 0.8; c.fillRect(lx - 2.8, -3.5, 5.6, 2.2); c.globalAlpha = 1;
-      // paw toe line
-      c.strokeStyle = ink; c.lineWidth = 1.3; c.beginPath(); c.moveTo(lx - 1.6, -1.6); c.lineTo(lx - 1.6, 0); c.moveTo(lx + 1.6, -1.6); c.lineTo(lx + 1.6, 0); c.stroke();
-    }
-  }
-
-  // ===== BODY (hoodie) =====
-  const by = -bob * 0.4;
-  // arms (only visible when running / air; when idle hands tucked in pocket)
-  if (running && !deadFlag) {
-    // back arm swings behind the body
-    c.save(); c.translate(-10, -28 + by); c.rotate(legSwing * 0.95 + 0.1);
-    c.beginPath(); c.moveTo(0, 0); c.lineTo(0, 10);
-    c.strokeStyle = ink; c.lineWidth = 9.4; c.stroke(); c.strokeStyle = HSH; c.lineWidth = 5.4; c.stroke();
-    c.beginPath(); c.arc(0, 12, 3.5, 0, TAU); c.fillStyle = LEG; c.fill(); c.strokeStyle = ink; c.lineWidth = 2.3; c.stroke();
-    c.restore();
-  } else if (air && !deadFlag) {
-    for (const sgn of [1, -1]) {
-      const a = sgn * (rising ? -1.15 : -0.7);
-      c.save(); c.translate(sgn * 10, -28 + by); c.rotate(a);
-      c.beginPath(); c.moveTo(0, 0); c.lineTo(sgn * 0.5, 9);
-      c.strokeStyle = ink; c.lineWidth = 9.2; c.stroke(); c.strokeStyle = HOOD; c.lineWidth = 5.2; c.stroke();
-      c.beginPath(); c.arc(sgn * 0.6, 11, 3.4, 0, TAU); c.fillStyle = LEG; c.fill(); c.strokeStyle = ink; c.lineWidth = 2.2; c.stroke();
-      c.restore();
-    }
-  }
-  // torso
-  rr(c, -15, -36 + by, 30, 28, 12); c.fillStyle = HOOD; c.fill();
-  c.save(); rr(c, -15, -36 + by, 30, 28, 12); c.clip();
-  // cel shading: right/bottom shade crescent + top-left highlight
-  c.fillStyle = HSH; c.globalAlpha = 0.9;
-  c.beginPath(); c.moveTo(4, -36 + by); c.quadraticCurveTo(16, -30 + by, 14, -8 + by); c.lineTo(20, -8 + by); c.lineTo(20, -36 + by); c.closePath(); c.fill();
-  c.globalAlpha = 0.55; c.fillRect(-15, -11 + by, 30, 5.5); c.globalAlpha = 1;
-  c.fillStyle = HHI; c.globalAlpha = 0.8; rr(c, -12.5, -34.5 + by, 8, 12, 4); c.fill(); c.globalAlpha = 1;
-  c.restore();
-  rr(c, -15, -36 + by, 30, 28, 12); c.strokeStyle = ink; c.lineWidth = 3.1; c.stroke();
-  // bottom hem line
-  c.strokeStyle = HSH; c.lineWidth = 1.8; c.beginPath(); c.moveTo(-12, -11.5 + by); c.lineTo(12, -11.5 + by); c.stroke();
-
-  // kangaroo pocket (rounded trapezoid)
-  c.beginPath();
-  c.moveTo(-8.5, -17 + by); c.lineTo(8.5, -17 + by); c.lineTo(10.5, -9.5 + by); c.quadraticCurveTo(0, -8.2 + by, -10.5, -9.5 + by); c.closePath();
-  c.fillStyle = HSH; c.globalAlpha = 0.85; c.fill(); c.globalAlpha = 1;
-  c.strokeStyle = ink; c.lineWidth = 1.5; c.stroke();
-  // pocket opening lines (hands tucked in when idle)
-  c.strokeStyle = ink; c.lineWidth = 1.4;
-  c.beginPath(); c.moveTo(-8.5, -17 + by); c.quadraticCurveTo(-11.5, -15 + by, -10.6, -11.5 + by); c.stroke();
-  c.beginPath(); c.moveTo(8.5, -17 + by); c.quadraticCurveTo(11.5, -15 + by, 10.6, -11.5 + by); c.stroke();
-  if (!running && !air && !deadFlag) {
-    // hands-in-pocket bumps at hoodie sides
-    c.fillStyle = HOOD; c.strokeStyle = ink; c.lineWidth = 1.6;
-    for (const sgn of [-1, 1]) { c.beginPath(); c.ellipse(sgn * 12.2, -14.5 + by, 2.6, 3.4, sgn * 0.3, 0, TAU); c.fill(); c.stroke(); }
-  }
-  // front arm pumping (running) — drawn over the hoodie
-  if (running && !deadFlag) {
-    c.save(); c.translate(10, -28 + by); c.rotate(-legSwing * 0.95 - 0.2);
-    c.beginPath(); c.moveTo(0, 0); c.lineTo(0, 10);
-    c.strokeStyle = ink; c.lineWidth = 9.6; c.stroke(); c.strokeStyle = HOOD; c.lineWidth = 5.6; c.stroke();
-    c.beginPath(); c.moveTo(0.8, 1.5); c.lineTo(0.8, 9); c.strokeStyle = HHI; c.lineWidth = 1.6; c.globalAlpha = 0.6; c.stroke(); c.globalAlpha = 1;
-    c.beginPath(); c.arc(0.4, 11.6, 3.8, 0, TAU); c.fillStyle = LEG; c.fill(); c.strokeStyle = ink; c.lineWidth = 2.4; c.stroke();
-    c.restore();
-  }
-  // hood drawstrings
-  c.strokeStyle = ink; c.lineWidth = 1.8;
-  c.beginPath(); c.moveTo(-2.6, -30 + by); c.quadraticCurveTo(-3.4, -25 + by, -2.8, -20.5 + by); c.moveTo(2.6, -30 + by); c.quadraticCurveTo(3.4, -25 + by, 2.8, -20.5 + by); c.stroke();
-  c.fillStyle = FACE; c.strokeStyle = ink; c.lineWidth = 1.3;
-  for (const ax of [-2.8, 2.8]) { rr(c, ax - 1.2, -20.2 + by, 2.4, 3.2, 1.1); c.fill(); c.stroke(); }
-
-  // ===== HEAD (big hood + face window + ears) =====
-  const hy = -47 + by;
-  // hood dome
-  rr(c, -17.5, hy, 35, 25, 12.5); c.fillStyle = HOOD; c.fill();
-  c.save(); rr(c, -17.5, hy, 35, 25, 12.5); c.clip();
-  c.fillStyle = HSH; c.globalAlpha = 0.85;
-  c.beginPath(); c.moveTo(0, hy + 24); c.quadraticCurveTo(13, hy + 21, 17.5, hy + 10); c.lineTo(19, hy + 25); c.lineTo(2, hy + 25); c.closePath(); c.fill();
-  c.fillStyle = HHI; c.globalAlpha = 0.8; c.beginPath(); c.ellipse(-7, hy + 6.5, 8, 4.4, -0.25, 0, TAU); c.fill();
-  c.globalAlpha = 1; c.restore();
-  rr(c, -17.5, hy, 35, 25, 12.5); c.strokeStyle = ink; c.lineWidth = 3.2; c.stroke();
-  // hood center seam
-  c.strokeStyle = ink; c.lineWidth = 1.5; c.globalAlpha = 0.7; c.beginPath(); c.moveTo(0, hy + 1); c.lineTo(0, hy + 4.5); c.stroke(); c.globalAlpha = 1;
-
-  // EARS (poking out of the hood top) — left upright, right slightly bent tip
-  // left ear (viewer's left)
-  bgPoly(c, [[-15.5, hy + 3], [-20.5, hy - 14], [-4.2, hy + 0.5]], HOOD, ink, 3.0);
-  bgPoly(c, [[-15.2, hy - 0.6], [-18.2, hy - 9.2], [-7.8, hy - 0.8]], EAR, null);
-  bgPoly(c, [[-10.6, hy - 1.4], [-12.2, hy - 4.6], [-9.2, hy - 2.4]], FACE, null);
-  // right ear with folded tip
-  bgPoly(c, [[15.5, hy + 3], [20.2, hy - 13], [4.2, hy + 0.5]], HOOD, ink, 3.0);
-  bgPoly(c, [[15.2, hy - 0.6], [18.0, hy - 8.8], [7.8, hy - 0.8]], EAR, null);
-  bgPoly(c, [[10.6, hy - 1.4], [12.2, hy - 4.6], [9.2, hy - 2.4]], FACE, null);
-  bgPoly(c, [[20.2, hy - 13], [22.2, hy - 8.8], [17.2, hy - 6.0]], HOOD, ink, 2.4);
-
-  // FACE window (cream cat face)
-  c.beginPath(); c.ellipse(0, hy + 14.4, 12.3, 10.0, 0, 0, TAU); c.fillStyle = FACE; c.fill();
-  c.save(); c.beginPath(); c.ellipse(0, hy + 14.4, 12.3, 10.0, 0, 0, TAU); c.clip();
-  c.fillStyle = '#F3DCA8'; c.globalAlpha = 0.7; c.beginPath(); c.ellipse(7, hy + 20, 10, 5.4, -0.3, 0, TAU); c.fill(); c.globalAlpha = 1;
-  c.restore();
-  c.beginPath(); c.ellipse(0, hy + 14.4, 12.3, 10.0, 0, 0, TAU); c.strokeStyle = ink; c.lineWidth = 2.6; c.stroke();
-
-  // whiskers (2 per side, thin)
-  c.strokeStyle = ink; c.lineWidth = 1.15; c.globalAlpha = 0.9;
-  for (const sgn of [-1, 1]) {
-    c.beginPath(); c.moveTo(sgn * 10.2, hy + 13.4); c.lineTo(sgn * 19.5, hy + 11.2); c.stroke();
-    c.beginPath(); c.moveTo(sgn * 10.2, hy + 16.2); c.lineTo(sgn * 19, hy + 18); c.stroke();
-  }
-  c.globalAlpha = 1;
-
-  // EYES / expression
-  const ey = hy + 13.4;
-  if (deadFlag) {
-    // X X eyes
-    c.strokeStyle = ink; c.lineWidth = 2.3;
-    for (const ex of [-4.7, 4.7]) {
-      c.beginPath(); c.moveTo(ex - 2.6, ey - 2.6); c.lineTo(ex + 2.6, ey + 2.6); c.moveTo(ex + 2.6, ey - 2.6); c.lineTo(ex - 2.6, ey + 2.6); c.stroke();
-    }
-    c.fillStyle = ink; c.beginPath(); c.ellipse(0, ey + 7.4, 2.2, 2.8, 0, 0, TAU); c.fill();
-    c.fillStyle = '#F28B82'; c.beginPath(); c.ellipse(0.8, ey + 9.4, 1.5, 1.9, 0.2, 0, TAU); c.fill();
-  } else if (scared) {
-    // wide round eyes + shrunk pupils + open mouth + sweat drop
-    for (const ex of [-4.6, 4.6]) {
-      c.fillStyle = '#FFFFFF'; c.beginPath(); c.arc(ex, ey - 0.4, 4.1, 0, TAU); c.fill();
-      c.strokeStyle = ink; c.lineWidth = 1.7; c.stroke();
-      c.fillStyle = ink; c.beginPath(); c.arc(ex + p.facing * 0.5, ey - 0.2, 1.25, 0, TAU); c.fill();
-      c.fillStyle = '#FFFFFF'; c.beginPath(); c.arc(ex - 1.1, ey - 1.5, 0.45, 0, TAU); c.fill();
-    }
-    // raised brows
-    c.strokeStyle = ink; c.lineWidth = 1.5;
-    c.beginPath(); c.moveTo(-7, ey - 6.2); c.lineTo(-2.4, ey - 6.9); c.moveTo(2.4, ey - 6.9); c.lineTo(7, ey - 6.2); c.stroke();
-    // open mouth
-    c.fillStyle = '#7A2A22'; c.beginPath(); c.ellipse(0, ey + 7.8, 2.9, 3.3, 0, 0, TAU); c.fill(); c.strokeStyle = ink; c.lineWidth = 1.5; c.stroke();
-    c.fillStyle = '#F28B82'; c.beginPath(); c.ellipse(0, ey + 9.4, 1.7, 1.3, 0, 0, TAU); c.fill();
-    // sweat drop at temple
-    c.fillStyle = '#7CC8FF'; c.strokeStyle = ink; c.lineWidth = 1.2;
-    c.beginPath(); c.moveTo(13.2, hy + 4.2); c.quadraticCurveTo(16.6, hy + 9.6, 13.2, hy + 11.4); c.quadraticCurveTo(9.8, hy + 9.6, 13.2, hy + 4.2); c.closePath(); c.fill(); c.stroke();
-    c.fillStyle = '#FFFFFF'; c.beginPath(); c.arc(12.2, hy + 9.2, 0.9, 0, TAU); c.fill();
-  } else if (p.blink > 0) {
-    c.strokeStyle = ink; c.lineWidth = 2.0;
-    c.beginPath(); c.moveTo(-7.4, ey + 0.3); c.lineTo(-2.2, ey + 0.6); c.moveTo(2.2, ey + 0.6); c.lineTo(7.4, ey + 0.3); c.stroke();
-  } else {
-    // smug half-lidded eyes: white lower half + heavy lids + small pupils
-    for (const sgn of [-1, 1]) {
-      const ex = sgn * 5.1;
-      c.fillStyle = '#FFFFFF'; c.beginPath(); c.ellipse(ex, ey + 0.5, 3.9, 2.8, 0, 0, TAU); c.fill();
-      c.strokeStyle = ink; c.lineWidth = 1.5; c.stroke();
-      // pupil
-      c.fillStyle = ink; c.beginPath(); c.ellipse(ex + (sgn > 0 ? 0.45 : 0.3), ey + 0.65, 1.35, 1.7, 0, 0, TAU); c.fill();
-      c.fillStyle = '#FFFFFF'; c.beginPath(); c.arc(ex + 0.1, ey - 0.2, 0.45, 0, TAU); c.fill();
-      // heavy eyelid (face color) covering the top ~45%, tilted for smug look
-      c.save(); c.beginPath(); c.ellipse(ex, ey + 0.5, 3.8, 2.85, 0, 0, TAU); c.clip();
-      c.fillStyle = FACE; c.beginPath();
-      const tilt = sgn * 0.95; // outer corner slightly higher
-      c.moveTo(ex - 4.4, ey - 3.4); c.lineTo(ex + 4.4, ey - 3.4); c.lineTo(ex + 4.4, ey - 0.2 + tilt * 0.5); c.lineTo(ex - 4.4, ey + 0.35 - tilt * 0.5); c.closePath(); c.fill();
-      c.restore();
-      // upper lid stroke
-      c.strokeStyle = ink; c.lineWidth = 1.9;
-      c.beginPath(); c.moveTo(ex - 3.9, ey + 0.35 - sgn * 0.35); c.lineTo(ex + 3.9, ey - 0.35 + sgn * 0.35); c.stroke();
-    }
-    // cocked eyebrow on the right
-    c.strokeStyle = ink; c.lineWidth = 1.7; c.lineCap = 'round';
-    c.beginPath(); c.moveTo(2.0, ey - 4.7); c.quadraticCurveTo(5.4, ey - 5.9, 8.1, ey - 4.0); c.stroke();
-    // left brow (lower, flat)
-    c.beginPath(); c.moveTo(-7.4, ey - 3.9); c.lineTo(-2.4, ey - 4.2); c.stroke();
-  }
-
-  // nose + smug ω smirk
-  if (!scared && !deadFlag) {
-    c.fillStyle = EAR; c.beginPath(); c.moveTo(-1.6, hy + 17.2); c.lineTo(1.6, hy + 17.2); c.lineTo(0, hy + 18.7); c.closePath(); c.fill();
-    c.strokeStyle = ink; c.lineWidth = 1.45;
-    c.beginPath(); c.moveTo(0, hy + 18.7); c.lineTo(0, hy + 19.7); c.stroke();
-    c.beginPath(); c.moveTo(-3.5, hy + 19.6); c.quadraticCurveTo(-1.9, hy + 21.5, 0, hy + 19.7); c.quadraticCurveTo(1.9, hy + 21.5, 3.5, hy + 19.6); c.stroke();
-    // smirk corner
-    c.lineWidth = 1.3; c.beginPath(); c.moveTo(3.5, hy + 19.6); c.quadraticCurveTo(4.5, hy + 19.0, 4.9, hy + 18.1); c.stroke();
-  } else if (!scared && deadFlag) {
-    c.fillStyle = EAR; c.beginPath(); c.moveTo(-1.4, hy + 17.4); c.lineTo(1.4, hy + 17.4); c.lineTo(0, hy + 18.6); c.closePath(); c.fill();
-  }
-
+  // lively motion: soft breathing at idle, light hop while running
+  if (running) c.translate(0, -Math.abs(Math.sin(runPhase)) * 1.8);
+  else if (key === 'idle') { const br = Math.sin(t * 3.1) * 0.012; c.scale(1 + br * 0.7, 1 - br); }
+  if (!drawCatSprite(c, key, 0, 0, CAT_SPR_SIZE)) drawCatFallback(c, key);
   c.restore();
 }
 
@@ -3710,7 +3555,7 @@ function drawToast() {
   const tw = c.measureText(t.text).width + 34, th = Math.round(H * 0.085);
   const tx = W / 2, ty = H * 0.15 - (1 - easeOutCubic(k)) * 8;
   rr(c, tx - tw / 2, ty - th / 2, tw, th, th / 2); c.fillStyle = pal.ink; c.fill();
-  c.fillStyle = pal.bg; c.fillText(t.text, tx, ty + 1);
+  c.fillStyle = '#FFF7E6'; c.fillText(t.text, tx, ty + 1);
   c.restore();
 }
 
@@ -3832,19 +3677,10 @@ function drawSelect() {
     archPath(c, dx, dy, dw, dh); c.fillStyle = p2.doorFrame; c.fill(); c.strokeStyle = p2.terrInk; c.lineWidth = 1.6; c.stroke();
     archPath(c, dx + dw * 0.16, dy + dw * 0.16, dw * 0.68, dh - dw * 0.16); c.fillStyle = p2.doorIn; c.fill();
     c.fillStyle = p2.doorHole; c.beginPath(); c.arc(dx + dw / 2, dy + dh * 0.56, dw * 0.1, 0, TAU); c.fill();
-    // little smug hood-cat mascot on strip (cat style 2 tone)
+    // little chunky hood-cat mascot on strip — real sprite (1번 동글순둥 고양이)
     const cx2 = x + tw * 0.60, cy2 = y + th - stripH + 1;
-    rr(c, cx2 - 6, cy2 - 11, 12, 11, 4); c.fillStyle = p2.cat; c.fill(); c.strokeStyle = p2.catInk; c.lineWidth = 1.5; c.stroke();
-    c.fillStyle = p2.catLo; c.fillRect(cx2 - 5.4, cy2 - 3.4, 10.8, 2.2);
-    c.beginPath(); c.moveTo(cx2 - 5, cy2 - 17.5); c.lineTo(cx2 - 6.8, cy2 - 23.8); c.lineTo(cx2 - 1.2, cy2 - 19.2); c.closePath(); c.fillStyle = p2.cat; c.fill(); c.strokeStyle = p2.catInk; c.lineWidth = 1.4; c.lineJoin = 'round'; c.stroke();
-    c.beginPath(); c.moveTo(cx2 + 5, cy2 - 17.5); c.lineTo(cx2 + 6.8, cy2 - 23.8); c.lineTo(cx2 + 1.2, cy2 - 19.2); c.closePath(); c.fill(); c.stroke();
-    rr(c, cx2 - 6.6, cy2 - 19.4, 13.2, 10, 4.6); c.fillStyle = p2.cat; c.fill(); c.strokeStyle = p2.catInk; c.lineWidth = 1.5; c.stroke();
-    c.beginPath(); c.ellipse(cx2, cy2 - 14.6, 4.4, 3.7, 0, 0, TAU); c.fillStyle = p2.catFace; c.fill(); c.strokeStyle = p2.catInk; c.lineWidth = 1.1; c.stroke();
-    // smug half-lidded eyes + ω smirk
-    c.strokeStyle = p2.catInk; c.lineWidth = 1.05; c.lineCap = 'round';
-    c.beginPath(); c.moveTo(cx2 - 3.2, cy2 - 15.0); c.lineTo(cx2 - 1.0, cy2 - 15.3); c.moveTo(cx2 + 1.0, cy2 - 15.3); c.lineTo(cx2 + 3.2, cy2 - 15.0); c.stroke();
-    c.fillStyle = p2.catInk; c.fillRect(cx2 - 2.2, cy2 - 14.9, 1.25, 1.7); c.fillRect(cx2 + 0.95, cy2 - 14.9, 1.25, 1.7);
-    c.lineWidth = 0.9; c.beginPath(); c.moveTo(cx2 - 1.4, cy2 - 12.5); c.quadraticCurveTo(cx2 - 0.6, cy2 - 11.6, cx2, cy2 - 12.4); c.quadraticCurveTo(cx2 + 0.6, cy2 - 11.6, cx2 + 1.5, cy2 - 12.7); c.stroke();
+    const cmin = Math.max(20, th * 0.30);
+    if (!drawCatSprite(c, 'idle', cx2, cy2, cmin)) { c.save(); c.translate(cx2, cy2); c.scale(cmin / 80, cmin / 80); drawCatFallback(c, 'idle'); c.restore(); }
     c.restore();
     rr(c, x, y, tw, th, 10); c.strokeStyle = pal.ink; c.lineWidth = 2.6; c.stroke();
     // number
@@ -4140,10 +3976,19 @@ function frame(now) {
 // ---------- boot ----------
 function initGame() {
   resize();
+  loadCatSprites();
+  const waitCat = new Promise((res) => {
+    const t0 = performance.now();
+    (function poll() {
+      if (catSpritesReady() || performance.now() - t0 > 4000) res();
+      else setTimeout(poll, 16);
+    })();
+  });
   try {
     const loads = [
       document.fonts.load('400 20px InsungTitle', '인성맵 안전함 테스트 0123456789'),
       document.fonts.load('400 20px InsungUI', '인성맵 시작 스테이지'),
+      waitCat,
     ];
     Promise.all(loads).then(() => { fontsReady = true; resize(); }).catch(() => { fontsReady = true; resize(); });
   } catch (e) { fontsReady = true; resize(); }
