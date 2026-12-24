@@ -1,6 +1,8 @@
-/* SANDLINE — WebAudio procedural sound engine (v4 "punch" overhaul)
- * 100% synthesized (no files / no network). Layers: transient crack + blast body +
- * sub kick + mechanical action click + reverb tail, glued through soft-clip + compressor.
+/* SANDLINE — WebAudio combat sound engine (6차-A: real recorded CC0 samples + procedural synth fallback)
+ * Primary path: SL.AudioSamples (audio-samples.js, base64 MP3 data URIs, no network) decoded via
+ * decodeAudioData and played through AudioBufferSourceNode with pitch/gain randomisation.
+ * Fallback path (before decode or if a sample fails): the v4 procedural synth layers
+ * (transient crack + blast body + sub kick + action click + reverb tail, soft-clip + compressor).
  * Mobile unlock: silent-buffer kick + resume() retries + global capture gesture listeners.
  */
 (function () {
@@ -8,6 +10,50 @@
   const MASTER = 0.82;          // pre-shaper master gain (post: soft-clip -> compressor)
   const DRIVE = 1.65;           // tanh soft-clip drive
   const REVERB_SEND = null;     // per-sound "send" values live in the sound table
+
+  // ---------- 6차-A: real recorded CC0 samples ----------
+  // audio-samples.js defines window.SL.AudioSamples = { key: "data:audio/mpeg;base64,..." }.
+  // It may be included with a <script> tag before audio.js; if it is not, audio.js injects it on demand
+  // (relative to audio.js's own URL) so index.html needs no change.
+  let SELF_SRC = '';
+  try {
+    const cs = document.currentScript;
+    if (cs && cs.src) SELF_SRC = cs.src;
+    else {
+      const ss = document.getElementsByTagName('script');
+      for (let i = ss.length - 1; i >= 0; i--) {
+        if (/(^|\/)audio\.js(\?|#|$)/.test(ss[i].src || '')) { SELF_SRC = ss[i].src; break; }
+      }
+    }
+  } catch (e) { }
+  function sampleScriptUrl() {
+    return SELF_SRC ? SELF_SRC.replace(/audio\.js(\?[^#]*)?(#.*)?$/, 'audio-samples.js') : 'audio-samples.js';
+  }
+  // per-sample playback settings from the 6차-A mix (gain / pitch variation / reverb send).
+  // gains were balanced against the procedural synth output level measured through the same comp→out chain.
+  const SAMPLE_CFG = {
+    rifle:      { gain: 1.35, rateVar: 0.045, send: 0.14 },
+    suppressed: { gain: 0.78, rateVar: 0.05,  send: 0.08 },
+    shotgun:    { gain: 1.45, rateVar: 0.035, send: 0.22 },
+    sniper:     { gain: 1.60, rateVar: 0.025, send: 0.30 },
+    pistol:     { gain: 1.05, rateVar: 0.05,  send: 0.10 },
+    magOut:     { gain: 1.35, rateVar: 0.05,  send: 0.00 },
+    magIn:      { gain: 0.95, rateVar: 0.05,  send: 0.00 },
+    boltRack:   { gain: 0.80, rateVar: 0.04,  send: 0.03 },
+    pump:       { gain: 0.68, rateVar: 0.04,  send: 0.02 },
+    hit:        { gain: 0.30, rateVar: 0.04,  send: 0.00 },
+    headshot:   { gain: 0.70, rateVar: 0.03,  send: 0.10 },
+    kill:       { gain: 0.85, rateVar: 0.02,  send: 0.18 },
+    explosion:  { gain: 0.95, rateVar: 0.03,  send: 0.22 },
+    shell:      { gain: 0.45, rateVar: 0.10,  send: 0.05 },
+    step:       { gain: 0.27, rateVar: 0.08,  send: 0.03 }
+  };
+  // engine sound name -> decoded sample key (synth fallback is used while the buffer is not ready)
+  const SAMPLE_MAP = {
+    carbine: 'rifle', phantom: 'suppressed', shotgun: 'shotgun', sniper: 'sniper', pistol: 'pistol',
+    enemyShoot: 'rifle', magOut: 'magOut', magIn: 'magIn', boltRack: 'boltRack', pump: 'pump',
+    hit: 'hit', headshot: 'headshot', kill: 'kill', explosion: 'explosion', shell: 'shell', step: 'step'
+  };
 
   // ---------- cached waveshaper curves ----------
   const curveCache = {};
@@ -31,6 +77,9 @@
     _inited: false, _bind: false, _gestures: 0, _unlockTries: 0, _lastGesture: '',
     _lastResume: '', _unlockAt: 0, _retryT: [], _wasRunning: false,
     _listeners: [], _plays: 0, _last: null, _startedAt: 0, _stateHook: false,
+    sampleBus: null, samples: {}, _sampleMeta: {}, _samplesBooted: false, _decoding: false, _decodePromise: null,
+    _sampleState: { total: 0, loaded: 0, failed: 0, pending: 0, ready: false, source: 'none', error: null, at: 0 },
+    _sampleListeners: [],
 
     // ================= INIT =================
     init() {
@@ -63,6 +112,14 @@
         this.shaper.connect(this.comp);
         this.comp.connect(this.out);
         this.out.connect(c.destination);
+
+        // real-sample bus: straight into the glue compressor (bypasses the tanh shaper so recordings stay clean);
+        // its gain mirrors mute so samples fall silent with everything else.
+        try {
+          this.sampleBus = c.createGain();
+          this.sampleBus.gain.value = this.muted ? 0 : 1.0;
+          this.sampleBus.connect(this.comp);
+        } catch (e) { this.sampleBus = null; }
 
         // reverb impulse (synthesized decaying noise, stereo, ~0.9s)
         try {
@@ -100,6 +157,7 @@
         } catch (e) { }
 
         this._bindGestures();
+        this._bootSamples();
         // if the context was born running (desktop, or gesture already happened), notify
         if (this._wasRunning) setTimeout(() => this._fireUnlocked('born-running'), 0);
       } catch (e) {
@@ -242,6 +300,11 @@
         voicesQueued: this._retryT.length, listeners: this._listeners.length,
         visibility: typeof document !== 'undefined' ? document.visibilityState : null,
         reverb: !!this.reverb, compressor: !!this.comp, shaper: !!this.shaper,
+        samples: {
+          source: this._sampleState.source, total: this._sampleState.total, loaded: this._sampleState.loaded,
+          failed: this._sampleState.failed, pending: this._sampleState.pending, ready: !!this._sampleState.ready,
+          error: this._sampleState.error || null, keys: Object.keys(this.samples), meta: this._sampleMeta
+        },
         now: c ? +c.currentTime.toFixed(3) : 0
       };
     },
@@ -252,8 +315,167 @@
         try { this.master.gain.setTargetAtTime(this.muted ? 0 : MASTER, this.ctx.currentTime, 0.02); }
         catch (e) { this.master.gain.value = this.muted ? 0 : MASTER; }
       }
+      if (this.ok && this.sampleBus) {
+        try { this.sampleBus.gain.setTargetAtTime(this.muted ? 0 : 1.0, this.ctx.currentTime, 0.02); }
+        catch (e) { this.sampleBus.gain.value = this.muted ? 0 : 1.0; }
+      }
     },
     toggleMuted() { this.setMuted(!this.muted); return this.muted; },
+
+    // ================= REAL RECORDED SAMPLES (6차-A) =================
+    /** Boot sample loading: use SL.AudioSamples if it is already present, otherwise inject audio-samples.js once. */
+    _bootSamples() {
+      if (this._samplesBooted) return this._decodePromise;
+      this._samplesBooted = true;
+      try {
+        if (window.SL && SL.AudioSamples) {
+          this._sampleState.source = 'inline';
+          return (this._decodePromise = this._decodeSamples());
+        }
+        this._sampleState.source = 'injecting';
+        this._decodePromise = new Promise((resolve) => {
+          let settled = false;
+          const finish = (tag) => {
+            if (settled) return; settled = true;
+            if (tag) this._sampleState.source = tag;
+            resolve(this._decodeSamples());
+          };
+          try {
+            const s = document.createElement('script');
+            s.src = sampleScriptUrl(); s.async = true;
+            s.onload = () => { if (window.SL && SL.AudioSamples) finish('injected'); else finish('injected-empty'); };
+            s.onerror = () => { this._sampleState.error = 'audio-samples.js load failed'; this._sampleState.source = 'load-error'; finish('load-error'); };
+            (document.head || document.documentElement).appendChild(s);
+            // if the script is slow (large file on a cold cache), don't block forever — retry when it lands
+            setTimeout(() => {
+              if (window.SL && SL.AudioSamples) finish('injected-late');
+              else if (!settled) { this._sampleState.source = 'load-timeout'; }
+            }, 6000);
+          } catch (e) { this._sampleState.error = String(e); finish('load-error'); }
+        });
+      } catch (e) { this._sampleState.error = String(e); return Promise.resolve(0); }
+      return this._decodePromise;
+    },
+
+    _decodeSamples() {
+      if (!this.ok || !this.ctx) return Promise.resolve(0);
+      if (this._decoding) return this._decodePromise || Promise.resolve(0);
+      const table = window.SL && SL.AudioSamples;
+      if (!table || typeof table !== 'object') { this._sampleState.error = 'SL.AudioSamples missing'; return Promise.resolve(0); }
+      const keys = Object.keys(table).filter((k) => typeof table[k] === 'string' && table[k].length > 32);
+      this._decoding = true;
+      this._sampleState.total = keys.length;
+      this._sampleState.pending = keys.length;
+      // decode all entries asynchronously (decodeAudioData runs off the main thread) — synth fallback covers the few ms until ready
+      this._decodePromise = Promise.all(keys.map((k) => this._decodeOne(k, table[k]).then((ok) => {
+        this._sampleState.pending = Math.max(0, this._sampleState.pending - 1);
+        if (ok) this._sampleState.loaded++; else this._sampleState.failed++;
+        return ok;
+      }))).then(() => {
+        this._decoding = false;
+        this._sampleState.at = Date.now();
+        this._sampleState.ready = this._sampleState.loaded > 0;
+        if (this._sampleState.source.indexOf('injected') === 0) this._sampleState.source = this._sampleState.ready ? 'dynamic' : this._sampleState.source;
+        this._fireSamplesReady(this._sampleState);
+        return this._sampleState.loaded;
+      });
+      return this._decodePromise;
+    },
+
+    _decodeOne(key, dataUri) {
+      return new Promise((resolve) => {
+        let settled = false;
+        const done = (ok) => { if (settled) return; settled = true; resolve(ok); };
+        try {
+          const c = this.ctx;
+          const comma = dataUri.indexOf(',');
+          const b64 = comma >= 0 ? dataUri.slice(comma + 1) : dataUri;
+          const bin = atob(b64);
+          const len = bin.length;
+          const u8 = new Uint8Array(len);
+          for (let i = 0; i < len; i++) u8[i] = bin.charCodeAt(i);
+          const ab = u8.buffer;
+          const accept = (buf) => {
+            if (settled) return;
+            if (buf && buf.duration > 0) {
+              this.samples[key] = buf;
+              this._sampleMeta[key] = { dur: +buf.duration.toFixed(3), ch: buf.numberOfChannels, sr: buf.sampleRate, bytes: len };
+              this._sampleState.error = null;
+              done(true);
+            } else done(false);
+          };
+          try {
+            const p = c.decodeAudioData(ab, accept, () => done(false));
+            if (p && typeof p.then === 'function') p.then(accept, () => done(false));
+          } catch (e) { done(false); }
+        } catch (e) { done(false); }
+      });
+    },
+
+    _fireSamplesReady(st) {
+      const list = this._sampleListeners.slice();
+      for (let i = 0; i < list.length; i++) { try { list[i](st); } catch (e) { } }
+    },
+
+    /** Subscribe to the moment all decodable samples are ready. */
+    onSamplesReady(fn) {
+      if (typeof fn !== 'function') return () => { };
+      this._sampleListeners.push(fn);
+      if (this._sampleState.ready) setTimeout(() => { try { fn(this._sampleState); } catch (e) { } }, 0);
+      return () => { const i = this._sampleListeners.indexOf(fn); if (i >= 0) this._sampleListeners.splice(i, 1); };
+    },
+
+    samplesReady() { return !!this._sampleState.ready; },
+
+    /** Play one decoded AudioBuffer through the sample bus with random pitch/gain variation. */
+    _playBuffer(buf, o) {
+      if (!buf || !this.ok || !this.sampleBus) return false;
+      const c = this.ctx, t = c.currentTime + (o.delay || 0);
+      const src = c.createBufferSource();
+      src.buffer = buf;
+      const rv = o.rateVar || 0;
+      const rate = Math.max(0.5, Math.min(2.0, (o.rate || 1) * (1 + (Math.random() * 2 - 1) * rv)));
+      src.playbackRate.value = rate;
+      const g = c.createGain();
+      const gain = Math.max(0.0005, o.gain || 1);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(gain, t + 0.0012);
+      src.connect(g);
+      g.connect(this.sampleBus);
+      if (o.send && this.reverbIn) {
+        try { const s = c.createGain(); s.gain.value = o.send; g.connect(s); s.connect(this.reverbIn); } catch (e) { }
+      }
+      try { src.start(t); src.stop(t + Math.max(0.05, buf.duration / rate) + 0.06); } catch (e) { try { src.start(t); } catch (e2) { } }
+      src.onended = () => { try { src.disconnect(); g.disconnect(); } catch (e) { } };
+      return true;
+    },
+
+    /** Resolve an engine sound name to a decoded sample; returns false when the buffer is not ready (→ synth fallback). */
+    _playSample(name, arg) {
+      const key = SAMPLE_MAP[name];
+      if (!key) return false;
+      const buf = this.samples[key];
+      if (!buf) return false;
+      const sc = SAMPLE_CFG[key] || { gain: 1, rateVar: 0.04, send: 0 };
+      if (name === 'enemyShoot') {
+        // enemy fire uses the same real rifle recording, attenuated by distance arg (0.3–1.3)
+        const k = Math.min(1.3, Math.max(0.3, arg || 1));
+        return this._playBuffer(buf, { gain: sc.gain * (0.20 + 0.30 * k), rate: 0.94, rateVar: 0.05, send: 0.10 });
+      }
+      if (name === 'kill') {
+        // two-tap rising chime: recorded bell on the beat, then pitched up
+        this._playBuffer(buf, { gain: sc.gain, rateVar: sc.rateVar, send: sc.send });
+        this._playBuffer(buf, { gain: sc.gain * 0.82, rate: 1.5, rateVar: 0.01, delay: 0.075, send: sc.send * 1.2 });
+        return true;
+      }
+      return this._playBuffer(buf, { gain: sc.gain, rateVar: sc.rateVar, send: sc.send });
+    },
+
+    // ================= 6차-A NEW ACTIONS =================
+    explosion() { return this.play('explosion'); },
+    grenadeThrow() { return this.play('grenadeThrow'); },
+    grenadeBounce() { return this.play('grenadeBounce'); },
+    dash() { return this.play('dash'); },
 
     // ================= LOW-LEVEL LAYERS =================
     _route(node, o, g) {
@@ -598,6 +820,41 @@
         case 'uiBack':
           O({ type: 'sine', freq: 660, freqEnd: 420, gain: 0.16, dur: 0.07 });
           break;
+
+        // ---- 6차-A: grenade / explosion / dash (synth fallback only — real recording used when decoded) ----
+        case 'explosion': // M67 grenade blast fallback
+          G({ type: 'lowpass', freq: 3200, freqEnd: 90, gain: 1.5, dur: 0.85, attack: 0.0015, drive: 2.2, send: 0.9 });
+          G({ type: 'bandpass', freq: 800, freqEnd: 140, Q: 0.5, gain: 1.0, dur: 0.42, attack: 0.001, drive: 2.0, send: 0.7 });
+          O({ type: 'sine', freq: 105, freqEnd: 27, gain: 1.8, dur: 0.72, attack: 0.003 });
+          O({ type: 'triangle', freq: 58, freqEnd: 24, gain: 0.7, dur: 0.5 });
+          G({ type: 'highpass', freq: 3000, gain: 0.55, dur: 0.045, attack: 0.0008, drive: 2.6 });
+          G({ type: 'lowpass', freq: 620, freqEnd: 110, gain: 0.4, dur: 1.05, delay: 0.06, send: 1.1 });
+          break;
+
+        case 'grenadeThrow': // short arm/cloth whoosh
+          G({ type: 'bandpass', freq: 420, freqEnd: 1500, Q: 0.9, gain: 0.5, dur: 0.2, attack: 0.025, hold: true, holdT: 0.45 });
+          this._click(0.01, 0.2, 2600);
+          break;
+
+        case 'grenadeBounce': { // metallic clink on concrete
+          const r = 0.9 + Math.random() * 0.2;
+          G({ type: 'bandpass', freq: 3100 * r, Q: 7, gain: 0.72, dur: 0.03, attack: 0.001, drive: 1.5 });
+          O({ type: 'triangle', freq: 1180 * r, freqEnd: 760 * r, gain: 0.34, dur: 0.07 });
+          O({ type: 'sine', freq: 210 * r, freqEnd: 110, gain: 0.42, dur: 0.05 });
+          break;
+        }
+
+        case 'dash': // fast airy whoosh
+          G({ type: 'bandpass', freq: 320, freqEnd: 2100, Q: 0.75, gain: 0.42, dur: 0.19, attack: 0.012, hold: true, holdT: 0.5, send: 0.15 });
+          G({ type: 'highpass', freq: 4200, gain: 0.12, dur: 0.11, attack: 0.01 });
+          O({ type: 'sine', freq: 150, freqEnd: 62, gain: 0.22, dur: 0.15 });
+          break;
+
+        case 'shell': // casing tink fallback
+          G({ type: 'bandpass', freq: 5200, Q: 8, gain: 0.18, dur: 0.03 });
+          O({ type: 'triangle', freq: 2400, freqEnd: 1800, gain: 0.07, dur: 0.06 });
+          break;
+
         case 'buzzer': // empty / death
           O({ type: 'sawtooth', freq: 160, freqEnd: 68, gain: 0.34, dur: 0.52, lp: 700, drive: 1.6, send: 0.3 });
           O({ type: 'sawtooth', freq: 80, freqEnd: 40, gain: 0.2, dur: 0.5, lp: 400 });
@@ -616,6 +873,8 @@
       }
       this._plays++; this._last = name;
       try {
+        // 1) real recorded CC0 sample (6차-A). Falls through to the synth only if the buffer is not decoded yet / failed.
+        if (SAMPLE_MAP[name] && this._playSample(name, arg)) return true;
         const guns = { carbine: 1, phantom: 1, shotgun: 1, sniper: 1, pistol: 1 };
         if (guns[name]) this._playGun(name);
         else this._playMech(name, arg);
@@ -627,8 +886,10 @@
     },
 
     NAMES: ['carbine', 'phantom', 'shotgun', 'sniper', 'pistol', 'empty', 'reloadOut', 'reloadIn', 'magOut', 'magIn', 'boltRack', 'pump',
-      'swap', 'adsIn', 'adsOut', 'step', 'headshot', 'hit', 'armorHit', 'shieldHit', 'shieldBreak', 'kill', 'multikill',
-      'hurt', 'enemyHurt', 'scream', 'enemyHurtShort', 'waveStart', 'waveClear', 'enemyShoot', 'enemyDeath', 'spawn', 'ui', 'uiBig', 'uiBack', 'buzzer']
+      'swap', 'adsIn', 'adsOut', 'step', 'shell', 'headshot', 'hit', 'armorHit', 'shieldHit', 'shieldBreak', 'kill', 'multikill',
+      'hurt', 'enemyHurt', 'scream', 'enemyHurtShort', 'waveStart', 'waveClear', 'enemyShoot', 'enemyDeath', 'spawn', 'ui', 'uiBig', 'uiBack', 'buzzer',
+      'explosion', 'grenadeThrow', 'grenadeBounce', 'dash'],
+    SAMPLE_KEYS: Object.keys(SAMPLE_CFG), SAMPLE_CFG: SAMPLE_CFG, SAMPLE_MAP: SAMPLE_MAP
   };
 
   SL.Audio = A;

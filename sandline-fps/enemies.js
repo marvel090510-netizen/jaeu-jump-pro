@@ -1,4 +1,8 @@
-/* SANDLINE — articulated tactical-operator enemy models (v4: every unit grips a real 3D weapon) */
+/* SANDLINE — enemy models v6: CC0 tactical robot GLBs (skinned + animated, guns attached to the right-hand bone)
+ *   - SL.EnemyData (enemies-data.js, base64 embedded GLB, CC0 1.0 — base "humanoid-robot" by mintdotgg/free-animated-3d-characters,
+ *     reworked: decimated 2.8-3.1k tris, dark armor/suit palette, emissive visor/core, type add-ons, 5 clips: Idle/Walk/Run/Aim/AimWalk)
+ *   - 100% API compatible with v4: create(type) → { root, body, head, armL, armR, gun, muzzle, hit, bulk, bar, setBar, setFlash, animate, kickShot, shoot }
+ *   - If enemies-data.js is missing / still parsing → procedural v4 box-robot fallback (same API). */
 (function () {
   const SL = (window.SL = window.SL || {});
   const V3 = THREE.Vector3;
@@ -212,8 +216,8 @@
     return E;
   }
 
-  // ---------------------------------------------------------------- model factory
-  function create(type) {
+  // ---------------------------------------------------------------- model factory (procedural fallback)
+  function createFallback(type) {
     const sp = SPEC[type];
     const B = sp.bulk;
     const heavy = type === 'heavy' || type === 'boss';
@@ -503,5 +507,323 @@
     return M;
   }
 
-  SL.EnemyModel = { create, SPEC };
+
+  // ================================================================ v6 — CC0 tactical robot GLBs (skinned, animated)
+  // Data file (enemies-data.js) is loaded synchronously via document.write while parsing (index.html untouched).
+  const TYPES = ['rifle', 'rusher', 'heavy', 'boss'];
+  const templates = {};
+  const PALETTE = {
+    rifle:  { armor: 0x161b22, suit: 0x040507, accent: 0x0fb8ae, glow: 0x1fe6da, glowI: 1.7, gunScale: 1.12, gunAccent: 'teal',   gunTrim: null,     gunCore: 0x3fe8de },
+    rusher: { armor: 0x17171c, suit: 0x040406, accent: 0xc22a38, glow: 0xff2a40, glowI: 1.9, gunScale: 1.14, gunAccent: 'coral',  gunTrim: null,     gunCore: 0xff4a4a },
+    heavy:  { armor: 0x1f2228, suit: 0x040507, accent: 0xb8862c, glow: 0xffa020, glowI: 1.9, gunScale: 1.14, gunAccent: 'gold',   gunTrim: 'gold',   gunCore: 0xffb83c },
+    boss:   { armor: 0x12101e, suit: 0x030306, accent: 0x7a3ce8, glow: 0xa85cff, glowI: 2.1, gunScale: 1.18, gunAccent: 'purple', gunTrim: 'purple', gunCore: 0xb874ff }
+  };
+
+  function decodeB64(str) {
+    const bin = atob(str); const n = bin.length; const buf = new Uint8Array(n);
+    for (let i = 0; i < n; i++) buf[i] = bin.charCodeAt(i);
+    return buf.buffer;
+  }
+
+  // ---- skinned scene clone (SkeletonUtils.clone equivalent)
+  function parallelTraverse(a, b, cb) {
+    cb(a, b);
+    for (let i = 0; i < a.children.length; i++) parallelTraverse(a.children[i], b.children[i], cb);
+  }
+  function cloneSkinned(source) {
+    const srcLookup = new Map(), cloneLookup = new Map();
+    const clone = source.clone(true);
+    parallelTraverse(source, clone, function (s, c) { srcLookup.set(c, s); cloneLookup.set(s, c); });
+    clone.traverse(function (node) {
+      if (!node.isSkinnedMesh) return;
+      const sm = srcLookup.get(node); if (!sm || !sm.skeleton) return;
+      const srcBones = sm.skeleton.bones;
+      node.skeleton = sm.skeleton.clone();
+      node.bindMatrix.copy(sm.bindMatrix);
+      node.skeleton.bones = srcBones.map(function (b) { return cloneLookup.get(b) || b; });
+      node.bind(node.skeleton, node.bindMatrix);
+    });
+    return clone;
+  }
+
+  const _mA = new THREE.Matrix4(), _mInv = new THREE.Matrix4();
+  function setupTemplate(type, gltf) {
+    const D = window.SL.EnemyData, meta = (D && D.meta && D.meta[type]) || {};
+    const scene = gltf.scene || (gltf.scenes && gltf.scenes[0]);
+    if (!scene) return;
+    scene.updateMatrixWorld(true);
+    // find the Aim clip → compute the gun socket relative to the RightHand bone
+    const clips = gltf.animations || [];
+    let gunLocal = new THREE.Matrix4().makeTranslation(meta.gunAim ? meta.gunAim[0] : -0.06, meta.gunAim ? meta.gunAim[1] : 1.30, meta.gunAim ? meta.gunAim[2] : 0.20);
+    try {
+      const aimClip = clips.filter(function (c) { return c.name === 'Aim'; })[0];
+      const hand = scene.getObjectByName('RightHand');
+      if (aimClip && hand) {
+        const mx = new THREE.AnimationMixer(scene);
+        const ac = mx.clipAction(aimClip); ac.play();
+        mx.setTime(0); scene.updateMatrixWorld(true);
+        _mInv.copy(scene.matrixWorld).invert();
+        _mA.multiplyMatrices(_mInv, hand.matrixWorld); // hand in model-root space
+        const g = new THREE.Matrix4().makeTranslation(meta.gunAim ? meta.gunAim[0] : -0.06, meta.gunAim ? meta.gunAim[1] : 1.30, meta.gunAim ? meta.gunAim[2] : 0.20);
+        gunLocal = new THREE.Matrix4().multiplyMatrices(_mA.clone().invert(), g);
+        ac.stop(); mx.stopAllAction(); mx.uncacheRoot(scene);
+      }
+    } catch (e) { console.warn('SANDLINE gun socket calc failed', type, e); }
+    // restore rest transforms is unnecessary: every instance is driven by its own mixer from frame 0
+    templates[type] = { scene: scene, clips: clips, gunLocal: gunLocal, ready: true, tris: meta.tris || 0 };
+    console.log('[SANDLINE] enemy GLB ready:', type, 'clips', clips.map(function (c) { return c.name; }).join(','), 'tris', meta.tris);
+  }
+
+  function initTemplates() {
+    const D = window.SL.EnemyData;
+    if (!D || !D.models || typeof THREE === 'undefined' || !THREE.GLTFLoader) return;
+    TYPES.forEach(function (type) {
+      if (templates[type]) return;
+      const b64 = D.models[type]; if (!b64) return;
+      try {
+        const loader = new THREE.GLTFLoader();
+        loader.parse(decodeB64(b64), '', function (gltf) { setupTemplate(type, gltf); },
+          function (err) { console.warn('[SANDLINE] enemy GLB parse failed:', type, err); });
+      } catch (e) { console.warn('[SANDLINE] enemy GLB init failed:', type, e); }
+    });
+  }
+
+  let _dataInjected = false;
+  function loadDataScript() {
+    if (window.SL.EnemyData && window.SL.EnemyData.models) return;
+    if (_dataInjected) return; _dataInjected = true;
+    try {
+      if (document.readyState === 'loading') {
+        document.write('<script src="enemies-data.js"><\/script>');
+      } else {
+        const s = document.createElement('script'); s.src = 'enemies-data.js'; s.async = true;
+        s.onload = function () { initTemplates(); };
+        (document.head || document.documentElement).appendChild(s);
+      }
+    } catch (e) { console.warn('[SANDLINE] enemy data script failed', e); }
+  }
+
+  // ---- per-instance materials
+  function makeBodyMats(type) {
+    const P = PALETTE[type] || PALETTE.rifle; const env = SL.envCube || null;
+    const armor = new THREE.MeshStandardMaterial({ color: P.armor, roughness: 0.46, metalness: 0.40, envMap: env, envMapIntensity: 0.55, emissive: 0x000000, emissiveIntensity: 0 }); armor.name = 'Armor';
+    const suit = new THREE.MeshStandardMaterial({ color: P.suit, roughness: 0.66, metalness: 0.15, envMap: env, envMapIntensity: 0.32, emissive: 0x000000, emissiveIntensity: 0 }); suit.name = 'Suit';
+    const accent = new THREE.MeshStandardMaterial({ color: P.accent, roughness: 0.38, metalness: 0.32, emissive: new THREE.Color(P.accent), emissiveIntensity: 0.35, envMap: env, envMapIntensity: 0.45 }); accent.name = 'Accent';
+    const glow = new THREE.MeshStandardMaterial({ color: 0x050505, roughness: 0.30, metalness: 0.20, emissive: new THREE.Color(P.glow), emissiveIntensity: P.glowI }); glow.name = 'Glow';
+    const byName = { Armor: armor, Suit: suit, Accent: accent, Glow: glow };
+    const flash = [armor, suit, accent];
+    const flashBase = flash.map(function (m) { return { m: m, e: m.emissive.clone(), i: m.emissiveIntensity }; });
+    return { byName: byName, flash: flash, flashBase: flashBase, armor: armor, suit: suit, accent: accent, glow: glow };
+  }
+  function makeGunMats(type) {
+    const sp = SPEC[type], P = PALETTE[type] || PALETTE.rifle;
+    const dk = new THREE.MeshStandardMaterial({ color: 0x101216, roughness: 0.85, metalness: 0.10, map: (SL.Tex && SL.Tex.gun) ? SL.Tex.gun.fabric : null, emissive: 0x000000, emissiveIntensity: 0 });
+    return {
+      dark: dk,
+      metal: matFor('steel', 0.36, 0.72),
+      accent: matFor(P.gunAccent, 0.45, 0.25),
+      base2: matFor(sp.base2, 0.62, 0.35),
+      trim: P.gunTrim ? matFor(P.gunTrim, 0.32, 0.80) : null,
+      core: new THREE.MeshStandardMaterial({ color: 0x050505, emissive: new THREE.Color(P.gunCore), emissiveIntensity: sp.coreGlow, roughness: 0.35, metalness: 0.3 })
+    };
+  }
+
+  // ---- GLB enemy model factory
+  const X_AXIS = new V3(1, 0, 0);
+  function createGLB(type, tmpl) {
+    const sp = SPEC[type], B = sp.bulk, P = PALETTE[type] || PALETTE.rifle;
+    const root = new THREE.Group();
+    const body = new THREE.Group(); root.add(body); body.scale.setScalar(B);
+    const rig = new THREE.Group(); body.add(rig);       // recoil / hit-tilt group (animation-driven)
+
+    const scene = cloneSkinned(tmpl.scene);
+    rig.add(scene);
+
+    const M = makeBodyMats(type);
+    const meshes = [];
+    scene.traverse(function (o) {
+      if (o.isMesh) {
+        o.castShadow = true; o.receiveShadow = false; o.frustumCulled = false;
+        if (o.material && o.material.name && M.byName[o.material.name]) o.material = M.byName[o.material.name];
+        meshes.push(o);
+      }
+    });
+    const bones = {
+      head: scene.getObjectByName('Head'), chest: scene.getObjectByName('Chest'), hips: scene.getObjectByName('Hips'),
+      rightHand: scene.getObjectByName('RightHand'), leftHand: scene.getObjectByName('LeftHand'),
+      rightUpperArm: scene.getObjectByName('RightUpperArm'), leftUpperArm: scene.getObjectByName('LeftUpperArm')
+    };
+
+    // ---- animation mixer
+    const mixer = new THREE.AnimationMixer(scene);
+    const actions = {};
+    tmpl.clips.forEach(function (clip) {
+      const a = mixer.clipAction(clip);
+      a.setLoop(THREE.LoopRepeat, Infinity); a.clampWhenFinished = false; a.enabled = false;
+      a.setEffectiveWeight(0); a.play();
+      actions[clip.name] = a;
+    });
+    const weights = { Idle: 1, Walk: 0, Run: 0, Aim: 0, AimWalk: 0 };
+    if (actions.Idle) { actions.Idle.enabled = true; actions.Idle.setEffectiveWeight(1); }
+
+    // ---- weapon (real 3D gun attached to the right hand bone)
+    const gun = new THREE.Group();
+    if (bones.rightHand) bones.rightHand.add(gun); else rig.add(gun);
+    gun.matrixAutoUpdate = false;
+    const gunRes = buildGun(type, makeGunMats(type), gun);
+    const muzzle = new THREE.Object3D(); muzzle.position.copy(gunRes.muzzle); gun.add(muzzle);
+
+    const basePos = new V3(), baseQuat = new THREE.Quaternion(), _tmpS = new V3();
+    tmpl.gunLocal.decompose(basePos, baseQuat, _tmpS);
+    const gunScl = new V3(P.gunScale, P.gunScale, P.gunScale);
+    const _recPos = new V3(), _recQuat = new THREE.Quaternion(), _ax = new V3(), _qk = new THREE.Quaternion();
+    function updateGunMatrix() {
+      const k = Math.min(1.6, kick);
+      _qk.setFromAxisAngle(X_AXIS, -0.085 * k);
+      _recQuat.copy(baseQuat).multiply(_qk);
+      _ax.set(0, 0, -0.050 * k).applyQuaternion(baseQuat);
+      _recPos.copy(basePos).add(_ax);
+      gun.matrix.compose(_recPos, _recQuat, gunScl);
+    }
+
+    // ---- hit volumes (root-local, pre-scaled by bulk)
+    const hit = {
+      headY: 1.78 * B, headR: 0.175 * B,
+      bodyY: 0.92 * B, bodyHalf: { x: 0.32 * B, y: 0.70 * B, z: 0.22 * B }
+    };
+
+    // ---- health bar (heavy / boss)
+    let bar = null;
+    const heavy = type === 'heavy' || type === 'boss';
+    if (heavy) {
+      bar = new THREE.Group();
+      const w = B > 1.4 ? 1.5 : 1.15;
+      const bg = new THREE.Mesh(new THREE.PlaneGeometry(w + 0.08, 0.16), new THREE.MeshBasicMaterial({ color: 0x0b0d12, transparent: true, opacity: 0.75, depthTest: false }));
+      const fg = new THREE.Mesh(new THREE.PlaneGeometry(w, 0.1), new THREE.MeshBasicMaterial({ color: type === 'boss' ? 0xffb03a : 0xffb23c, depthTest: false }));
+      bg.renderOrder = 10; fg.renderOrder = 11; fg.position.z = 0.002;
+      bar.add(bg); bar.add(fg);
+      bar.position.set(0, 2.32 * B, 0);
+      bar.userData = { w: w, fg: fg };
+      root.add(bar);
+    }
+
+    // ---- detachable debris proxies (head / arms) — revealed when game.js detaches them on kill
+    function boxMesh(w, h, d, mat, x, y, z) {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x || 0, y || 0, z || 0); m.castShadow = true; return m;
+    }
+    const headProxy = new THREE.Group(); headProxy.position.set(0, 1.78, 0.01);
+    headProxy.add(boxMesh(0.21, 0.15, 0.22, M.armor, 0, 0, 0));
+    headProxy.add(boxMesh(0.16, 0.032, 0.045, M.glow, 0, 0.005, 0.115));
+    headProxy.visible = false; rig.add(headProxy);
+    const armLProxy = new THREE.Group(); armLProxy.position.set(0.26, 1.22, 0.10); armLProxy.rotation.set(-1.0, 0.15, 0.1);
+    armLProxy.add(boxMesh(0.10, 0.32, 0.12, M.armor, 0, -0.10, 0));
+    armLProxy.add(boxMesh(0.035, 0.12, 0.02, M.accent, 0, -0.12, 0.066));
+    armLProxy.visible = false; rig.add(armLProxy);
+    const armRProxy = new THREE.Group(); armRProxy.position.set(-0.26, 1.22, 0.12); armRProxy.rotation.set(-1.15, 0.05, 0);
+    armRProxy.add(boxMesh(0.10, 0.30, 0.12, M.armor, 0, -0.10, 0));
+    armRProxy.add(boxMesh(0.05, 0.07, 0.42, M.armor, 0, -0.22, 0.17));
+    armRProxy.add(boxMesh(0.03, 0.03, 0.10, M.glow, 0, -0.20, 0.10));
+    armRProxy.visible = false; rig.add(armRProxy);
+    function armDetach(proxy, onSever) {
+      let par = proxy.parent, severed = false;
+      Object.defineProperty(proxy, 'parent', {
+        configurable: true, enumerable: true,
+        get: function () { return par; },
+        set: function (v) {
+          par = v;
+          if (!severed && v && v !== rig) { severed = true; try { onSever(); } catch (e) { } }
+        }
+      });
+      return proxy;
+    }
+    armDetach(headProxy, function () { headProxy.visible = true; if (bones.head) bones.head.scale.setScalar(0.001); });
+    armDetach(armLProxy, function () { armLProxy.visible = true; if (bones.leftUpperArm) bones.leftUpperArm.scale.setScalar(0.001); });
+    armDetach(armRProxy, function () { armRProxy.visible = true; if (bones.rightUpperArm) bones.rightUpperArm.scale.setScalar(0.001); });
+
+    // ---- state
+    let phase = Math.random() * 6.28, aimK = 0, walkK = 0, kick = 0, tAim = 0, shootR = 0.5, flashK = 0;
+
+    const Mdl = {
+      type: type, spec: sp, root: root, body: body, rig: rig, gun: gun, muzzle: muzzle, mats: M, bar: bar, bulk: B,
+      head: headProxy, armL: armLProxy, armR: armRProxy, bones: bones, mixer: mixer, actions: actions, hit: hit,
+      phase: phase, walk: 0, aim: 0, recoil: 0, glb: true,
+      setFlash: function (v) {
+        if (v > 0.01) {
+          flashK = Math.max(flashK, Math.min(1.2, v));
+          for (let i = 0; i < M.flashBase.length; i++) { M.flashBase[i].m.emissive.setRGB(1, 1, 1); M.flashBase[i].m.emissiveIntensity = v * 2.0; }
+        } else {
+          for (let i = 0; i < M.flashBase.length; i++) { const b = M.flashBase[i]; b.m.emissive.copy(b.e); b.m.emissiveIntensity = b.i; }
+        }
+      },
+      setBar: function (frac) {
+        if (!bar) return;
+        const w = bar.userData.w, f = Math.max(0.001, Math.min(1, frac));
+        bar.userData.fg.scale.x = f; bar.userData.fg.position.x = -(1 - f) * w / 2;
+      },
+      kickShot: function (v) { kick = Math.min(1.6, Math.max(kick, v === undefined ? 1 : v) * gunRes.kick); shootR = 0; },
+      shoot: function () { this.kickShot(1); },
+      animate: function (dt, speed, aiming) {
+        if (speed && typeof speed === 'object') { aiming = !!speed.aiming; speed = speed.speed || 0; }
+        aiming = !!aiming; const spd = Math.abs(speed || 0);
+        walkK += ((Math.min(1, spd / 1.15)) - walkK) * Math.min(1, dt * 8);
+        aimK += ((aiming ? 1 : 0) - aimK) * Math.min(1, dt * 10);
+        kick *= Math.pow(0.0008, dt);
+        flashK *= Math.pow(0.002, dt);
+        phase += dt * (2.0 + spd * 2.0);
+        Mdl.phase = phase; Mdl.walk = walkK; Mdl.aim = aimK; Mdl.recoil = kick;
+
+        const running = spd > 3.2;
+        const tgt = {
+          Idle: (1 - aimK) * (1 - walkK),
+          Walk: (1 - aimK) * walkK * (running ? 0 : 1),
+          Run: (1 - aimK) * walkK * (running ? 1 : 0),
+          Aim: aimK * (1 - walkK),
+          AimWalk: aimK * walkK
+        };
+        const kk = Math.min(1, dt * 12); let sum = 0;
+        for (const n in weights) { weights[n] += (tgt[n] - weights[n]) * kk; sum += weights[n]; }
+        const inv = 1 / (sum || 1);
+        for (const n in actions) {
+          const a = actions[n], w = weights[n] * inv;
+          const en = w > 0.003;
+          if (a.enabled !== en) a.enabled = en;
+          if (en) a.setEffectiveWeight(w);
+        }
+        if (actions.Walk) actions.Walk.timeScale = Math.max(0.65, Math.min(1.95, spd / 1.5));
+        if (actions.AimWalk) actions.AimWalk.timeScale = Math.max(0.55, Math.min(1.75, spd / 1.3));
+        if (actions.Run) actions.Run.timeScale = Math.max(0.75, Math.min(1.75, spd / 2.5));
+        mixer.update(dt);
+
+        // body micro motion: aim breathing, recoil kick, hit tilt
+        tAim += dt * (0.6 + aimK * 1.4);
+        const breathe = Math.sin(tAim * 1.9 + shootR * 4.0) * 0.010 * aimK;
+        rig.rotation.x = breathe - kick * 0.060 - flashK * 0.11;
+        rig.rotation.z = Math.sin(tAim * 1.3) * 0.005 * aimK;
+        rig.position.z = -kick * 0.040 - flashK * 0.035;
+        rig.position.y = Math.sin(phase * 0.5) * 0.006 * walkK;
+        updateGunMatrix();
+      }
+    };
+    updateGunMatrix();
+    return Mdl;
+  }
+
+  function create(type) {
+    const tmpl = templates[type];
+    if (tmpl && tmpl.ready) {
+      try { return createGLB(type, tmpl); }
+      catch (e) { console.warn('[SANDLINE] GLB enemy create failed → fallback:', type, e); }
+    }
+    return createFallback(type);
+  }
+
+  SL.EnemyModel = {
+    create: create, SPEC: SPEC, templates: templates,
+    ready: function () { return TYPES.every(function (t) { return templates[t] && templates[t].ready; }); },
+    reload: function () { initTemplates(); }
+  };
+
+  // bootstrap the embedded CC0 GLB pack (enemies-data.js)
+  loadDataScript();
+  if (window.SL.EnemyData && window.SL.EnemyData.models) initTemplates();
 })();

@@ -1582,7 +1582,9 @@
       warm: new THREE.SpriteMaterial({ map: V.glow, color: 0xffc070, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }),
       cool: new THREE.SpriteMaterial({ map: V.glow, color: 0xbcd6ff, transparent: true, opacity: 0.7, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }),
       red: new THREE.SpriteMaterial({ map: V.glow, color: 0xff3a3a, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }),
-      blue: new THREE.SpriteMaterial({ map: V.glow, color: 0x3a72ff, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })
+      blue: new THREE.SpriteMaterial({ map: V.glow, color: 0x3a72ff, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }),
+      pink: new THREE.SpriteMaterial({ map: V.glow, color: 0xff5aa8, transparent: true, opacity: 0.78, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }),
+      neon: new THREE.SpriteMaterial({ map: V.glow, color: 0x6fd8ff, transparent: true, opacity: 0.72, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })
     };
     function halo(mat, x, y, z, s, sy) {
       const sp = new THREE.Sprite(mat); sp.position.set(x, y, z); sp.scale.set(s, sy || s, 1); root.add(sp); return sp;
@@ -1622,9 +1624,24 @@
       meshBox(M.lampWarm, 0.32, 0.035, 0.15, x + dir * 0.8, 4.62, z, { shadow: false });
       solid(x - 0.11, x + 0.11, 0, 4.6, z - 0.11, z + 0.11, false);
       pool(P_WARM, x + dir * 0.8, z, 4.2, 4.2);
+      halo(haloMats.warm, x + dir * 0.8, 4.6, z, 0.92);   // v6: light additive halo (shared warm material)
     }
     laneLamp(-11.85, -8, -1); laneLamp(-20.6, -1, 1); laneLamp(-11.85, 9, -1); laneLamp(-20.6, 16, 1);
     laneLamp(11.85, -11, 1); laneLamp(20.6, -7, -1); laneLamp(11.85, 2, 1); laneLamp(20.6, 12, -1);
+
+    // v6 atmosphere: traffic-signal red lamp halos (both masts × two heads) + hero neon blade signs
+    // every halo below reuses haloMats (no new textures/materials per sprite, +1 draw call each)
+    for (const s of [[7.85 - 2.2 - 0.36, 3.2], [7.85 - 4.8 - 0.36, 3.2], [-7.85 + 2.2 - 0.36, -9.9], [-7.85 + 4.8 - 0.36, -9.9]])
+      halo(haloMats.red, s[0], 5.42, s[1] + 0.24, 0.72);
+    halo(haloMats.cool, 11.36, 3.56, 5.95, 2.2);     // 편의점 lit shopfront
+    halo(haloMats.warm, 11.96, 5.9, -1.64, 2.2);     // 인계동 맥주 (east inner blade)
+    halo(haloMats.pink, 11.96, 4.5, 0.96, 2.1);      // 노래방 (east inner blade)
+    halo(haloMats.neon, 11.96, 6.6, 2.96, 2.1);      // 수원 (east inner blade)
+    halo(haloMats.neon, 8.06, 6.4, 1.11, 2.1);       // PC방 (mid east blade)
+    halo(haloMats.warm, -8.06, 6.4, 1.81, 2.1);      // 맥주 (mid west blade)
+    halo(haloMats.warm, -11.84, 5.0, 5.76, 2.0);     // 맥주 (west inner blade)
+    halo(haloMats.warm, 20.6, 4.6, 1.56, 2.0);       // 맥주 (east outer blade)
+    halo(haloMats.warm, 20.62, 4.4, 12.56, 2.0);     // 호프 (east outer blade)
 
     // ================================================================ NEW v3 LANDMARK — 수원시청역 8·9번 출구 (near player spawn)
     (function subwayExit() {
@@ -2435,7 +2452,8 @@
       [0xcddfff, 0.5, 11, 2, 6.0, 2.55, 14.4]     // 수원시청역 8·9번 출구 형광등
     ];
     for (const p of plights) { const l = new THREE.PointLight(p[0], p[1], p[2], p[3]); l.position.set(p[4], p[5], p[6]); root.add(l); }
-    const fog = new THREE.Fog(0x1b2342, 36, 140);
+    // v6 atmosphere: hazy dusk violet-to-navy distance fog (exponential, no post-processing cost)
+    const fog = new THREE.FogExp2(0x2a2350, 0.0138);
 
     // ================================================================ SPAWNS / AIM SPOTS (unchanged geometry — 13 spawns, 19 aim spots)
     const spawns = [

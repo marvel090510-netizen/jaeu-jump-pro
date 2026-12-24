@@ -18,6 +18,7 @@
   let mobile = false, isLocked = false, lockAt = 0;
   let gameT = 0, lastT = 0, hudT = 0, navTimer = 0, titleAng = 0.6, freezeT = 0;
   let sens = 1, muted = false, best = null;
+  let lastShellSnd = -1000;
 
   const D = {};
   const player = {
@@ -792,9 +793,10 @@
     muzzleFlash(start, def.flash, flashCol);
     if (!def.suppressed) { const lp = new V3(); vmi.model.muzzle.getWorldPosition(lp); muzzleFlash(lp, def.flash, flashCol); }
 
-    // casing
+    // casing (+ 6차-A recorded CC0 casing tinkle, tiny cooldown so rapid fire never stacks it)
     const ep = new V3(); vmi.model.eject.getWorldPosition(ep);
     ejectCasing(ep, def.id === 'longsight' ? 0xcfb066 : 0xd9b662, def.casing);
+    if (performance.now() - lastShellSnd > 55) { lastShellSnd = performance.now(); if (SL.Audio && SL.Audio.play) SL.Audio.play('shell'); }
 
     // shots
     let hitAny = false, headAny = false, killedAny = false;
@@ -1822,6 +1824,8 @@
         }
       }
     };
+    // 6차-C 전술 레이어: 수류탄 폭발 킬도 게임 점수·킬수·킬피드·웨이브 정리를 그대로 사용
+    if (window.SL && SL.Tactics && SL.Tactics.bind) SL.Tactics.bind({ killEnemy: killEnemy, addShake: addShake });
     if (SL.Weapons.ready && SL.Weapons.ready.then) SL.Weapons.ready.then(() => {
       if (D.loadNote) D.loadNote.style.display = 'none';
       applySkinsToViewmodels();
