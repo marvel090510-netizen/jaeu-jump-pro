@@ -254,7 +254,12 @@ body.mobile #topRight .icon-btn{width:36px;height:36px;font-size:15px;border-rad
   .p-btn.small{padding:7px 12px;font-size:13.5px}
   .p-sens{font-size:12px;gap:2px;padding:2px 0 1px}
 }
+/* ================= SOUND OFF INDICATOR (v4.5) ================= */
+#btnMute[data-sound="off"],#btnSoundTitle[data-sound="off"]{color:#ffb3a4 !important;border-color:rgba(255,120,96,.9) !important;background:rgba(255,70,50,.32) !important;box-shadow:0 0 14px rgba(255,90,70,.45)}
+#btnMute[data-sound="off"] svg,#btnSoundTitle[data-sound="off"] svg{filter:drop-shadow(0 0 6px rgba(255,110,90,.9))}
+#btnSoundPause.muted{background:rgba(255,70,50,.24);border-color:rgba(255,120,96,.8);color:#ffd2c8}
 </style>
+<link rel="stylesheet" href="ui-tactical.css">
 </head>
 <body>
 <canvas id="gl"></canvas>
@@ -390,11 +395,13 @@ body.mobile #topRight .icon-btn{width:36px;height:36px;font-size:15px;border-rad
 
 <script src="three.min.js"></script>
 <script src="GLTFLoader.js"></script>
-<script src="guns-data-v3.js"></script>
+<script src="guns-data-v5.js"></script>
+<script src="props-data.js"></script>
 <script src="textures.js"></script>
 <script src="map.js"></script>
 <script src="map-ingye-v3.js"></script>
 <script src="audio.js"></script>
+<script src="ui-tactical.js"></script>
 <script src="weapons.js"></script>
 <script src="skins.js"></script>
 <script src="enemies.js"></script>

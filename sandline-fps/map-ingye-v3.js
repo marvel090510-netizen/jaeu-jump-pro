@@ -19,7 +19,8 @@
     const cylGeo = new THREE.CylinderGeometry(1, 1, 1, 12);
     const cylGeo16 = new THREE.CylinderGeometry(1, 1, 1, 16);
     const icoLow = new THREE.IcosahedronGeometry(1, 1);
-    const bagGeo = new THREE.SphereGeometry(1, 8, 6);
+    const icoMid = new THREE.IcosahedronGeometry(1, 2);
+    const bagGeo = new THREE.SphereGeometry(1, 12, 8);
     const coneGeo = new THREE.ConeGeometry(1, 1, 10);
     const poolGeo = new THREE.PlaneGeometry(1, 1);
 
@@ -164,64 +165,289 @@
       return { map: cvTex(c), emis: cvTex(e) };
     }
 
-    // ---- horizontal neon board (v3 bright) ----
-    function makeVBoard(spec) {
-      const W = spec.wide ? 768 : 512, H = 128;
-      const c = makeCv(W, H), ctx = c.getContext('2d');
-      const bg = ctx.createLinearGradient(0, 0, 0, H);
-      bg.addColorStop(0, spec.bg[0]); bg.addColorStop(1, spec.bg[1]);
-      ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
-      const sheen = ctx.createLinearGradient(0, 0, 0, H);
-      sheen.addColorStop(0, 'rgba(255,255,255,0.34)'); sheen.addColorStop(0.35, 'rgba(255,255,255,0.06)');
-      sheen.addColorStop(0.7, 'rgba(0,0,0,0.04)'); sheen.addColorStop(1, 'rgba(0,0,0,0.26)');
-      ctx.fillStyle = sheen; ctx.fillRect(0, 0, W, H);
-      ctx.strokeStyle = 'rgba(8,6,6,0.92)'; ctx.lineWidth = 12; ctx.strokeRect(4, 4, W - 8, H - 8);
-      ctx.strokeStyle = spec.neon || 'rgba(255,255,255,0.8)';
-      ctx.shadowColor = spec.neon || '#ffffff'; ctx.shadowBlur = 12; ctx.lineWidth = 4; ctx.strokeRect(14, 14, W - 28, H - 28); ctx.shadowBlur = 0;
-      ctx.fillStyle = spec.fg; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      let fsz = spec.sub ? 60 : 70;
-      if (spec.wide) fsz = 64;
-      const font = (s) => '900 ' + s + 'px "Black Han Sans","Noto Sans CJK KR",sans-serif';
-      ctx.font = font(fsz);
-      const tw = ctx.measureText(spec.t).width;
-      if (tw > W - 64) { fsz = Math.floor(fsz * (W - 64) / tw); ctx.font = font(fsz); }
-      const ty = spec.sub ? H * 0.42 : H * 0.52;
-      ctx.shadowColor = 'rgba(0,0,0,0.45)'; ctx.shadowBlur = 5; ctx.shadowOffsetY = 3;
-      ctx.fillText(spec.t, W / 2, ty);
-      ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
-      if (spec.sub) {
-        ctx.font = '700 19px "Pretendard","Noto Sans CJK KR",sans-serif'; ctx.globalAlpha = 0.92; ctx.fillStyle = spec.fg;
-        ctx.fillText(spec.sub, W / 2, H * 0.82); ctx.globalAlpha = 1;
-      }
-      return cvTex(c, true);
+    // ---- v4 SIGN BOARD CANVAS (1024×256, style-aware layouts, generous padding, auto-fit) ----
+    const KF = '"Black Han Sans","Noto Sans CJK KR",sans-serif';
+    const SF = '"Noto Serif CJK KR","Noto Sans CJK KR",serif';
+    const AF = '"Pretendard","Noto Sans CJK KR","Noto Sans",sans-serif';
+    function fitFont(ctx, text, size, maxW, family, weight) {
+      let fs = size; const fam = family || KF, wt = weight || '900';
+      ctx.font = wt + ' ' + fs + 'px ' + fam;
+      const tw = ctx.measureText(text).width;
+      if (tw > maxW) { fs = Math.max(10, Math.floor(fs * maxW / tw)); ctx.font = wt + ' ' + fs + 'px ' + fam; }
+      return fs;
+    }
+    function rrect(ctx, x, y, w, h, r) {
+      r = Math.min(r, w / 2, h / 2);
+      ctx.beginPath();
+      ctx.moveTo(x + r, y); ctx.lineTo(x + w - r, y); ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+      ctx.lineTo(x + w, y + h - r); ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+      ctx.lineTo(x + r, y + h); ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+      ctx.lineTo(x, y + r); ctx.quadraticCurveTo(x, y, x + r, y); ctx.closePath();
+    }
+    function spacedText(ctx, text, cx, cy, gap) {
+      const chars = text.split(''); let total = 0; const ws = [];
+      for (const ch of chars) { const w = ctx.measureText(ch).width; ws.push(w); total += w; }
+      total += gap * Math.max(0, chars.length - 1);
+      let x = cx - total / 2; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+      chars.forEach((ch, i) => { ctx.fillText(ch, x, cy); x += ws[i] + gap; });
     }
 
-    // ---- vertical neon blade sign ----
-    function makeVSign(text, hue) {
-      const W = 128, H = 384;
+    function makeVBoard(spec) {
+      const W = 1024, H = 256;
       const c = makeCv(W, H), ctx = c.getContext('2d');
-      const g = ctx.createLinearGradient(0, 0, 0, H);
-      g.addColorStop(0, 'hsl(' + hue + ',100%,74%)'); g.addColorStop(0.5, 'hsl(' + hue + ',95%,58%)'); g.addColorStop(1, 'hsl(' + hue + ',92%,44%)');
-      ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
-      const band = ctx.createLinearGradient(0, 0, W, 0);
-      band.addColorStop(0, 'rgba(255,255,255,0)'); band.addColorStop(0.5, 'rgba(255,255,255,0.26)'); band.addColorStop(1, 'rgba(255,255,255,0)');
-      ctx.fillStyle = band; ctx.fillRect(0, 0, W, H);
-      ctx.strokeStyle = 'hsl(' + hue + ',80%,16%)'; ctx.lineWidth = 10; ctx.strokeRect(5, 5, W - 10, H - 10);
-      ctx.strokeStyle = 'rgba(255,255,255,0.85)'; ctx.shadowColor = '#ffffff'; ctx.shadowBlur = 8; ctx.lineWidth = 2.5;
-      ctx.strokeRect(12, 12, W - 24, H - 24); ctx.shadowBlur = 0;
-      const chars = text.split('');
-      const fs = Math.min(84, (H - 70) / chars.length - 8);
-      ctx.font = '900 ' + fs + 'px "Black Han Sans","Noto Sans CJK KR",sans-serif';
-      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      const dark = (hue > 38 && hue < 72) ? '#1a1206' : '#120a10';
-      chars.forEach((ch, i) => {
-        const cy = (H / (chars.length + 0.2)) * (i + 0.6);
-        ctx.shadowColor = 'rgba(0,0,0,0.45)'; ctx.shadowBlur = 4; ctx.shadowOffsetY = 3;
-        ctx.fillStyle = dark; ctx.fillText(ch, W / 2, cy);
+      const style = spec.style || 'retail';
+      const t = spec.t, sub = spec.sub || '';
+      if (style === 'mart') {
+        // 편의점: green / white / purple 3-colour stripes + white centre panel + 24H badge
+        ctx.fillStyle = '#0e6b55'; ctx.fillRect(0, 0, W, H);
+        const bands = [[0, 66, '#1f9a5a'], [66, 32, '#f5f7f2'], [98, 60, '#6a4fc6'], [158, 32, '#f5f7f2'], [190, 66, '#1f9a5a']];
+        for (const b of bands) { ctx.fillStyle = b[2]; ctx.fillRect(0, b[0], W, b[1]); }
+        const sh = ctx.createLinearGradient(0, 0, 0, H);
+        sh.addColorStop(0, 'rgba(255,255,255,0.28)'); sh.addColorStop(0.45, 'rgba(255,255,255,0.02)'); sh.addColorStop(1, 'rgba(0,0,0,0.22)');
+        ctx.fillStyle = sh; ctx.fillRect(0, 0, W, H);
+        rrect(ctx, 286, 20, 452, 216, 12); ctx.fillStyle = '#f8faf6'; ctx.fill();
+        ctx.lineWidth = 6; ctx.strokeStyle = '#0e6b55'; ctx.stroke();
+        ctx.fillStyle = '#15804a'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        fitFont(ctx, t, 132, 392, KF, '900'); ctx.fillText(t, 512, 110);
+        ctx.fillStyle = '#2f7a5c'; ctx.font = '700 26px ' + AF; spacedText(ctx, sub, 512, 200, 2);
+        rrect(ctx, 806, 42, 150, 72, 10); ctx.fillStyle = '#1a8a54'; ctx.fill();
+        ctx.strokeStyle = '#f5f7f2'; ctx.lineWidth = 4; ctx.stroke();
+        ctx.fillStyle = '#ffffff'; ctx.font = '900 52px ' + KF; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('24H', 881, 80);
+        ctx.fillStyle = 'rgba(255,255,255,0.94)'; ctx.font = '800 26px ' + AF; ctx.fillText('OPEN', 881, 152);
+        ctx.fillStyle = 'rgba(255,255,255,0.82)'; ctx.font = '800 20px ' + AF; ctx.fillText('연중무휴', 881, 187);
+      } else if (style === 'wood') {
+        // 고기집 / 갈비 / 감자탕: dark wood planks + gold-cream serif lettering + red seal stamp
+        const bg = ctx.createLinearGradient(0, 0, 0, H);
+        bg.addColorStop(0, '#3a2616'); bg.addColorStop(0.5, '#24170d'); bg.addColorStop(1, '#180f08');
+        ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+        const r = rnd(311);
+        for (const py of [64, 128, 192]) { ctx.fillStyle = 'rgba(0,0,0,0.38)'; ctx.fillRect(0, py - 2, W, 4); ctx.fillStyle = 'rgba(255,220,170,0.06)'; ctx.fillRect(0, py + 2, W, 2); }
+        ctx.lineWidth = 2;
+        for (let i = 0; i < 46; i++) {
+          ctx.strokeStyle = 'rgba(' + (r() > 0.5 ? '255,214,160' : '0,0,0') + ',' + (0.05 + r() * 0.08).toFixed(2) + ')';
+          const y = r() * H, x = r() * W, l = 60 + r() * 220;
+          ctx.beginPath(); ctx.moveTo(x, y); ctx.bezierCurveTo(x + l * 0.3, y + (r() - 0.5) * 6, x + l * 0.7, y + (r() - 0.5) * 6, x + l, y); ctx.stroke();
+        }
+        // dark metal corner brackets + rivets
+        ctx.fillStyle = '#14161a';
+        for (const q of [[0, 0], [W - 74, 0], [0, H - 46], [W - 74, H - 46]]) ctx.fillRect(q[0], q[1], 74, 46);
+        for (const q of [[0, 0], [W - 46, 0], [0, H - 74], [W - 46, H - 74]]) ctx.fillRect(q[0], q[1], 46, 74);
+        ctx.fillStyle = '#3a4048';
+        for (const q of [[26, 26], [W - 26, 26], [26, H - 26], [W - 26, H - 26]]) { ctx.beginPath(); ctx.arc(q[0], q[1], 6, 0, 6.3); ctx.fill(); }
+        ctx.strokeStyle = 'rgba(226,190,130,0.42)'; ctx.lineWidth = 3; ctx.strokeRect(26, 22, W - 52, H - 44);
+        // red seal
+        const seal = spec.seal || '정';
+        ctx.save(); ctx.translate(96, 176); ctx.rotate(-0.07);
+        rrect(ctx, -44, -44, 88, 88, 8); ctx.fillStyle = '#b3221c'; ctx.fill();
+        ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(255,236,214,0.85)'; rrect(ctx, -36, -36, 72, 72, 5); ctx.stroke();
+        ctx.fillStyle = '#ffe9cf'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        if (seal.length > 1) {
+          fitFont(ctx, seal, 36, 60, SF, '900'); ctx.fillText(seal[0], 0, -19); ctx.fillText(seal[1], 0, 19);
+        } else { fitFont(ctx, seal, 52, 60, SF, '900'); ctx.fillText(seal, 0, 2); }
+        ctx.restore();
+        // title (serif, gold-cream gradient)
+        const tg = ctx.createLinearGradient(0, 26, 0, 160);
+        tg.addColorStop(0, '#fbf0d2'); tg.addColorStop(0.55, spec.fg || '#f0d9a8'); tg.addColorStop(1, '#d2a660');
+        ctx.fillStyle = tg; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.shadowColor = 'rgba(0,0,0,0.6)'; ctx.shadowBlur = 6; ctx.shadowOffsetY = 4;
+        fitFont(ctx, t, 124, 690, SF, '900'); ctx.fillText(t, 560, 104);
         ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
-        ctx.lineWidth = 2.5; ctx.strokeStyle = 'rgba(255,255,255,0.55)'; ctx.strokeText(ch, W / 2, cy);
-      });
-      return cvTex(c, true);
+        ctx.fillStyle = 'rgba(236,206,152,0.92)'; ctx.font = '700 26px ' + AF; spacedText(ctx, sub, 560, 204, 3);
+      } else if (style === 'cafe') {
+        // 카페 / 베이커리 / 커피: cream board + bronze frame + serif + letterspaced English sub
+        if (spec.dark) {
+          const bg = ctx.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, '#33241a'); bg.addColorStop(1, '#1c130d'); ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+          ctx.strokeStyle = '#b08a56'; ctx.lineWidth = 14; ctx.strokeRect(9, 9, W - 18, H - 18);
+          ctx.strokeStyle = 'rgba(176,138,86,0.6)'; ctx.lineWidth = 4; ctx.strokeRect(30, 30, W - 60, H - 60);
+          ctx.fillStyle = '#f3e3c6'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+          fitFont(ctx, t, 118, 700, SF, '800'); ctx.fillText(t, 512, 100);
+          ctx.strokeStyle = 'rgba(200,168,118,0.65)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(392, 164); ctx.lineTo(632, 164); ctx.stroke();
+          ctx.fillStyle = '#c9a877'; ctx.font = '600 27px ' + AF; spacedText(ctx, sub, 512, 198, 5);
+        } else {
+          const bg = ctx.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, '#f8f1e0'); bg.addColorStop(0.6, '#f1e6cd'); bg.addColorStop(1, '#e7d8b8'); ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+          ctx.fillStyle = 'rgba(120,90,56,0.045)'; for (let i = 0; i < 14; i++) ctx.fillRect(0, i * 20 + 4, W, 2);
+          ctx.strokeStyle = '#6f5332'; ctx.lineWidth = 16; ctx.strokeRect(8, 8, W - 16, H - 16);
+          ctx.strokeStyle = '#b89462'; ctx.lineWidth = 5; ctx.strokeRect(24, 24, W - 48, H - 48);
+          ctx.strokeStyle = 'rgba(90,66,38,0.55)'; ctx.lineWidth = 2; ctx.strokeRect(34, 34, W - 68, H - 68);
+          ctx.fillStyle = '#6f5332'; for (const q of [[24, 24], [W - 24, 24], [24, H - 24], [W - 24, H - 24]]) { ctx.beginPath(); ctx.arc(q[0], q[1], 8, 0, 6.3); ctx.fill(); }
+          ctx.fillStyle = '#4a3524'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+          fitFont(ctx, t, 114, 750, SF, '800'); ctx.fillText(t, 512, 98);
+          ctx.strokeStyle = 'rgba(122,95,69,0.7)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(392, 164); ctx.lineTo(632, 164); ctx.stroke();
+          ctx.fillStyle = '#7a5f45'; ctx.font = '600 27px ' + AF; spacedText(ctx, sub, 512, 198, 5);
+          for (const dx of [-196, 196]) { ctx.beginPath(); ctx.arc(512 + dx, 198, 4, 0, 6.3); ctx.fill(); }
+        }
+      } else if (style === 'neon') {
+        // 노래방 / 호프: dark acrylic + double neon border + glowing lettering
+        const hue = spec.hue === undefined ? 312 : spec.hue, hue2 = spec.hue2 === undefined ? 186 : spec.hue2;
+        ctx.fillStyle = '#080a12'; ctx.fillRect(0, 0, W, H);
+        const gl = ctx.createLinearGradient(0, 0, W, H); gl.addColorStop(0, 'rgba(30,36,70,0.75)'); gl.addColorStop(0.5, 'rgba(10,12,24,0.6)'); gl.addColorStop(1, 'rgba(26,18,48,0.7)');
+        ctx.fillStyle = gl; ctx.fillRect(0, 0, W, H);
+        ctx.strokeStyle = '#2a2f3a'; ctx.lineWidth = 14; rrect(ctx, 8, 8, W - 16, H - 16, 18); ctx.stroke();
+        ctx.strokeStyle = 'rgba(255,255,255,0.10)'; ctx.lineWidth = 3; rrect(ctx, 18, 18, W - 36, H - 36, 12); ctx.stroke();
+        ctx.save();
+        ctx.shadowColor = 'hsl(' + hue + ',100%,62%)'; ctx.shadowBlur = 26;
+        ctx.strokeStyle = 'hsl(' + hue + ',100%,68%)'; ctx.lineWidth = 9; rrect(ctx, 34, 34, W - 68, H - 68, 30); ctx.stroke();
+        ctx.shadowBlur = 14; ctx.strokeStyle = 'hsl(' + hue2 + ',100%,62%)'; ctx.lineWidth = 5; rrect(ctx, 48, 48, W - 96, H - 96, 22); ctx.stroke();
+        ctx.restore();
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        const tx = spec.badge ? 470 : 512;
+        fitFont(ctx, t, 118, spec.badge ? 640 : 780, KF, '900');
+        ctx.save();
+        ctx.shadowColor = 'hsl(' + hue + ',100%,60%)'; ctx.shadowBlur = 30;
+        ctx.lineWidth = 6; ctx.strokeStyle = 'hsl(' + hue + ',100%,80%)'; ctx.strokeText(t, tx, 116);
+        ctx.shadowBlur = 8; ctx.fillStyle = '#fff2ff'; ctx.fillText(t, tx, 116);
+        ctx.restore();
+        if (spec.badge) {
+          ctx.save(); ctx.shadowColor = 'hsl(' + hue2 + ',100%,60%)'; ctx.shadowBlur = 18;
+          ctx.strokeStyle = 'hsl(' + hue2 + ',100%,66%)'; ctx.lineWidth = 4; rrect(ctx, 820, 164, 132, 54, 12); ctx.stroke();
+          ctx.fillStyle = 'hsl(' + hue2 + ',100%,82%)'; ctx.font = '900 32px ' + KF; ctx.fillText(spec.badge, 886, 192); ctx.restore();
+        } else if (sub) {
+          ctx.fillStyle = 'hsl(' + hue2 + ',90%,76%)'; ctx.font = '700 23px ' + AF; spacedText(ctx, sub, 512, 204, 3);
+        }
+      } else if (style === 'pc') {
+        // PC방: diagonal cyan/blue slashes + metallic italic type
+        ctx.fillStyle = '#0a1322'; ctx.fillRect(0, 0, W, H);
+        const slash = (x0, w, col) => { ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(x0, H); ctx.lineTo(x0 + 130, 0); ctx.lineTo(x0 + 130 + w, 0); ctx.lineTo(x0 + w, H); ctx.closePath(); ctx.fill(); };
+        slash(-90, 150, '#1558c8'); slash(40, 60, '#1fb6ec'); slash(118, 26, '#7fe6ff');
+        slash(840, 150, '#1558c8'); slash(770, 60, '#1fb6ec'); slash(730, 26, '#7fe6ff');
+        ctx.strokeStyle = 'rgba(120,220,255,0.35)'; ctx.lineWidth = 3;
+        for (let i = 0; i < 6; i++) { ctx.beginPath(); ctx.moveTo(300 + i * 80, H); ctx.lineTo(330 + i * 80, H - 46); ctx.stroke(); }
+        ctx.strokeStyle = '#39424f'; ctx.lineWidth = 14; ctx.strokeRect(7, 7, W - 14, H - 14);
+        ctx.strokeStyle = 'rgba(255,255,255,0.12)'; ctx.lineWidth = 3; ctx.strokeRect(18, 18, W - 36, H - 36);
+        ctx.save(); ctx.translate(512, 108); ctx.transform(1, 0, -0.18, 1, 0, 0);
+        fitFont(ctx, t, 148, 500, KF, '900'); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        const mg = ctx.createLinearGradient(0, -80, 0, 80); mg.addColorStop(0, '#ffffff'); mg.addColorStop(0.45, '#cfe8ff'); mg.addColorStop(0.55, '#7bb6e8'); mg.addColorStop(1, '#3a78b8');
+        ctx.lineWidth = 12; ctx.strokeStyle = '#04101e'; ctx.lineJoin = 'round'; ctx.strokeText(t, 0, 0);
+        ctx.fillStyle = mg; ctx.fillText(t, 0, 0);
+        ctx.restore();
+        ctx.fillStyle = '#45d8ff'; ctx.font = '800 27px ' + AF; spacedText(ctx, sub, 512, 208, 3);
+      } else if (style === 'pharm') {
+        // 약국: white backlit panel + green cross mark
+        ctx.fillStyle = '#f4f8f5'; ctx.fillRect(0, 0, W, H);
+        const sh = ctx.createLinearGradient(0, 0, 0, H); sh.addColorStop(0, 'rgba(255,255,255,0.9)'); sh.addColorStop(0.6, 'rgba(225,240,232,0.35)'); sh.addColorStop(1, 'rgba(180,210,196,0.35)'); ctx.fillStyle = sh; ctx.fillRect(0, 0, W, H);
+        ctx.strokeStyle = '#2f8f62'; ctx.lineWidth = 12; ctx.strokeRect(8, 8, W - 16, H - 16);
+        ctx.strokeStyle = 'rgba(47,143,98,0.45)'; ctx.lineWidth = 3; ctx.strokeRect(24, 24, W - 48, H - 48);
+        const gx = 150, gy = 128;
+        ctx.fillStyle = '#19a35b'; rrect(ctx, gx - 34, gy - 92, 68, 184, 14); ctx.fill(); rrect(ctx, gx - 92, gy - 34, 184, 68, 14); ctx.fill();
+        ctx.fillStyle = 'rgba(255,255,255,0.22)'; rrect(ctx, gx - 28, gy - 86, 18, 172, 8); ctx.fill();
+        ctx.fillStyle = '#0f7a45'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        fitFont(ctx, t, 146, 480, KF, '900'); ctx.fillText(t, 620, 108);
+        ctx.fillStyle = '#2f8f62'; ctx.font = '700 29px ' + AF; spacedText(ctx, sub, 620, 206, 6);
+      } else if (style === 'subway') {
+        const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#1f6ac8'); g.addColorStop(1, '#0f4394'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+        ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 8; ctx.strokeRect(8, 8, W - 16, H - 16);
+        ctx.fillStyle = '#f2c21c'; rrect(ctx, 30, 34, 130, 84, 12); ctx.fill();
+        ctx.fillStyle = '#0a2f66'; ctx.font = '900 44px ' + KF; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('8·9', 95, 78);
+        ctx.fillStyle = '#ffffff'; fitFont(ctx, t, 80, 790, KF, '900'); ctx.fillText(t, 560, 90);
+        ctx.fillStyle = 'rgba(220,236,255,0.95)'; ctx.font = '700 27px ' + AF; spacedText(ctx, sub, 560, 184, 2);
+        for (let i = 0; i < 4; i++) { ctx.beginPath(); ctx.fillStyle = i === 0 ? '#f2c21c' : 'rgba(255,255,255,0.8)'; ctx.arc(66 + i * 26, 190, 7, 0, 6.3); ctx.fill(); }
+      } else {
+        // retail / flat colour boards with an industry icon medal
+        const bg = spec.bg || ['#2d7dd6', '#1a4f9a'], fg = spec.fg || '#ffffff';
+        const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, bg[0]); g.addColorStop(1, bg[1]); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+        ctx.fillStyle = 'rgba(255,255,255,0.14)'; ctx.beginPath(); ctx.moveTo(W, 0); ctx.lineTo(W - 150, 0); ctx.lineTo(W - 40, H); ctx.lineTo(W, H); ctx.closePath(); ctx.fill();
+        const sh = ctx.createLinearGradient(0, 0, 0, H); sh.addColorStop(0, 'rgba(255,255,255,0.30)'); sh.addColorStop(0.4, 'rgba(255,255,255,0.04)'); sh.addColorStop(1, 'rgba(0,0,0,0.24)'); ctx.fillStyle = sh; ctx.fillRect(0, 0, W, H);
+        ctx.strokeStyle = 'rgba(255,255,255,0.82)'; ctx.lineWidth = 6; ctx.strokeRect(14, 14, W - 28, H - 28);
+        ctx.strokeStyle = 'rgba(0,0,0,0.35)'; ctx.lineWidth = 10; ctx.strokeRect(3, 3, W - 6, H - 6);
+        const ix = 136, iy = 128, ir = 64;
+        ctx.fillStyle = 'rgba(255,255,255,0.18)'; ctx.beginPath(); ctx.arc(ix, iy, ir, 0, 6.3); ctx.fill();
+        ctx.strokeStyle = 'rgba(255,255,255,0.75)'; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(ix, iy, ir, 0, 6.3); ctx.stroke();
+        ctx.fillStyle = fg; ctx.strokeStyle = fg; ctx.lineWidth = 9; ctx.lineCap = 'round';
+        const ic = spec.icon || 'box';
+        if (ic === 'box') { ctx.fillRect(ix - 32, iy - 26, 64, 54); ctx.fillStyle = bg[1]; ctx.fillRect(ix - 6, iy - 26, 12, 54); ctx.fillRect(ix - 32, iy - 4, 64, 10); }
+        else if (ic === 'arrow') { ctx.beginPath(); ctx.moveTo(ix - 32, iy - 12); ctx.lineTo(ix + 4, iy - 12); ctx.lineTo(ix + 4, iy - 28); ctx.lineTo(ix + 34, iy); ctx.lineTo(ix + 4, iy + 28); ctx.lineTo(ix + 4, iy + 12); ctx.lineTo(ix - 32, iy + 12); ctx.closePath(); ctx.fill(); }
+        else if (ic === 'scissors') { ctx.beginPath(); ctx.arc(ix - 20, iy + 22, 12, 0, 6.3); ctx.stroke(); ctx.beginPath(); ctx.arc(ix + 20, iy + 22, 12, 0, 6.3); ctx.stroke(); ctx.beginPath(); ctx.moveTo(ix - 10, iy + 10); ctx.lineTo(ix + 24, iy - 30); ctx.moveTo(ix + 10, iy + 10); ctx.lineTo(ix - 24, iy - 30); ctx.stroke(); }
+        else if (ic === 'ball') { ctx.beginPath(); ctx.arc(ix, iy, 34, 0, 6.3); ctx.fill(); ctx.fillStyle = bg[1]; ctx.font = '900 36px ' + AF; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('8', ix, iy + 2); }
+        else if (ic === 'house') { ctx.beginPath(); ctx.moveTo(ix, iy - 34); ctx.lineTo(ix + 38, iy - 2); ctx.lineTo(ix + 26, iy - 2); ctx.lineTo(ix + 26, iy + 30); ctx.lineTo(ix - 26, iy + 30); ctx.lineTo(ix - 26, iy - 2); ctx.lineTo(ix - 38, iy - 2); ctx.closePath(); ctx.fill(); ctx.fillStyle = bg[1]; ctx.fillRect(ix - 9, iy + 6, 18, 24); }
+        else if (ic === 'bowl') { ctx.beginPath(); ctx.arc(ix, iy + 2, 34, 0, Math.PI); ctx.fill(); ctx.beginPath(); ctx.moveTo(ix - 26, iy - 22); ctx.lineTo(ix + 18, iy - 34); ctx.moveTo(ix - 10, iy - 20); ctx.lineTo(ix - 24, iy - 36); ctx.stroke(); }
+        ctx.fillStyle = fg; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+        ctx.shadowColor = 'rgba(0,0,0,0.35)'; ctx.shadowBlur = 6; ctx.shadowOffsetY = 3;
+        fitFont(ctx, t, 122, 600, KF, '900'); ctx.fillText(t, 236, 104);
+        ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
+        ctx.globalAlpha = 0.94; ctx.font = '700 28px ' + AF; ctx.fillText(sub, 240, 202); ctx.globalAlpha = 1;
+      }
+      return c;   // canvas → packed into the shared sign atlas below
+    }
+
+    // ---- vertical blade sign canvas (256×768, style aware) ----
+    function makeVSign(text, hue, style) {
+      style = style || 'flat';
+      const W = 256, H = 768;
+      const c = makeCv(W, H), ctx = c.getContext('2d');
+      const chars = text.split('');
+      function glyphs(family, weight, maxFs, colFn, y0, y1) {
+        const step = (y1 - y0) / chars.length, fs = Math.min(maxFs, step * 0.84);
+        ctx.font = weight + ' ' + fs + 'px ' + family; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        chars.forEach((ch, i) => colFn(ch, W / 2, y0 + step * (i + 0.5), fs));
+      }
+      if (style === 'neon') {
+        const hue2 = (hue + 150) % 360;
+        ctx.fillStyle = '#070910'; ctx.fillRect(0, 0, W, H);
+        const gl = ctx.createLinearGradient(0, 0, W, H); gl.addColorStop(0, 'rgba(34,40,84,0.75)'); gl.addColorStop(1, 'rgba(24,14,50,0.7)'); ctx.fillStyle = gl; ctx.fillRect(0, 0, W, H);
+        ctx.strokeStyle = '#2c313c'; ctx.lineWidth = 12; rrect(ctx, 6, 6, W - 12, H - 12, 18); ctx.stroke();
+        ctx.save();
+        ctx.shadowColor = 'hsl(' + hue + ',100%,62%)'; ctx.shadowBlur = 20;
+        ctx.strokeStyle = 'hsl(' + hue + ',100%,68%)'; ctx.lineWidth = 8; rrect(ctx, 22, 22, W - 44, H - 44, 22); ctx.stroke();
+        ctx.shadowBlur = 10; ctx.strokeStyle = 'hsl(' + hue2 + ',100%,62%)'; ctx.lineWidth = 4; rrect(ctx, 36, 36, W - 72, H - 72, 16); ctx.stroke();
+        ctx.restore();
+        glyphs(KF, '900', 150, (ch, x, y) => {
+          ctx.save(); ctx.shadowColor = 'hsl(' + hue + ',100%,60%)'; ctx.shadowBlur = 22; ctx.lineWidth = 5; ctx.strokeStyle = 'hsl(' + hue + ',100%,80%)'; ctx.strokeText(ch, x, y);
+          ctx.shadowBlur = 6; ctx.fillStyle = '#fff0ff'; ctx.fillText(ch, x, y); ctx.restore();
+        }, 84, H - 164);
+        ctx.save(); ctx.shadowColor = 'hsl(' + hue2 + ',100%,60%)'; ctx.shadowBlur = 14;
+        ctx.strokeStyle = 'hsl(' + hue2 + ',100%,66%)'; ctx.lineWidth = 4; rrect(ctx, 62, H - 116, 132, 54, 12); ctx.stroke();
+        ctx.fillStyle = 'hsl(' + hue2 + ',100%,82%)'; ctx.font = '900 34px ' + KF; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('24H', W / 2, H - 87); ctx.restore();
+      } else if (style === 'wood') {
+        const bg = ctx.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, '#3a2616'); bg.addColorStop(0.5, '#24170d'); bg.addColorStop(1, '#180f08'); ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+        const r = rnd(hue * 7 + 3);
+        ctx.lineWidth = 2;
+        for (let i = 0; i < 26; i++) { ctx.strokeStyle = 'rgba(255,214,160,' + (0.04 + r() * 0.07).toFixed(2) + ')'; const x = r() * W, y = r() * H; ctx.beginPath(); ctx.moveTo(x, y); ctx.bezierCurveTo(x + 30, y + 40, x - 20, y + 120, x + 10, y + 180); ctx.stroke(); }
+        ctx.fillStyle = '#14161a'; for (const q of [[0, 0], [W - 60, 0], [0, H - 52], [W - 60, H - 52]]) ctx.fillRect(q[0], q[1], 60, 52);
+        ctx.strokeStyle = 'rgba(226,190,130,0.45)'; ctx.lineWidth = 3; ctx.strokeRect(20, 20, W - 40, H - 40);
+        const tg = ctx.createLinearGradient(0, 60, 0, H - 60); tg.addColorStop(0, '#fbf0d2'); tg.addColorStop(0.55, '#f0d9a8'); tg.addColorStop(1, '#d2a660');
+        glyphs(SF, '900', 158, (ch, x, y) => {
+          ctx.fillStyle = tg; ctx.shadowColor = 'rgba(0,0,0,0.6)'; ctx.shadowBlur = 5; ctx.shadowOffsetY = 4; ctx.fillText(ch, x, y); ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
+        }, 70, H - 200);
+        ctx.save(); ctx.translate(W / 2, H - 104); ctx.rotate(-0.05);
+        rrect(ctx, -42, -42, 84, 84, 8); ctx.fillStyle = '#b3221c'; ctx.fill();
+        ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(255,236,214,0.85)'; rrect(ctx, -34, -34, 68, 68, 5); ctx.stroke();
+        ctx.fillStyle = '#ffe9cf'; ctx.font = '900 46px ' + SF; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('맛', 0, 2);
+        ctx.restore();
+      } else if (style === 'cafe') {
+        const bg = ctx.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, '#f8f1e0'); bg.addColorStop(0.6, '#f1e6cd'); bg.addColorStop(1, '#e7d8b8'); ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+        ctx.strokeStyle = '#6f5332'; ctx.lineWidth = 14; ctx.strokeRect(7, 7, W - 14, H - 14);
+        ctx.strokeStyle = '#b89462'; ctx.lineWidth = 4; ctx.strokeRect(24, 24, W - 48, H - 48);
+        glyphs(SF, '800', 150, (ch, x, y) => { ctx.fillStyle = '#4a3524'; ctx.fillText(ch, x, y); }, 70, H - 150);
+        ctx.strokeStyle = 'rgba(122,95,69,0.7)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(74, H - 122); ctx.lineTo(W - 74, H - 122); ctx.stroke();
+        ctx.fillStyle = '#7a5f45'; ctx.font = '600 24px ' + AF; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('C A F E', W / 2, H - 84);
+      } else if (style === 'pharm') {
+        ctx.fillStyle = '#f4f8f5'; ctx.fillRect(0, 0, W, H);
+        ctx.strokeStyle = '#2f8f62'; ctx.lineWidth = 12; ctx.strokeRect(8, 8, W - 16, H - 16);
+        ctx.fillStyle = '#19a35b'; rrect(ctx, W / 2 - 18, 42, 36, 96, 8); ctx.fill(); rrect(ctx, W / 2 - 48, 72, 96, 36, 8); ctx.fill();
+        glyphs(KF, '900', 150, (ch, x, y) => { ctx.fillStyle = '#0f7a45'; ctx.fillText(ch, x, y); }, 150, H - 90);
+      } else if (style === 'mart') {
+        ctx.fillStyle = '#0e6b55'; ctx.fillRect(0, 0, W, H);
+        const bands = [[0, 180, '#1f9a5a'], [180, 96, '#f5f7f2'], [276, 180, '#6a4fc6'], [456, 96, '#f5f7f2'], [552, 216, '#1f9a5a']];
+        for (const b of bands) { ctx.fillStyle = b[2]; ctx.fillRect(0, b[0], W, b[1]); }
+        rrect(ctx, 26, 26, W - 52, H - 52, 10); ctx.fillStyle = '#f8faf6'; ctx.fill();
+        ctx.lineWidth = 6; ctx.strokeStyle = '#0e6b55'; ctx.stroke();
+        glyphs(KF, '900', 150, (ch, x, y) => { ctx.fillStyle = '#15804a'; ctx.fillText(ch, x, y); }, 60, H - 70);
+      } else {
+        // flat neon-colour sign
+        const g = ctx.createLinearGradient(0, 0, 0, H);
+        g.addColorStop(0, 'hsl(' + hue + ',100%,72%)'); g.addColorStop(0.5, 'hsl(' + hue + ',96%,58%)'); g.addColorStop(1, 'hsl(' + hue + ',92%,44%)');
+        ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+        const band = ctx.createLinearGradient(0, 0, W, 0); band.addColorStop(0, 'rgba(255,255,255,0)'); band.addColorStop(0.5, 'rgba(255,255,255,0.26)'); band.addColorStop(1, 'rgba(255,255,255,0)');
+        ctx.fillStyle = band; ctx.fillRect(0, 0, W, H);
+        ctx.strokeStyle = 'hsl(' + hue + ',80%,16%)'; ctx.lineWidth = 12; ctx.strokeRect(6, 6, W - 12, H - 12);
+        ctx.strokeStyle = 'rgba(255,255,255,0.85)'; ctx.shadowColor = '#ffffff'; ctx.shadowBlur = 8; ctx.lineWidth = 2.5; ctx.strokeRect(16, 16, W - 32, H - 32); ctx.shadowBlur = 0;
+        const dark = (hue > 38 && hue < 72) ? '#1a1206' : '#120a10';
+        glyphs(KF, '900', 152, (ch, x, y) => {
+          ctx.shadowColor = 'rgba(0,0,0,0.45)'; ctx.shadowBlur = 4; ctx.shadowOffsetY = 3; ctx.fillStyle = dark; ctx.fillText(ch, x, y);
+          ctx.shadowBlur = 0; ctx.shadowOffsetY = 0; ctx.lineWidth = 2.5; ctx.strokeStyle = 'rgba(255,255,255,0.55)'; ctx.strokeText(ch, x, y);
+        }, 74, H - 84);
+      }
+      return c;   // canvas → packed into the shared sign atlas below
     }
 
     // ---- yellow / black hazard stripes ----
@@ -408,6 +634,61 @@
       return cvTex(c, true);
     }
 
+    // ---- flush cast-iron manhole lid (256×256, grid + rim + bolts) ----
+    function makeManholeTex() {
+      const S = 256, c = makeCv(S), ctx = c.getContext('2d');
+      const cx = S / 2, cy = S / 2;
+      ctx.fillStyle = '#1d2025'; ctx.fillRect(0, 0, S, S);
+      const g = ctx.createRadialGradient(cx - 30, cy - 40, 10, cx, cy, 128);
+      g.addColorStop(0, '#3a3f46'); g.addColorStop(0.55, '#262a30'); g.addColorStop(1, '#16181c');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(cx, cy, 126, 0, 6.3); ctx.fill();
+      // outer iron rim
+      ctx.strokeStyle = '#4d545d'; ctx.lineWidth = 14; ctx.beginPath(); ctx.arc(cx, cy, 116, 0, 6.3); ctx.stroke();
+      ctx.strokeStyle = '#0c0d10'; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(cx, cy, 104, 0, 6.3); ctx.stroke();
+      // inner grid pattern (clipped to lid)
+      ctx.save(); ctx.beginPath(); ctx.arc(cx, cy, 102, 0, 6.3); ctx.clip();
+      ctx.fillStyle = '#181b20'; ctx.fillRect(0, 0, S, S);
+      for (let i = -14; i <= 14; i++) {
+        const o = i * 16;
+        ctx.strokeStyle = (i & 1) ? 'rgba(96,104,114,0.85)' : 'rgba(30,34,40,0.9)';
+        ctx.lineWidth = (i & 1) ? 2.5 : 5;
+        ctx.beginPath(); ctx.moveTo(o, -20); ctx.lineTo(o + 60, S + 20); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(o, -20); ctx.lineTo(o - 60, S + 20); ctx.stroke();
+      }
+      // concentric relief rings
+      for (const r of [86, 62]) { ctx.strokeStyle = 'rgba(120,128,138,0.9)'; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(cx, cy, r, 0, 6.3); ctx.stroke(); ctx.strokeStyle = 'rgba(8,9,11,0.9)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(cx, cy, r - 5, 0, 6.3); ctx.stroke(); }
+      // centre hub
+      ctx.fillStyle = '#2c3138'; ctx.beginPath(); ctx.arc(cx, cy, 40, 0, 6.3); ctx.fill();
+      ctx.strokeStyle = '#6a727c'; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(cx, cy, 40, 0, 6.3); ctx.stroke();
+      ctx.fillStyle = '#181b20'; ctx.fillRect(cx - 15, cy - 6, 30, 12); ctx.fillRect(cx - 6, cy - 15, 12, 30);
+      ctx.fillStyle = 'rgba(190,198,208,0.7)'; ctx.font = '700 17px ' + AF; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('수원시 상수도', cx, cy + 70);
+      ctx.restore();
+      // bolts around rim
+      for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4 + 0.2; ctx.fillStyle = '#0b0c0e'; ctx.beginPath(); ctx.arc(cx + Math.cos(a) * 116, cy + Math.sin(a) * 116, 6, 0, 6.3); ctx.fill(); ctx.fillStyle = '#6b737d'; ctx.beginPath(); ctx.arc(cx + Math.cos(a) * 116 - 1.5, cy + Math.sin(a) * 116 - 1.5, 2.5, 0, 6.3); ctx.fill(); }
+      const t = cvTex(c, true); return t;
+    }
+
+    // ---- clean Nahye-seok arch name band (no clipped / overlapping glyphs) ----
+    function makeArchSignV4() {
+      const W = 1024, H = 192, c = makeCv(W, H), ctx = c.getContext('2d');
+      const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#3a3530'); g.addColorStop(0.5, '#292521'); g.addColorStop(1, '#191613');
+      ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+      const r = rnd(17);
+      for (let i = 0; i < 26; i++) { ctx.fillStyle = i % 2 ? 'rgba(255,255,255,0.035)' : 'rgba(0,0,0,0.09)'; ctx.fillRect(r() * W, r() * H, 40 + r() * 130, 12 + r() * 26); }
+      ctx.strokeStyle = '#5a5148'; ctx.lineWidth = 10; ctx.strokeRect(7, 7, W - 14, H - 14);
+      ctx.strokeStyle = '#15120f'; ctx.lineWidth = 3; ctx.strokeRect(18, 18, W - 36, H - 36);
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      // main lettering — kept inside 24..168 so nothing is clipped by the frame
+      fitFont(ctx, '나혜석거리', 84, 660, KF, '900');
+      ctx.shadowColor = '#ffe7b0'; ctx.shadowBlur = 22; ctx.fillStyle = '#ffeec4'; ctx.fillText('나혜석거리', W / 2, 82);
+      ctx.shadowColor = '#ffffff'; ctx.shadowBlur = 8; ctx.fillStyle = '#fffaf0'; ctx.fillText('나혜석거리', W / 2, 82);
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = '#4fe6da'; ctx.fillRect(W * 0.30, 146, W * 0.40, 5);
+      ctx.fillStyle = 'rgba(255,255,255,0.82)'; ctx.font = '700 22px ' + AF; spacedText(ctx, 'NAHYE-SEOK STREET', W / 2, 166, 6);
+      return cvTex(c, true);
+    }
+
     // ================================================================ BUILD THE v3 TEXTURE SET
     const V = {};
     V.duskSky = makeDuskSky();
@@ -421,44 +702,66 @@
     V.tactile = makeTactileTex();
     V.glow = makeGlowTex();
     V.pool = makePoolTex();
+    V.manhole = makeManholeTex();
+    V.archSign = makeArchSignV4();
     V.shop = {
       warm: makeShopLitTex(11, 'warm'), warm2: makeShopLitTex(29, 'warm'), cool: makeShopLitTex(43, 'cool'),
       pink: makeShopLitTex(57, 'pink'), green: makeShopLitTex(71, 'green')
     };
-    V.boards = {
-      pocha: makeVBoard({ t: '수원포차', bg: ['#ff8a1e', '#d95a0a'], fg: '#1e0e04', sub: 'SUWON POCHA · 포장마차', neon: '#ffe0a8' }),
-      box: makeVBoard({ t: '인계동 박스', bg: ['#ffd23c', '#f0a81c'], fg: '#221604', sub: 'INGYE BOX · 상가', neon: '#fff4c0' }),
-      gogi: makeVBoard({ t: '인계동 고기집', bg: ['#fff4e0', '#f4dfb8'], fg: '#c02016', sub: 'KOREAN BBQ · 숯불구이', neon: '#ff9a7a' }),
-      galbi: makeVBoard({ t: '수원갈비', bg: ['#d92b20', '#a81a14'], fg: '#fff2dd', sub: 'SUWON GALBI · 왕갈비', neon: '#ffb09a' }),
-      gamja: makeVBoard({ t: '24시 감자탕', bg: ['#ffbf2e', '#e08a10'], fg: '#241404', sub: '24H GAMJATANG', neon: '#ffe9b0' }),
-      pc: makeVBoard({ t: 'PC방', bg: ['#1f5fd0', '#123f96'], fg: '#ffffff', sub: '24H PC ZONE', neon: '#9fc4ff' }),
-      beer: makeVBoard({ t: '인계동 맥주', bg: ['#ff9420', '#e06710'], fg: '#ffffff', sub: 'INGYE BEER · 호프', neon: '#ffd69a' }),
-      mart: makeVBoard({ t: '편의점', bg: ['#12b0a6', '#0b827a'], fg: '#ffffff', sub: '24H CONVENIENCE', neon: '#9af0e8' }),
-      karaoke: makeVBoard({ t: '노래방', bg: ['#b02ed4', '#7d18a6'], fg: '#ffffff', sub: 'KARAOKE · 코인노래', neon: '#e6a8ff' }),
-      bakery: makeVBoard({ t: '골목 베이커리', bg: ['#f4cf8e', '#d9a75c'], fg: '#43260c', sub: 'BAKERY · 매일 굽는 빵', neon: '#fff0d0' }),
-      cafe: makeVBoard({ t: '나혜석 카페', bg: ['#ffc24a', '#e0902a'], fg: '#35180a', sub: 'NAHYE CAFE', neon: '#ffe4b0' }),
-      chicken: makeVBoard({ t: '치킨', bg: ['#ff8a1e', '#d9530a'], fg: '#2a1206', sub: 'FRIED CHICKEN', neon: '#ffd0a0' }),
-      hof: makeVBoard({ t: '호프 & 치킨', bg: ['#ffb020', '#e07a10'], fg: '#2a1204', sub: 'HOF & CHICKEN', neon: '#ffe0a0' }),
-      danggu: makeVBoard({ t: '당구장', bg: ['#129a6a', '#0b6e4c'], fg: '#ffffff', sub: 'BILLIARDS', neon: '#9af0d0' }),
-      delivery: makeVBoard({ t: '배달 전문', bg: ['#19a0b8', '#0f7387'], fg: '#ffffff', sub: 'DELIVERY', neon: '#a0ecff' }),
-      pharmacy: makeVBoard({ t: '약국', bg: ['#22b062', '#158a48'], fg: '#ffffff', sub: 'PHARMACY', neon: '#a8ffc8' }),
-      hair: makeVBoard({ t: '미용실', bg: ['#e060b0', '#b03286'], fg: '#ffffff', sub: 'HAIR SALON', neon: '#ffc0e8' }),
-      estate: makeVBoard({ t: '부동산', bg: ['#2a7ad0', '#1c54a0'], fg: '#ffffff', sub: 'REALTY', neon: '#a8ccff' }),
-      coffee: makeVBoard({ t: '커피', bg: ['#f0a05a', '#c06a30'], fg: '#2a1408', sub: 'COFFEE', neon: '#ffe0c0' }),
-      bunsik: makeVBoard({ t: '분식', bg: ['#e84a6a', '#b02448'], fg: '#ffffff', sub: 'SNACK · 떡볶이', neon: '#ffb0c0' }),
-      subway: makeVBoard({ t: '수원시청역 8·9번 출구', bg: ['#1560c4', '#0b3f8c'], fg: '#ffffff', sub: '수원시청역 Suwon City Hall Stn. · Exit 8·9', neon: '#9fc8ff', wide: true }),
-      subwayS: makeVBoard({ t: '수원시청역 8·9번 출구', bg: ['#1560c4', '#0b3f8c'], fg: '#ffffff', sub: 'EXIT 8 · 9', neon: '#9fc8ff' })
+    // ---- v4 sign atlases: every horizontal board / vertical blade shares ONE texture + ONE material
+    //      (keeps the whole sign system at 2 draw calls instead of ~55 while allowing per-sign layouts)
+    function packAtlas(cells, cols, cw, ch) {
+      const rows = Math.ceil(cells.length / cols);
+      const W = cols * cw, H = rows * ch;
+      const c = makeCv(W, H), ctx = c.getContext('2d');
+      ctx.fillStyle = '#000000'; ctx.fillRect(0, 0, W, H);
+      const uv = {};
+      cells.forEach((it, i) => {
+        const col = i % cols, row = Math.floor(i / cols);
+        ctx.drawImage(it.canvas, col * cw, row * ch, cw, ch);
+        uv[it.name] = { u0: (col * cw + 1) / W, u1: ((col + 1) * cw - 1) / W, v0: 1 - ((row + 1) * ch - 1) / H, v1: 1 - (row * ch + 1) / H };
+      });
+      const tex = cvTex(c, true);
+      return { tex, uv };
+    }
+    const boardSpecs = {
+      pocha: { style: 'wood', t: '수원포차', sub: 'SUWON POCHA · 포장마차', seal: '포', fg: '#ffe9c4' },
+      box: { style: 'retail', t: '인계동 박스', sub: 'INGYE BOX · 상가', bg: ['#ffd84a', '#f0a51c'], fg: '#231604', icon: 'box' },
+      gogi: { style: 'wood', t: '인계동 고기집', sub: 'KOREAN BBQ · 숯불구이', seal: '숯', fg: '#fff0d6' },
+      galbi: { style: 'wood', t: '수원갈비', sub: 'SUWON GALBI · 왕갈비', seal: '숙성', fg: '#f6e0b0' },
+      gamja: { style: 'wood', t: '24시 감자탕', sub: '24H GAMJATANG', seal: '24', fg: '#ffe6c2' },
+      pc: { style: 'pc', t: 'PC방', sub: 'PRO GAMING · 24H PC ZONE' },
+      beer: { style: 'neon', t: '인계동 맥주', sub: 'INGYE BEER · 호프', hue: 32, hue2: 190 },
+      mart: { style: 'mart', t: '편의점', sub: '24H CONVENIENCE' },
+      karaoke: { style: 'neon', t: '노래방', sub: 'KARAOKE · 코인노래', hue: 312, hue2: 186, badge: '24H' },
+      bakery: { style: 'cafe', t: '골목 베이커리', sub: 'BAKERY · 매일 굽는 빵' },
+      cafe: { style: 'cafe', t: '나혜석 카페', sub: 'COFFEE & BAKERY' },
+      chicken: { style: 'wood', t: '치킨', sub: 'FRIED CHICKEN · 바삭', seal: '바삭', fg: '#ffe2a8' },
+      hof: { style: 'neon', t: '호프 & 치킨', sub: 'HOF & CHICKEN', hue: 44, hue2: 130 },
+      danggu: { style: 'retail', t: '당구장', sub: 'BILLIARDS · 24H', bg: ['#128a5e', '#0a5f40'], fg: '#ffffff', icon: 'ball' },
+      delivery: { style: 'retail', t: '배달 전문', sub: 'FAST DELIVERY', bg: ['#18a8c0', '#0c6e84'], fg: '#ffffff', icon: 'arrow' },
+      pharmacy: { style: 'pharm', t: '약국', sub: 'PHARMACY' },
+      hair: { style: 'retail', t: '미용실', sub: 'HAIR SALON', bg: ['#e664b5', '#a82f80'], fg: '#ffffff', icon: 'scissors' },
+      estate: { style: 'retail', t: '부동산', sub: 'REALTY · 공인중개사', bg: ['#2d7dd6', '#1a4f9a'], fg: '#ffffff', icon: 'house' },
+      coffee: { style: 'cafe', t: '커피', sub: 'COFFEE TO GO', dark: true },
+      bunsik: { style: 'retail', t: '분식', sub: 'SNACK · 떡볶이', bg: ['#e94b6c', '#a81f44'], fg: '#ffffff', icon: 'bowl' },
+      subway: { style: 'subway', t: '수원시청역 8·9번 출구', sub: '수원시청역 Suwon City Hall Stn. · Exit 8·9' },
+      subwayS: { style: 'subway', t: '수원시청역 8·9번 출구', sub: 'EXIT 8 · 9' }
     };
-    V.signs = {
-      pocha: makeVSign('수원포차', 36), box: makeVSign('인계동박스', 48), gogi: makeVSign('고기집', 4),
-      galbi: makeVSign('수원갈비', 0), gamja: makeVSign('감자탕', 44), pc: makeVSign('PC방', 214),
-      beer: makeVSign('인계동맥주', 26), mart: makeVSign('편의점', 175), karaoke: makeVSign('노래방', 290),
-      bakery: makeVSign('베이커리', 32), cafe: makeVSign('카페', 322), hof: makeVSign('호프', 22),
-      danggu: makeVSign('당구장', 150), delivery: makeVSign('배달', 180), pharmacy: makeVSign('약국', 140),
-      hair: makeVSign('미용실', 304), estate: makeVSign('부동산', 205), coffee: makeVSign('커피', 20),
-      chicken: makeVSign('치킨', 28), bunsik: makeVSign('분식', 352), ingye: makeVSign('인계동', 196),
-      suwon: makeVSign('수원', 270)
-    };
+    const boardCells = Object.keys(boardSpecs).map(k => ({ name: k, canvas: makeVBoard(boardSpecs[k]) }));
+    V.boardAtlas = packAtlas(boardCells, 4, 768, 192);
+
+    const signDefs = [
+      ['pocha', '수원포차', 26, 'wood'], ['box', '인계동박스', 46, 'flat'], ['gogi', '고기집', 8, 'wood'],
+      ['galbi', '수원갈비', 0, 'wood'], ['gamja', '감자탕', 34, 'wood'], ['pc', 'PC방', 205, 'neon'],
+      ['beer', '인계동맥주', 30, 'neon'], ['mart', '편의점', 160, 'mart'], ['karaoke', '노래방', 305, 'neon'],
+      ['bakery', '베이커리', 38, 'cafe'], ['cafe', '카페', 32, 'cafe'], ['hof', '호프', 40, 'neon'],
+      ['danggu', '당구장', 150, 'flat'], ['delivery', '배달', 190, 'flat'], ['pharmacy', '약국', 145, 'pharm'],
+      ['hair', '미용실', 320, 'neon'], ['estate', '부동산', 212, 'flat'], ['coffee', '커피', 28, 'cafe'],
+      ['chicken', '치킨', 12, 'wood'], ['bunsik', '분식', 350, 'flat'], ['ingye', '인계동', 196, 'flat'],
+      ['suwon', '수원', 210, 'neon']
+    ];
+    V.signAtlas = packAtlas(signDefs.map(d => ({ name: d[0], canvas: makeVSign(d[1], d[2], d[3]) })), 6, 256, 768);
 
     // ================================================================ MATERIAL HELPERS
     function tmat(src, rx, ry, o) {
@@ -482,7 +785,8 @@
       matCache[key] = m; return m;
     }
     function glowMat(tex, intensity, extra) {
-      const key = 'g|' + tex.uuid + '|' + intensity + '|' + JSON.stringify(extra || {});
+      // intensity is bucketed so the same sign texture never spawns duplicate materials (keeps draw calls down)
+      const key = 'g|' + tex.uuid + '|' + (intensity >= 0.55 ? 'hi' : 'lo') + '|' + JSON.stringify(extra || {});
       if (matCache[key]) return matCache[key];
       const m = new THREE.MeshStandardMaterial(Object.assign({ map: tex, color: 0x5e5e5e, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: intensity * 1.22, roughness: 0.5, metalness: 0.04 }, extra || {}));
       matCache[key] = m; return m;
@@ -556,12 +860,38 @@
       awningNavy: new THREE.MeshStandardMaterial({ map: T.awnNavy, roughness: 0.85, side: THREE.DoubleSide }),
       awningOrange: new THREE.MeshStandardMaterial({ map: T.awnOrange, roughness: 0.85, side: THREE.DoubleSide }),
       parasol: flatMat(0xd8cfbc, 0.82, 0.0, { side: THREE.DoubleSide }),
-      bollard: new THREE.MeshStandardMaterial({ map: T.bollard, roughness: 0.6, metalness: 0.3, emissive: 0xffffff, emissiveMap: T.bollard, emissiveIntensity: 0.12 })
+      bollard: new THREE.MeshStandardMaterial({ map: T.bollard, roughness: 0.6, metalness: 0.3, emissive: 0xffffff, emissiveMap: T.bollard, emissiveIntensity: 0.12 }),
+      // v4 signage hardware (all merged by batchStatic → no extra draw calls)
+      signFrame: flatMat(0x1a1e25, 0.48, 0.55),
+      signFrame2: flatMat(0x2b313b, 0.4, 0.62),
+      manhole: new THREE.MeshStandardMaterial({ map: V.manhole, roughness: 0.58, metalness: 0.5, envMapIntensity: 0.35 }),
+      awningG: flatMat(0x1c9a5a, 0.78, 0.02),
+      awningW: flatMat(0xf4f2ea, 0.82, 0.0),
+      awningP: flatMat(0x6a4fc6, 0.76, 0.03),
+      truckGlass: new THREE.MeshStandardMaterial({ color: 0x0c151f, roughness: 0.12, metalness: 0.55, envMapIntensity: 1.5 })
     };
 
     // night facades
+    function atlasMat(tex, glow) {
+      const key = 'atlas|' + tex.uuid + '|' + glow;
+      if (matCache[key]) return matCache[key];
+      const m = new THREE.MeshStandardMaterial({ map: tex, color: new THREE.Color(0x707070), emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: glow, roughness: 0.55, metalness: 0.04, envMapIntensity: 0.3 });
+      matCache[key] = m; return m;
+    }
+    V.boardMat = atlasMat(V.boardAtlas.tex, 1.05);
+    V.signMat = atlasMat(V.signAtlas.tex, 1.25);
+    function atlasPanel(mat, uv, w, h, x, y, z, ry) {
+      const g = new THREE.PlaneGeometry(w, h);
+      const a = g.attributes.uv;
+      for (let i = 0; i < a.count; i++) a.setXY(i, uv.u0 + a.getX(i) * (uv.u1 - uv.u0), uv.v0 + a.getY(i) * (uv.v1 - uv.v0));
+      a.needsUpdate = true;
+      const m = new THREE.Mesh(g, mat); m.position.set(x, y, z); m.rotation.y = ry || 0; root.add(m); return m;
+    }
+
     const nightFac = {};
     function nightFacadeMat(style, rx, ry) {
+      // quantised tile counts so buildings share materials (keeps draw calls under budget)
+      rx = Math.max(0.5, Math.round(rx)); ry = Math.max(1, Math.round(ry));
       const key = 'nf|' + style + '|' + rx + '|' + ry;
       if (matCache[key]) return matCache[key];
       if (!nightFac[style]) nightFac[style] = makeNightFacade(style, 500 + Object.keys(nightFac).length * 17);
@@ -601,15 +931,79 @@
       const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
       m.position.set(x, y, z); m.rotation.y = ry || 0; root.add(m); return m;
     }
+
+    // ================================================================ CC0 v5 HERO PROPS (props-data.js .glb)
+    // 6 hero props (경찰차·탑차·배달 스쿠터·은행나무·자판기·유리 버스정류장) are swapped to real CC0 GLBs.
+    // The base64 GLB is parsed asynchronously (non-blocking): procedural geometry is skipped, the original
+    // collider is kept as-is, and the parsed model is dropped into propRoot (added to root AFTER batchStatic
+    // so the quantized int16 geometry never enters the float32 static merger).
+    const propRoot = new THREE.Group(); propRoot.name = 'cc0-props';
+    const propStats = { slots: (SL.PropData ? Object.keys(SL.PropData) : []), requested: [], loaded: {}, failed: {}, meshes: {} };
+    const propPromises = {};        // slot -> Promise
+    const propPlacements = {};      // slot -> [{x,y,z,ry,opt}]  (all instances of a slot are drawn with InstancedMesh → 1 draw call per material)
+    function addProp(slot, x, y, z, ry, opt) {
+      const PD = SL.PropData;
+      if (!PD || !PD[slot] || !THREE.GLTFLoader) return false;
+      propStats.requested.push(slot);
+      (propPlacements[slot] = propPlacements[slot] || []).push({ x: x, y: y || 0, z: z, ry: ry || 0, opt: opt || {} });
+      if (!propPromises[slot]) {
+        propPromises[slot] = new Promise((resolve) => {
+          let buf = null;
+          try {
+            const bin = atob(PD[slot]); const u8 = new Uint8Array(bin.length);
+            for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+            buf = u8.buffer;
+          } catch (e) { resolve(null); return; }
+          try {
+            new THREE.GLTFLoader().parse(buf, '', (gltf) => resolve(gltf.scene), (err) => { try { console.warn('SANDLINE prop glb parse failed: ' + slot, err); } catch (e) { } resolve(null); });
+          } catch (e) { resolve(null); }
+        }).then((tmpl) => {
+          if (!tmpl) { propStats.failed[slot] = propPlacements[slot].length; return false; }
+          buildPropInstances(slot, tmpl);
+          return true;
+        });
+      }
+      return true;
+    }
+    function buildPropInstances(slot, tmpl) {
+      const list = propPlacements[slot] || [];
+      if (!list.length) return;
+      const grp = new THREE.Group(); grp.name = 'cc0-' + slot; grp.userData.slot = slot; grp.userData.count = list.length;
+      tmpl.updateMatrixWorld(true);
+      const meshes = [];
+      tmpl.traverse((o) => { if (o.isMesh) meshes.push(o); });
+      for (const m of meshes) {
+        const ms = Array.isArray(m.material) ? m.material : [m.material];
+        for (const mat of ms) { if (mat && mat.isMeshStandardMaterial && SL.envCube && !mat.envMap) { mat.envMap = SL.envCube; mat.envMapIntensity = 0.45; mat.needsUpdate = true; } }
+      }
+      const pmats = list.map((pl) => {
+        const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(pl.opt.rx || 0, pl.ry, pl.opt.rz || 0, 'YXZ'));
+        const sc = pl.opt.scale;
+        const s = (typeof sc === 'number') ? new THREE.Vector3(sc, sc, sc) : (sc ? new THREE.Vector3(sc[0], sc[1], sc[2]) : new THREE.Vector3(1, 1, 1));
+        return new THREE.Matrix4().compose(new THREE.Vector3(pl.x, pl.y, pl.z), q, s);
+      });
+      const tmp = new THREE.Matrix4();
+      for (const m of meshes) {
+        const mat = m.material;
+        const im = new THREE.InstancedMesh(m.geometry, mat, list.length);
+        for (let i = 0; i < list.length; i++) { tmp.multiplyMatrices(pmats[i], m.matrixWorld); im.setMatrixAt(i, tmp); }
+        im.instanceMatrix.needsUpdate = true;
+        im.castShadow = true; im.receiveShadow = false; im.frustumCulled = false;
+        if (mat && mat.transparent) im.renderOrder = 4;
+        grp.add(im);
+      }
+      propRoot.add(grp);
+      propStats.loaded[slot] = list.length;
+      propStats.meshes[slot] = meshes.length;
+    }
     function bushCluster(parent, x, y, z, s, seed) {
       const tones = [M.green2, M.green, M.green3];
-      const offs = [[0, 0.0, 0, 0.44], [0.3, 0.16, 0.12, 0.3], [-0.26, 0.1, -0.18, 0.26], [0.05, 0.26, -0.06, 0.22]];
-      const n = 3 + (seed % 2);
-      for (let i = 0; i < n; i++) {
+      const offs = [[0, 0.0, 0, 0.40], [0.27, 0.13, 0.11, 0.30], [-0.26, 0.10, -0.16, 0.29], [0.05, 0.30, -0.05, 0.24], [0.18, 0.05, -0.27, 0.24], [-0.14, 0.05, 0.26, 0.25]];
+      for (let i = 0; i < offs.length; i++) {
         const o = offs[i];
-        const m = new THREE.Mesh(icoLow, tones[(i + seed) % 3]);
+        const m = new THREE.Mesh(i === 0 ? icoMid : icoLow, tones[(i + seed) % 3]);
         m.position.set(x + o[0] * s, y + o[1] * s, z + o[2] * s);
-        m.scale.set(o[3] * s * 1.15, o[3] * s * 0.72, o[3] * s * 1.05);
+        m.scale.set(o[3] * s * 1.16, o[3] * s * 0.70, o[3] * s * 1.06);
         m.rotation.set(seed * 0.7 + i * 0.5, seed + i * 1.1, i * 0.4);
         m.castShadow = true; m.receiveShadow = false;
         parent.add(m);
@@ -703,8 +1097,11 @@
     for (const z of [-16.4, -6.0, 2.2, 6.0, 10.8, 18.4]) drain(-6.78, z);
     for (const z of [-16.4, -6.2, 2.4, 6.2, 10.9, 18.4]) drain(6.78, z);
     for (const d of [[2.4, 8.4], [-3.4, -1.4], [0.6, 13.8], [-2.2, 16.2], [16.6, 3.2], [-16.8, -12.4]]) {
-      const mh = meshCyl(M.manhole, 0.38, 0.02, d[0], 0.016, d[1], { geo: cylGeo16, shadow: false });
-      mh.receiveShadow = false;
+      // flush cast-iron frame ring + textured grid lid sitting in the road surface
+      meshCyl(M.metalDark, 0.455, 0.016, d[0], 0.008, d[1], { geo: cylGeo16, shadow: false });
+      const lid = new THREE.Mesh(new THREE.CircleGeometry(0.405, 20), M.manhole);
+      lid.rotation.x = -Math.PI / 2; lid.rotation.z = d[0] * 1.3 + d[1] * 0.7;
+      lid.position.set(d[0], 0.0172, d[1]); lid.receiveShadow = false; root.add(lid);
     }
 
     // ================================================================ BUILDINGS
@@ -740,8 +1137,42 @@
         meshBox(M.ledge, 0.16, 0.14, len, wallX + dir * 0.08, y, cz, { shadow: false });
       }
     }
+    // v4 hanging shop board: lit face plane + dark-metal housing + protruding bezel + wall lugs + gooseneck flood lamps
     function hboard(name, w, h, x, y, z, ry, glow) {
-      wallPanel(glowMat(V.boards[name], glow !== undefined ? glow : 0.56), w, h, x, y, z, ry);
+      const cx = Math.cos(ry || 0), cz = -Math.sin(ry || 0);   // board right axis
+      const nx = Math.sin(ry || 0), nz = Math.cos(ry || 0);    // outward normal
+      const P = (u, v, d) => [x + cx * u + nx * d, y + v, z + cz * u + nz * d];
+      let p = P(0, 0, -0.085);
+      meshBox(M.signFrame, w + 0.18, h + 0.18, 0.17, p[0], p[1], p[2], { ry, shadow: false });       // housing
+      p = P(0, 0, 0.004);
+      const pl = atlasPanel(V.boardMat, V.boardAtlas.uv[name], w, h, p[0], p[1], p[2], ry);          // lit face (atlas)
+      p = P(0, h / 2 + 0.055, 0.024); meshBox(M.signFrame2, w + 0.16, 0.055, 0.05, p[0], p[1], p[2], { ry, shadow: false });
+      p = P(0, -h / 2 - 0.055, 0.024); meshBox(M.signFrame2, w + 0.16, 0.055, 0.05, p[0], p[1], p[2], { ry, shadow: false });
+      p = P(-w / 2 - 0.055, 0, 0.024); meshBox(M.signFrame2, 0.055, h + 0.11, 0.05, p[0], p[1], p[2], { ry, shadow: false });
+      p = P(w / 2 + 0.055, 0, 0.024); meshBox(M.signFrame2, 0.055, h + 0.11, 0.05, p[0], p[1], p[2], { ry, shadow: false });
+      // steel mounting lugs clamped to both ends of the housing
+      for (const sx of [-1, 1]) {
+        p = P(sx * (w / 2 + 0.125), 0, -0.02);
+        meshBox(M.metalDark, 0.10, Math.max(0.16, h * 0.58), 0.15, p[0], p[1], p[2], { ry, shadow: false });
+        p = P(sx * (w / 2 + 0.125), h * 0.22, 0.06);
+        meshBox(M.metalMid, 0.05, 0.05, 0.04, p[0], p[1], p[2], { ry, shadow: false });
+        p = P(sx * (w / 2 + 0.125), -h * 0.22, 0.06);
+        meshBox(M.metalMid, 0.05, 0.05, 0.04, p[0], p[1], p[2], { ry, shadow: false });
+      }
+      // gooseneck flood lamps along the top edge
+      const lampU = w >= 2.2 ? [-w * 0.27, w * 0.27] : [0];
+      for (const u of lampU) {
+        p = P(u, h / 2 + 0.15, 0.06);
+        meshCyl(M.metalDark, 0.016, 0.15, p[0], p[1], p[2], { geo: cylGeo, shadow: false });
+        p = P(u, h / 2 + 0.225, 0.13);
+        meshBox(M.metalDark, 0.21, 0.055, 0.14, p[0], p[1], p[2], { ry, shadow: false });
+        p = P(u, h / 2 + 0.19, 0.135);
+        meshBox(M.lampWarm, 0.16, 0.022, 0.09, p[0], p[1], p[2], { ry, shadow: false });
+      }
+      // conduit stub into the wall
+      p = P(-w * 0.38, h / 2 + 0.02, -0.06);
+      meshBox(M.metalDark, 0.025, 0.025, 0.09, p[0], p[1], p[2], { ry, shadow: false });
+      return pl;
     }
     function shopLit(kind, w, h, x, y, z, ry, glow) {
       wallPanel(glowMat(V.shop[kind], glow !== undefined ? glow : 0.5, { roughness: 0.9, metalness: 0.0 }), w, h, x, y, z, ry);
@@ -854,11 +1285,33 @@
     // convenience store corner on inner-east strip east face (x=11.5), z 3.6..8.4
     {
       wallPanel(glowMat(T.shopWindow, 1.0, { roughness: 0.9, metalness: 0.0 }), 4.7, 2.55, 11.53, 1.72, 5.95, Math.PI / 2);
-      wallPanel(glowMat(V.boards.mart, 0.72), 4.9, 0.72, 11.53, 3.42, 5.95, Math.PI / 2);
+      // v4 board sits ABOVE the striped awning so no letter is ever covered ("편의점" fully legible)
+      hboard('mart', 4.7, 0.76, 11.53, 3.56, 5.95, Math.PI / 2, 0.80);
       block(11.5, 12.35, 0, 0.14, 3.5, 8.5, M.stone, { walkable: true });
-      const can = meshBox(M.awningGreen, 0.95, 0.06, 5.0, 12.0, 3.06, 5.95, {});
-      can.rotation.z = 0.2;
-      meshBox(M.blueLight, 0.5, 0.9, 0.08, 12.9, 0.45, 8.1, { ry: 0.3 });
+      // green / white / purple striped awning sloping out from the wall, with hanging valance
+      const awnCols = [M.awningG, M.awningW, M.awningP];
+      const AX0 = 11.56, AX1 = 12.62, AY0 = 3.05, AY1 = 2.72;
+      const nStripe = 25, zA = 3.50, zB = 8.42, segZ = (zB - zA) / nStripe;
+      const slope = Math.atan2(AY1 - AY0, AX1 - AX0);
+      for (let i = 0; i < nStripe; i++) {
+        const zc = zA + (i + 0.5) * segZ;
+        const sl = meshBox(awnCols[i % 3], 1.16, 0.035, segZ * 0.99, (AX0 + AX1) / 2, (AY0 + AY1) / 2, zc, { shadow: false });
+        sl.rotation.z = slope;
+        meshBox(M.signFrame, 0.03, 0.03, segZ * 0.99, AX0 + 0.01, AY0 + 0.025, zc, { shadow: false });
+        // scalloped-look valance at the front lip
+        meshBox(awnCols[(i + 1) % 3], 0.035, 0.18, segZ * 0.99, AX1 + 0.01, AY1 - 0.10, zc, { shadow: false });
+      }
+      meshBox(M.signFrame, 0.04, 0.04, zB - zA, AX1 + 0.012, AY1 - 0.005, (zA + zB) / 2, { shadow: false });
+      for (const sz of [3.62, 5.95, 8.28]) {
+        const arm = meshBox(M.metalDark, 1.04, 0.035, 0.035, 12.06, 2.92, sz, { shadow: false });
+        arm.rotation.z = 0.29;
+      }
+      // ice-cream chest freezer at the corner (replaces the old floating blue panel)
+      meshBox(M.metalDark, 0.66, 0.07, 0.62, 12.95, 0.07, 8.18, { ry: 0.3 });
+      meshBox(M.policeWhite, 0.62, 0.72, 0.58, 12.95, 0.46, 8.18, { ry: 0.3 });
+      meshBox(M.blueLight, 0.66, 0.10, 0.62, 12.95, 0.87, 8.18, { ry: 0.3 });
+      meshBox(M.glass, 0.50, 0.02, 0.46, 12.99, 0.925, 8.17, { ry: 0.3, shadow: false });
+      meshBox(M.cream, 0.30, 0.16, 0.02, 12.83, 0.50, 8.47, { ry: 0.3, shadow: false });
     }
     // roll shutter + pipe clutter on inner-east strip east face (z -7..-4)
     {
@@ -951,16 +1404,37 @@
 
     // ================================================================ VERTICAL BLADE SIGNS (plane-based → merged per texture)
     const signEdge = flatMat(0x14171d, 0.5, 0.4);
-    function bladeSign(tex, x, z, y, w, h, o) {
+    // v4 vertical blade sign: metal housing + double-sided lit faces + bezel strips + top/bottom steel brackets + hood light
+    function bladeSign(name, x, z, y, w, h, o) {
       o = o || {};
-      const gm = glowMat(tex, o.glow !== undefined ? o.glow : 0.62);
-      const thick = 0.12;
-      meshBox(signEdge, w, h, thick, x, y, z, { shadow: false });
-      const f1 = wallPanel(gm, w - 0.08, h - 0.08, x, y, z + thick / 2 + 0.004, 0);
-      const f2 = wallPanel(gm, w - 0.08, h - 0.08, x, y, z - thick / 2 - 0.004, Math.PI);
+      const t = o.thick || 0.14;
+      const uv = V.signAtlas.uv[name];
+      meshBox(M.signFrame, w + 0.10, h + 0.10, t, x, y, z, { shadow: false });
+      const f1 = atlasPanel(V.signMat, uv, w - 0.04, h - 0.04, x, y, z + t / 2 + 0.004, 0);
+      const f2 = atlasPanel(V.signMat, uv, w - 0.04, h - 0.04, x, y, z - t / 2 - 0.004, Math.PI);
       f1.castShadow = f2.castShadow = false;
+      for (const dz of [1, -1]) {
+        const zf = z + dz * (t / 2 + 0.014);
+        meshBox(M.signFrame2, w + 0.08, 0.05, 0.03, x, y + h / 2 + 0.03, zf, { shadow: false });
+        meshBox(M.signFrame2, w + 0.08, 0.05, 0.03, x, y - h / 2 - 0.03, zf, { shadow: false });
+        meshBox(M.signFrame2, 0.05, h + 0.06, 0.03, x - w / 2 - 0.03, y, zf, { shadow: false });
+        meshBox(M.signFrame2, 0.05, h + 0.06, 0.03, x + w / 2 + 0.03, y, zf, { shadow: false });
+      }
       const wx = o.wallX;
-      if (wx !== undefined) meshBox(signEdge, Math.abs(wx - x) + 0.1, 0.07, 0.07, (wx + x) / 2, y + h / 2 - 0.2, z, { shadow: false });
+      if (wx !== undefined) {
+        const span = Math.abs(wx - x), dir = (x - wx) >= 0 ? 1 : -1;
+        // upper & lower steel bracket arms with wall plates
+        for (const vy of [h / 2 - 0.17, -h / 2 + 0.17]) {
+          meshBox(M.metalDark, span + 0.06, 0.055, 0.055, (wx + x) / 2, y + vy, z, { shadow: false });
+          meshBox(M.metalMid, 0.07, 0.12, 0.11, wx + dir * 0.045, y + vy, z, { shadow: false });
+        }
+        // diagonal tension brace (lower bracket → housing)
+        const bl = Math.hypot(span * 0.78, h * 0.24);
+        meshBox(M.metalDark, bl, 0.032, 0.032, wx + dir * span * 0.42, y + h / 2 - 0.17 - h * 0.12, z, { rz: dir * Math.atan2(h * 0.24, span * 0.78) * -1, shadow: false });
+        // small hood light over the blade top
+        meshBox(M.metalDark, 0.12, 0.04, w * 0.76, x, y + h / 2 + 0.085, z, { shadow: false });
+        meshBox(M.lampWarm, 0.075, 0.02, w * 0.56, x, y + h / 2 + 0.06, z, { shadow: false });
+      }
       return f1;
     }
     const eastSigns = [
@@ -970,7 +1444,7 @@
       ['chicken', 20.62, 4.6, 6.8, 0.8, 2.7], ['bunsik', 20.6, 6.8, 4.4, 0.8, 2.6], ['ingye', 20.6, 9.6, 6.6, 0.84, 2.9],
       ['hof', 20.62, 12.4, 4.4, 0.8, 2.6], ['pharmacy', 20.62, 15.4, 5.2, 0.8, 2.6], ['cafe', 20.6, 18.2, 4.2, 0.76, 2.4]
     ];
-    for (const s of eastSigns) bladeSign(V.signs[s[0]], s[1], s[2], s[3], s[4], s[5], { wallX: 21 });
+    for (const s of eastSigns) bladeSign(s[0], s[1], s[2], s[3], s[4], s[5], { wallX: 21 });
     const innerSigns = [
       ['box', 11.96, -16.2, 5.4, 0.82, 2.8], ['cafe', 11.98, -13.6, 4.3, 0.8, 2.6], ['gamja', 11.96, -11.2, 6.3, 0.82, 2.8],
       ['bunsik', 11.98, -9.0, 4.5, 0.78, 2.5], ['gogi', 11.96, -6.6, 6.2, 0.82, 2.8], ['chicken', 11.98, -4.4, 4.3, 0.8, 2.6],
@@ -978,25 +1452,25 @@
       ['mart', 11.96, 10.0, 4.8, 0.8, 2.6], ['pocha', 11.96, 12.6, 6.1, 0.82, 2.8], ['pc', 11.98, 15.0, 4.6, 0.8, 2.6],
       ['galbi', 11.96, 17.6, 5.6, 0.82, 2.8]
     ];
-    for (const s of innerSigns) bladeSign(V.signs[s[0]], s[1], s[2], s[3], s[4], s[5], { wallX: 11.5 });
+    for (const s of innerSigns) bladeSign(s[0], s[1], s[2], s[3], s[4], s[5], { wallX: 11.5 });
     const westSigns = [
       ['coffee', -20.66, -7.2, 5.6, 0.76, 2.5], ['beer', -11.84, 5.6, 5.0, 0.74, 2.4], ['cafe', -20.66, 5.2, 4.6, 0.72, 2.3],
       ['pharmacy', -11.84, -14.6, 4.4, 0.74, 2.4], ['pocha', -20.64, 13.4, 5.2, 0.78, 2.5],
       ['galbi', -20.64, -1.8, 5.3, 0.76, 2.5], ['gogi', -20.64, -11.2, 4.6, 0.74, 2.4], ['cafe', -11.84, -6.6, 4.3, 0.72, 2.3],
       ['box', -11.84, 11.2, 4.9, 0.74, 2.4], ['gamja', -20.64, 17.4, 4.6, 0.74, 2.4], ['beer', -11.84, 17.4, 5.4, 0.74, 2.4]
     ];
-    for (const s of westSigns) bladeSign(V.signs[s[0]], s[1], s[2], s[3], s[4], s[5], { wallX: s[1] < -16 ? -21 : -11.5, glow: 0.62 });
+    for (const s of westSigns) bladeSign(s[0], s[1], s[2], s[3], s[4], s[5], { wallX: s[1] < -16 ? -21 : -11.5 });
     // NEW: mid-avenue blade signs (both walls) — placed between horizontal board bands
     const midWestBlades = [
       ['chicken', -15.95, 4.3, 0.8, 2.5], ['bakery', -7.4, 6.5, 0.8, 2.6], ['box', -2.65, 6.6, 0.82, 2.7], ['beer', 1.65, 6.4, 0.8, 2.6],
       ['gogi', 7.0, 6.5, 0.8, 2.6], ['pocha', 13.4, 6.2, 0.82, 2.7], ['galbi', 16.4, 4.4, 0.8, 2.5], ['gamja', 18.6, 6.0, 0.8, 2.5]
     ];
-    for (const s of midWestBlades) bladeSign(V.signs[s[0]], -8.06, s[1], s[2], s[3], s[4], { wallX: -8.5 });
+    for (const s of midWestBlades) bladeSign(s[0], -8.06, s[1], s[2], s[3], s[4], { wallX: -8.5 });
     const midEastBlades = [
       ['gogi', -15.95, 4.3, 0.8, 2.5], ['pocha', -7.7, 6.5, 0.8, 2.6], ['galbi', -3.35, 6.6, 0.82, 2.7], ['pc', 0.95, 6.4, 0.8, 2.6],
       ['chicken', 6.3, 6.5, 0.8, 2.6], ['mart', 13.2, 6.1, 0.8, 2.6], ['coffee', 16.2, 4.4, 0.8, 2.5], ['box', 18.8, 6.0, 0.8, 2.5]
     ];
-    for (const s of midEastBlades) bladeSign(V.signs[s[0]], 8.06, s[1], s[2], s[3], s[4], { wallX: 8.5 });
+    for (const s of midEastBlades) bladeSign(s[0], 8.06, s[1], s[2], s[3], s[4], { wallX: 8.5 });
 
     // AC outdoor units on alley/mid walls
     function acUnit(x, y, z, ry) {
@@ -1050,10 +1524,12 @@
     }
     bollard(-7.0, 4.6); bollard(-4.4, 8.9); bollard(5.1, -8.9); bollard(7.0, -5.5); bollard(7.6, 9.6); bollard(-7.6, 10.2);
 
-    // ---- glass bus shelter on east sidewalk (z 1.8..6.2) ----
+    // ---- glass bus shelter on east sidewalk (z 1.8..6.2) · CC0 GLB (busStop 4.64×2.50×1.66m, long axis X → rotated to Z) ----
     {
-      const g = new THREE.Group(); root.add(g);
-      const fx = 7.72, bx = 8.16;
+      const _busGLB = addProp('busStop', 8.02, 0, 4.0, -Math.PI / 2, { scale: 0.9 });
+      if (!_busGLB) {
+        const g = new THREE.Group(); root.add(g);
+        const fx = 7.72, bx = 8.16;
       for (const pz of [1.95, 6.05]) { meshBox(M.metalDark, 0.09, 2.5, 0.09, fx, 1.37, pz, { parent: g }); }
       meshBox(M.metalDark, 0.09, 2.5, 0.09, bx, 1.37, 1.95, { parent: g });
       meshBox(M.metalDark, 0.09, 2.5, 0.09, bx, 1.37, 6.05, { parent: g });
@@ -1071,6 +1547,7 @@
       for (const bz of [2.6, 5.2]) meshBox(M.metalDark, 0.34, 0.42, 0.08, bx - 0.24, 0.24, bz, { parent: g });
       meshBox(M.metalDark, 0.56, 1.36, 0.08, bx - 0.05, 1.55, 6.12, { parent: g });
       wallPanel(glowMat(T.poster, 0.85, { roughness: 0.9 }), 0.48, 1.22, bx - 0.05, 1.55, 6.165, 0);
+      }
       solid(8.02, 8.3, 0, 2.55, 1.85, 6.15, false);
       solid(7.72, 8.48, 0.1, 0.55, 2.4, 5.4, false);
       solid(7.66, 7.78, 0, 2.55, 1.86, 2.04, false);
@@ -1195,9 +1672,9 @@
       meshBox(M.tubeCool, 0.08, 0.05, 2.0, cx + 0.36, 2.84, cz, { shadow: false });
       // blue exit boards — west fascia (faces -x, toward the avenue) & south fascia (faces +z, toward player spawn)
       meshBox(M.metalDark, 0.07, 0.46, 2.24, x1 - 0.14, 2.66, cz, { shadow: false });
-      wallPanel(glowMat(V.boards.subway, 0.85), 2.16, 0.4, x1 - 0.19, 2.66, cz, -Math.PI / 2);
+      atlasPanel(V.boardMat, V.boardAtlas.uv.subway, 2.16, 0.4, x1 - 0.19, 2.66, cz, -Math.PI / 2);
       meshBox(M.metalDark, 2.24, 0.42, 0.07, cx, 2.66, z2 + 0.2, { shadow: false });
-      wallPanel(glowMat(V.boards.subwayS, 0.85), 2.16, 0.36, cx, 2.66, z2 + 0.24, 0);
+      atlasPanel(V.boardMat, V.boardAtlas.uv.subwayS, 2.16, 0.36, cx, 2.66, z2 + 0.24, 0);
       // blue pylon sign at the SW corner (faces south, toward player spawn)
       meshCyl(M.metalDark, 0.05, 2.7, 4.72, 1.35, 16.38, {});
       meshBox(M.metalDark, 0.46, 1.76, 0.13, 4.72, 2.2, 16.38, {});
@@ -1240,11 +1717,14 @@
           const t = (i - (n - 1) / 2) * 0.56;
           const off = (r % 2 ? 0.06 : -0.06);
           const m = new THREE.Mesh(bagGeo, (i + r) % 2 ? M.sandbag2 : M.sandbag);
-          m.position.set(cx + (alongX ? t : off), 0.125 + r * 0.215, cz + (alongX ? off : t));
-          m.scale.set(alongX ? 0.33 : 0.27, 0.135, alongX ? 0.27 : 0.33);
-          m.rotation.y = (alongX ? 0 : Math.PI / 2) + Math.sin(i * 1.7 + r) * 0.12;
-          m.castShadow = true; m.receiveShadow = false;
+          const bx = cx + (alongX ? t : off), bz = cz + (alongX ? off : t), by = 0.12 + r * 0.21;
+          const ry = (alongX ? 0 : Math.PI / 2) + Math.sin(i * 1.7 + r) * 0.12;
+          m.position.set(bx, by, bz);
+          m.scale.set(alongX ? 0.34 : 0.27, 0.15, alongX ? 0.27 : 0.34);
+          m.rotation.y = ry; m.castShadow = true; m.receiveShadow = false;
           root.add(m);
+          // tie seam across the top of each burlap bag
+          meshBox(M.sandbag2, alongX ? 0.07 : 0.30, 0.022, alongX ? 0.30 : 0.07, bx, by + 0.132, bz, { ry, shadow: false });
         }
       }
       const halfL = cols * 0.28, halfD = 0.3;
@@ -1258,10 +1738,13 @@
 
     // ---- traffic cones + hazard tape ----
     function trafficCone(x, z) {
+      meshBox(M.smoke, 0.42, 0.035, 0.42, x, 0.0175, z, { shadow: false });
+      meshBox(M.coneOrange, 0.36, 0.04, 0.36, x, 0.05, z, { shadow: false });
       const m = new THREE.Mesh(coneGeo, M.coneOrange);
-      m.scale.set(0.2, 0.56, 0.2); m.position.set(x, 0.31, z); m.castShadow = true; root.add(m);
-      meshCyl(M.coneBand, 0.118, 0.1, x, 0.31, z, { geo: cylGeo, shadow: false });
-      meshBox(M.coneOrange, 0.4, 0.045, 0.4, x, 0.025, z, { shadow: false });
+      m.scale.set(0.19, 0.60, 0.19); m.position.set(x, 0.345, z); m.castShadow = true; root.add(m);
+      meshCyl(M.coneBand, 0.125, 0.075, x, 0.27, z, { geo: cylGeo16, shadow: false });
+      meshCyl(M.coneBand, 0.092, 0.055, x, 0.42, z, { geo: cylGeo16, shadow: false });
+      meshCyl(M.coneOrange, 0.045, 0.05, x, 0.62, z, { geo: cylGeo16, shadow: false });
     }
     function tape(x1, z1, x2, z2, y) {
       y = y || 0.92;
@@ -1280,9 +1763,18 @@
     tape(16.0, 3.2, 17.6 - 0.62, 4.9, 0.88);  // box alley sandbags → cone
     tape(18.9, 4.4, 17.6 + 0.62, 4.9, 0.9);
 
-    // ---- patrol car (경찰 순찰차, box style) — right corner of intersection ----
+    // ---- patrol car (경찰 순찰차) — right corner of intersection · CC0 GLB (policeCar 1.79×1.35×4.40m, front +Z) ----
     (function policeCar() {
       const cx = 6.25, cz = -1.9, W = 1.78, L = 4.3;
+      if (addProp('policeCar', cx, 0, cz, 0)) {
+        // keep the emergency roof strobes (halo sprites + ground pools) and the exact v3 collider
+        halo(haloMats.red, cx - 0.30, 1.33, cz - 0.1, 1.4);
+        halo(haloMats.blue, cx + 0.30, 1.33, cz - 0.1, 1.4);
+        pool(P_RED, cx - 0.42, cz - 0.4, 2.6, 3.6);
+        pool(P_BLUE, cx + 0.42, cz - 0.4, 2.6, 3.6);
+        solid(cx - W / 2 - 0.02, cx + W / 2 - 0.01, 0, 1.68, cz - L / 2, cz + L / 2, false);
+        return;
+      }
       const sideMat = new THREE.MeshStandardMaterial({ map: V.policeSide, roughness: 0.38, metalness: 0.2, envMapIntensity: 0.5, emissiveMap: V.policeSide, emissive: 0xffffff, emissiveIntensity: 0.1 });
       const body = new THREE.Mesh(new THREE.BoxGeometry(W, 0.66, L), [sideMat, sideMat, M.policeWhite, M.policeWhite, M.policeWhite, M.policeWhite]);
       body.position.set(cx, 0.72, cz); body.castShadow = true; body.receiveShadow = true; root.add(body);
@@ -1314,18 +1806,53 @@
       halo(haloMats.blue, cx + 0.3, 1.86, cz - 0.1, 1.6);
       pool(P_RED, cx - 0.42, cz - 0.4, 2.6, 3.6);
       pool(P_BLUE, cx + 0.42, cz - 0.4, 2.6, 3.6);
-      // wheels
+      // wheels (tyre + rim + hub cap) with wheel-arch flares
       function wheel(wx, wz) {
+        meshCyl(M.smoke, 0.40, 0.15, wx, 0.36, wz, { rz: Math.PI / 2, geo: cylGeo16 });
         meshCyl(M.black, 0.36, 0.24, wx, 0.36, wz, { rz: Math.PI / 2, geo: cylGeo16 });
-        meshCyl(M.metalLight, 0.18, 0.25, wx, 0.36, wz, { rz: Math.PI / 2, geo: cylGeo16 });
+        meshCyl(M.metalLight, 0.20, 0.25, wx, 0.36, wz, { rz: Math.PI / 2, geo: cylGeo16 });
+        meshCyl(M.metalDark, 0.085, 0.265, wx, 0.36, wz, { rz: Math.PI / 2, geo: cylGeo });
       }
       wheel(cx - 0.82, cz + 1.35); wheel(cx + 0.82, cz + 1.35); wheel(cx - 0.82, cz - 1.35); wheel(cx + 0.82, cz - 1.35);
+      for (const sx of [-1, 1]) for (const wz of [cz + 1.35, cz - 1.35]) {
+        meshBox(M.smoke, 0.07, 0.09, 0.92, cx + sx * (W / 2 + 0.005), 0.70, wz, { shadow: false });
+        meshBox(M.smoke, 0.07, 0.26, 0.10, cx + sx * (W / 2 + 0.005), 0.60, wz + 0.44, { shadow: false });
+        meshBox(M.smoke, 0.07, 0.26, 0.10, cx + sx * (W / 2 + 0.005), 0.60, wz - 0.44, { shadow: false });
+      }
+      // side trim, door handles, mirrors, A-pillar spotlights, antenna
+      for (const sx of [-1, 1]) {
+        const bx = cx + sx * (W / 2 + 0.008);
+        meshBox(M.metalDark, 0.025, 0.09, L - 1.1, bx, 0.60, cz, { shadow: false });
+        meshBox(M.metalMid, 0.045, 0.045, 0.17, bx + sx * 0.012, 0.98, cz + 0.10, { shadow: false });
+        meshBox(M.metalMid, 0.045, 0.045, 0.17, bx + sx * 0.012, 0.98, cz - 0.72, { shadow: false });
+        meshBox(M.metalDark, 0.20, 0.035, 0.035, cx + sx * (W / 2 + 0.10), 1.22, cz + 0.74, { shadow: false });
+        meshBox(M.metalDark, 0.07, 0.15, 0.20, cx + sx * (W / 2 + 0.19), 1.16, cz + 0.74, {});
+        meshBox(M.headlight, 0.05, 0.075, 0.075, cx + sx * (W / 2 - 0.05), 1.46, cz + 0.86, { shadow: false });
+      }
+      meshCyl(M.metalDark, 0.012, 0.9, cx + 0.55, 1.70, cz - 1.35, { geo: cylGeo });
+      meshCyl(M.metalDark, 0.010, 0.45, cx - 0.45, 1.68, cz - 1.25, { geo: cylGeo });
+      // front push bar + grille slats + rear plate/exhaust
+      for (const px of [-0.42, 0.42]) meshBox(M.metalDark, 0.07, 0.56, 0.07, cx + px, 0.72, cz + L / 2 + 0.13, { shadow: false });
+      meshBox(M.metalDark, 1.0, 0.06, 0.06, cx, 0.92, cz + L / 2 + 0.13, { shadow: false });
+      meshBox(M.metalDark, 1.0, 0.06, 0.06, cx, 0.68, cz + L / 2 + 0.13, { shadow: false });
+      for (let i = 0; i < 3; i++) meshBox(M.metalMid, 0.86, 0.022, 0.05, cx, 0.78 + i * 0.04, cz + L / 2 + 0.11, { shadow: false });
+      meshBox(M.metalDark, 1.05, 0.07, 0.07, cx, 0.50, cz - L / 2 - 0.11, { shadow: false });
+      meshBox(M.cream, 0.46, 0.13, 0.03, cx, 0.56, cz - L / 2 - 0.16, { shadow: false });
+      meshCyl(M.metalDark, 0.035, 0.22, cx - 0.55, 0.33, cz - L / 2 - 0.02, { geo: cylGeo, rx: Math.PI / 2 });
+      meshBox(M.beaconRed, 0.30, 0.10, 0.04, cx - 0.62, 0.86, cz - L / 2 - 0.085, { shadow: false });
+      meshBox(M.beaconRed, 0.30, 0.10, 0.04, cx + 0.62, 0.86, cz - L / 2 - 0.085, { shadow: false });
       // collider (maxX kept at 7.12 so the narrow east sidewalk nav cell stays open)
       solid(cx - W / 2 - 0.02, cx + W / 2 - 0.01, 0, 1.68, cz - L / 2, cz + L / 2, false);
     })();
 
-    // ---- delivery scooters (one upright, one fallen) ----
+    // ---- delivery scooters (one upright, one fallen) · CC0 GLB (scooter 0.67×1.48×1.85m, front +Z) ----
     function scooter(x, z, rotY, fallen) {
+      if (addProp('scooter', x, fallen ? 0.30 : 0, z, rotY || 0, { rz: fallen ? 1.47 : 0 })) {
+        const hx = fallen ? 0.64 : 0.4, hz = fallen ? 1.02 : 1.02;
+        const topY = fallen ? 0.78 : 1.38;
+        solid(x - hx, x + hx, 0, topY, z - hz, z + hz, false);
+        return;
+      }
       const g = new THREE.Group(); g.position.set(x, fallen ? 0.26 : 0, z);
       g.rotation.set(0, rotY || 0, fallen ? 1.47 : 0, 'YXZ');
       root.add(g);
@@ -1367,8 +1894,14 @@
     scooter(-4.25, -6.2, 0.1, false);    // upright delivery scooter on the avenue
     scooter(-6.4, 13.15, 0.0, true);     // fallen scooter near the west curb (spawn view)
 
-    // ---- vending machines ----
+    // ---- vending machines · CC0 GLB (vending 1.00×1.83×0.77m, front +Z) ----
     function vending(x, z, ry, flipped) {
+      if (addProp('vending', x, 0, z, (ry || 0) + (flipped ? Math.PI : 0), { scale: 0.98 })) {
+        const alongX = Math.abs(Math.sin(ry || 0)) > 0.5;
+        const hx = alongX ? 0.38 : 0.49, hz = alongX ? 0.49 : 0.38;
+        solid(x - hx, x + hx, 0, 1.9, z - hz, z + hz, false);
+        return;
+      }
       const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = ry || 0; root.add(g);
       meshBox(M.vendBody, 0.95, 1.86, 0.72, 0, 0.93, 0, { parent: g });
       meshBox(M.tubeCool, 0.86, 0.05, 0.07, 0, 1.83, 0.34, { parent: g, shadow: false });
@@ -1408,26 +1941,60 @@
     distBox(-11.88, -18.9, -Math.PI / 2); distBox(20.62, -15.4, Math.PI / 2); distBox(11.78, 2.3, Math.PI / 2);
 
     // ================================================================ WEST LANE — 나혜석거리
+    // ginkgo street tree · CC0 GLB (tree 3.10×5.60×3.10m incl. 0.9m tree grate, base at y=0)
     function tree(x, z, s) {
       s = s || 1;
-      meshCyl(M.trunk, 0.15 * s, 2.7 * s, x, 1.35 * s, z, {});
-      meshBox(M.soil, 1.0, 0.05, 1.0, x, 0.03, z, { shadow: false });
-      const blobs = [[0, 3.3, 0, 0.92, 1], [0.55, 2.95, 0.32, 0.66, 2], [-0.5, 3.05, -0.26, 0.7, 0], [0.12, 3.92, -0.12, 0.68, 2], [-0.28, 3.55, 0.4, 0.52, 0], [0.36, 3.5, -0.42, 0.5, 1]];
-      blobs.forEach((b, i) => {
-        const m = new THREE.Mesh(icoLow, [M.green2, M.green, M.green3][b[4]]);
+      if (addProp('tree', x, 0, z, ((x * 1.7 + z * 0.9) % 6.28), { scale: [s, s * 0.98, s] })) {
+        solid(x - 0.18 * s, x + 0.18 * s, 0, 2.7 * s, z - 0.18 * s, z + 0.18 * s, false);
+        return;
+      }
+      // stone tree-pit curb + soil + iron grate bars
+      meshBox(M.stoneDark, 1.20, 0.11, 0.11, x, 0.055, z - 0.56, {});
+      meshBox(M.stoneDark, 1.20, 0.11, 0.11, x, 0.055, z + 0.56, {});
+      meshBox(M.stoneDark, 0.11, 0.11, 1.02, x - 0.56, 0.055, z, {});
+      meshBox(M.stoneDark, 0.11, 0.11, 1.02, x + 0.56, 0.055, z, {});
+      meshBox(M.soil, 1.0, 0.045, 1.0, x, 0.022, z, { shadow: false });
+      for (const gz of [-0.28, 0, 0.28]) meshBox(M.metalDark, 0.9, 0.018, 0.045, x, 0.052, z + gz, { shadow: false });
+      // trunk (tapered, two segments) + root collar
+      meshCyl(M.trunk, 0.155 * s, 0.16 * s, x, 0.10 * s, z, { geo: cylGeo });
+      meshCyl(M.trunk, 0.14 * s, 1.45 * s, x, 0.72 * s, z, { geo: cylGeo });
+      meshCyl(M.trunk, 0.11 * s, 1.35 * s, x + 0.03 * s, 2.05 * s, z - 0.02 * s, { geo: cylGeo, rz: -0.05 });
+      // main branches
+      meshCyl(M.trunk, 0.055 * s, 1.0 * s, x - 0.30 * s, 2.78 * s, z + 0.05 * s, { geo: cylGeo, rz: 0.78 });
+      meshCyl(M.trunk, 0.05 * s, 0.95 * s, x + 0.32 * s, 2.84 * s, z - 0.08 * s, { geo: cylGeo, rz: -0.74 });
+      meshCyl(M.trunk, 0.045 * s, 0.9 * s, x + 0.02 * s, 2.86 * s, z - 0.30 * s, { geo: cylGeo, rx: -0.72 });
+      // layered canopy: smooth core clusters (ico level 2) + faceted outer leaf puffs
+      const core = [[0, 3.58, 0, 1.00, 0], [0.52, 3.28, 0.34, 0.74, 1], [-0.54, 3.32, -0.30, 0.78, 2], [0.08, 4.24, -0.10, 0.72, 0]];
+      core.forEach((b, i) => {
+        const m = new THREE.Mesh(icoMid, [M.green, M.green3, M.green2][b[4]]);
         m.position.set(x + b[0] * s, b[1] * s, z + b[2] * s);
-        m.scale.set(b[3] * s * 1.08, b[3] * s * 0.85, b[3] * s * 1.04); m.rotation.set(i * 0.7, i * 1.3, 0);
+        m.scale.set(b[3] * s * 1.10, b[3] * s * 0.86, b[3] * s * 1.04); m.rotation.set(i * 0.8, i * 1.3, i * 0.3);
         m.castShadow = true; root.add(m);
       });
-      solid(x - 0.2 * s, x + 0.2 * s, 0, 2.7 * s, z - 0.2 * s, z + 0.2 * s, false);
+      const puffs = [[0.74, 2.98, -0.10, 0.46], [-0.76, 3.02, 0.28, 0.48], [-0.12, 3.10, 0.68, 0.44], [0.28, 3.02, -0.64, 0.45],
+        [0.60, 3.80, 0.42, 0.47], [-0.50, 3.88, -0.46, 0.45], [-0.34, 3.66, 0.60, 0.40], [0.46, 3.72, -0.44, 0.42],
+        [0.02, 4.66, 0.12, 0.42], [-0.10, 4.44, -0.28, 0.37], [0.24, 4.42, 0.24, 0.37], [0.0, 4.10, 0.44, 0.38]];
+      puffs.forEach((b, i) => {
+        const m = new THREE.Mesh(icoLow, [M.green2, M.green, M.green3][(i + 1) % 3]);
+        m.position.set(x + b[0] * s, b[1] * s, z + b[2] * s);
+        m.scale.set(b[3] * s * 1.12, b[3] * s * 0.82, b[3] * s * 1.04); m.rotation.set(i * 0.9, i * 1.7, i * 0.5);
+        m.castShadow = true; root.add(m);
+      });
+      solid(x - 0.18 * s, x + 0.18 * s, 0, 2.7 * s, z - 0.18 * s, z + 0.18 * s, false);
     }
-    tree(-15.8, 11.2, 1.05); tree(-16.4, 1.6, 0.95); tree(-15.9, -8.0, 1.0); tree(-16.6, -16.2, 0.9); tree(-16.0, 17.2, 0.85);
+    // relocated to the café-side curbs so the central walking / sight line to the arch stays clear
+    tree(-13.45, -16.9, 1.0); tree(-13.45, -10.3, 0.95); tree(-13.45, 6.8, 1.02); tree(-13.45, 17.8, 0.88); tree(-18.9, 18.4, 0.9);
     function parasol(x, z, r) {
       r = r || 1.3;
+      meshCyl(M.metalDark, 0.26, 0.06, x, 0.03, z, { geo: cylGeo16 });
       meshCyl(M.metalLight, 0.035, 2.35, x, 1.17, z, {});
-      const c = new THREE.Mesh(new THREE.ConeGeometry(r, 0.55, 8), M.parasol);
+      const c = new THREE.Mesh(new THREE.ConeGeometry(r, 0.50, 12), M.parasol);
       c.position.set(x, 2.42, z); c.castShadow = true; root.add(c);
-      const top = new THREE.Mesh(cylGeo, M.metalLight); top.scale.set(0.05, 0.12, 0.05); top.position.set(x, 2.75, z); root.add(top);
+      // rim valance + vent cap so it reads as fabric, not a paper sheet
+      meshCyl(M.parasol, r * 0.985, 0.09, x, 2.19, z, { geo: cylGeo16, shadow: false });
+      const cap = new THREE.Mesh(new THREE.ConeGeometry(r * 0.32, 0.17, 12), M.parasol);
+      cap.position.set(x, 2.73, z); cap.castShadow = true; root.add(cap);
+      meshCyl(M.metalLight, 0.045, 0.12, x, 2.83, z, { geo: cylGeo });
     }
     function cafeTable(x, z) {
       meshCyl(M.woodLight, 0.52, 0.06, x, 0.74, z, {});
@@ -1484,19 +2051,28 @@
     meshBox(M.woodDark, 0.62, 1.05, 0.06, -14.3, 0.55, -11.5, { rx: 0.14, ry: 0.4 });
 
     // ---- overhead road signs ----
-    function overheadRoadSign(cx, cy, cz, w, h) {
+    function overheadRoadSign(cx, cy, cz, w, h, flip) {
       const tex = T.roadSign;
       const faceMat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.42, metalness: 0.1, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.82, envMapIntensity: 0.6 });
       const backMat = flatMat(0x4d5661, 0.5, 0.5);
-      meshBox(backMat, w, h, 0.07, cx, cy, cz - 0.04, { shadow: true });
-      const pl = wallPanel(faceMat, w - 0.04, h - 0.04, cx, cy, cz + 0.002, 0);
-      meshBox(flatMat(0xf0f3f6, 0.6, 0.2), w + 0.06, 0.06, 0.1, cx, cy + h / 2, cz - 0.01, { shadow: false });
-      meshBox(flatMat(0xf0f3f6, 0.6, 0.2), w + 0.06, 0.06, 0.1, cx, cy - h / 2, cz - 0.01, { shadow: false });
-      for (const sx of [-w * 0.34, w * 0.34]) meshBox(M.metalMid, 0.07, 1.1, 0.07, cx + sx, cy - h / 2 - 0.45, cz - 0.02, { shadow: false });
+      const sg = flip ? -1 : 1;               // which way the lit face points (flip = face -z, back +z)
+      meshBox(backMat, w, h, 0.07, cx, cy, cz - sg * 0.04, { shadow: true });
+      const pl = wallPanel(faceMat, w - 0.04, h - 0.04, cx, cy, cz + sg * 0.002, flip ? Math.PI : 0);
+      meshBox(flatMat(0xf0f3f6, 0.6, 0.2), w + 0.06, 0.06, 0.1, cx, cy + h / 2, cz - sg * 0.01, { shadow: false });
+      meshBox(flatMat(0xf0f3f6, 0.6, 0.2), w + 0.06, 0.06, 0.1, cx, cy - h / 2, cz - sg * 0.01, { shadow: false });
+      for (const sx of [-w * 0.34, w * 0.34]) meshBox(M.metalMid, 0.07, 1.1, 0.07, cx + sx, cy - h / 2 - 0.45, cz - sg * 0.02, { shadow: false });
+      if (flip) {
+        // frame + cross braces on the grey back so it reads as the rear of a road sign, not a blank billboard
+        for (const sy of [-h * 0.34, h * 0.34]) meshBox(M.metalMid, w - 0.1, 0.07, 0.05, cx, cy + sy, cz + 0.012, { shadow: false });
+        meshBox(M.metalMid, 0.07, h - 0.2, 0.05, cx - w * 0.26, cy, cz + 0.012, { shadow: false });
+        meshBox(M.metalMid, 0.07, h - 0.2, 0.05, cx + w * 0.26, cy, cz + 0.012, { shadow: false });
+        const br = meshBox(M.metalMid, Math.hypot(w * 0.52, h * 0.68), 0.06, 0.04, cx, cy, cz + 0.014, { shadow: false });
+        br.rotation.z = Math.atan2(h * 0.68, w * 0.52);
+      }
       return pl;
     }
     overheadRoadSign(3.55, 6.78, 3.16, 4.3, 2.15);
-    overheadRoadSign(-3.55, 6.78, -9.86, 4.3, 2.15);
+    overheadRoadSign(-4.6, 6.78, -10.4, 4.3, 2.15, true); // northbound sign: back faces the spawn view
     { const poleX = -7.85, poleZ = 11.4;
       meshCyl(M.metalMid, 0.06, 3.6, poleX, 1.8, poleZ, {});
       meshBox(flatMat(0x4d5661, 0.5, 0.5), 2.24, 1.14, 0.05, poleX, 3.3, poleZ + 0.02, { shadow: false });
@@ -1530,11 +2106,17 @@
       }
       block(-21.1, -11.5, 5.02, 6.02, zc - 0.4, zc + 0.4, stone, { collide: false });
       meshBox(stoneB, 9.9, 0.18, 1.0, -16.3, 6.11, zc, {});
-      meshBox(stoneB, 9.9, 0.14, 0.92, -16.3, 4.94, zc, { shadow: false });
-      const archMat = new THREE.MeshStandardMaterial({ map: T.archSign, roughness: 0.45, metalness: 0.08, emissive: 0xffffff, emissiveMap: T.archSign, emissiveIntensity: 1.35, envMapIntensity: 0.5 });
-      wallPanel(archMat, 6.2, 1.16, -16.3, 5.52, zc + 0.415, 0);
-      wallPanel(archMat, 6.2, 1.16, -16.3, 5.52, zc - 0.415, Math.PI);
-      for (const sx of [-1, 1]) meshBox(M.metalMid, 0.5, 0.82, 0.06, -16.3 + sx * 3.5, 5.52, zc + (sx > 0 ? 0.41 : -0.41), { shadow: false });
+      meshBox(stoneB, 9.9, 0.14, 0.92, -16.3, 4.90, zc, { shadow: false });
+      // coffered underside (stone ribs + cornice rails) so the beam reads as structure, not a flat slab
+      for (const cx of [-19.6, -18.2, -16.3, -14.4, -13.0]) meshBox(M.stoneDark, 0.16, 0.11, 0.80, cx, 4.975, zc, { shadow: false });
+      meshBox(M.stoneDark, 8.6, 0.09, 0.12, -16.3, 4.98, zc - 0.30, { shadow: false });
+      meshBox(M.stoneDark, 8.6, 0.09, 0.12, -16.3, 4.98, zc + 0.30, { shadow: false });
+      meshBox(stoneB, 8.6, 0.05, 0.78, -16.3, 5.005, zc, { shadow: false });
+      const archMat = new THREE.MeshStandardMaterial({ map: V.archSign, roughness: 0.45, metalness: 0.08, emissive: 0xffffff, emissiveMap: V.archSign, emissiveIntensity: 1.35, envMapIntensity: 0.5 });
+      wallPanel(archMat, 6.2, 0.92, -16.3, 5.50, zc + 0.44, 0);
+      wallPanel(archMat, 6.2, 0.92, -16.3, 5.50, zc - 0.44, Math.PI);
+      for (const sx of [-1, 1]) meshBox(M.metalMid, 0.42, 0.80, 0.05, -16.3 + sx * 3.42, 5.50, zc + 0.43 * (sx > 0 ? 1 : 1), { shadow: false });
+      for (const sx of [-1, 1]) meshBox(M.metalMid, 0.42, 0.80, 0.05, -16.3 + sx * 3.42, 5.50, zc - 0.43, { shadow: false });
       // glowing underside strips + lanterns
       meshBox(M.tubeCool, 6.3, 0.05, 0.06, -16.3, 4.85, zc + 0.3, { shadow: false });
       meshBox(M.tubeCool, 6.3, 0.05, 0.06, -16.3, 4.85, zc - 0.3, { shadow: false });
@@ -1547,31 +2129,126 @@
     }
     nahyeArch(-2.0);
 
-    // ================================================================ EAST LANE — 인계동 박스 상가 골목
+    // ================================================================ EAST LANE — 인계동 박스 상가 골목 (1-ton box truck, v4 detail pass)
     {
       const tx1 = 12.05, tx2 = 15.15, tz1 = -4.6, tz2 = 1.45;
+      const cx = (tx1 + tx2) / 2, cw = tx2 - tx1;                  // 13.6 / 3.10
+      // CC0 GLB box van (boxTruck 2.15×2.23×5.20m, front +Z) scaled to the 1-ton truck bay (≈2.7×2.9×6.0m)
+      const _truckGLB = addProp('boxTruck', cx, 0, -1.79, 0, { scale: [1.26, 1.30, 1.16] });
+      if (!_truckGLB) {
       const sideMat = new THREE.MeshStandardMaterial({ map: T.truckSide, roughness: 0.5, metalness: 0.15, envMapIntensity: 0.5, emissive: 0xffffff, emissiveMap: T.truckSide, emissiveIntensity: 0.08 });
-      const white = M.white;
-      const cargo = new THREE.Mesh(new THREE.BoxGeometry(tx2 - tx1, 2.25, 3.9), [sideMat, sideMat, white, white, white, white]);
-      cargo.position.set((tx1 + tx2) / 2, 0.78 + 1.125, -2.55); cargo.castShadow = true; cargo.receiveShadow = true; root.add(cargo);
-      meshBox(white, 2.72, 1.5, 1.85, (tx1 + tx2) / 2, 1.12, 0.05, {});
-      meshBox(white, 2.6, 0.55, 1.5, (tx1 + tx2) / 2 + 0.02, 0.62, 0.0, {});
-      meshBox(M.glassDark, 2.35, 0.68, 0.06, (tx1 + tx2) / 2, 1.5, 0.99, { rx: -0.28 });
-      meshBox(M.glassDark, 0.04, 0.62, 1.0, tx1 + 0.02, 1.5, 0.1, {});
-      meshBox(M.glassDark, 0.04, 0.62, 1.0, tx2 - 0.02, 1.5, 0.1, {});
-      meshBox(M.metalMid, 2.5, 0.28, 0.16, (tx1 + tx2) / 2, 0.5, 1.02, {});
-      meshBox(M.smoke, 1.3, 0.2, 0.05, (tx1 + tx2) / 2, 0.92, 1.01, {});
-      meshBox(M.cream, 0.5, 0.13, 0.03, (tx1 + tx2) / 2, 0.5, 1.11, { shadow: false });
-      for (const hx of [tx1 + 0.42, tx2 - 0.42]) meshBox(flatMat(0xd8d0b8, 0.25, 0.1, { emissive: 0xfff0c8, emissiveIntensity: 0.65 }), 0.34, 0.22, 0.05, hx, 0.86, 1.02, { shadow: false });
-      function wheel(wx, wz) {
-        meshCyl(M.black, 0.45, 0.3, wx, 0.45, wz, { rx: Math.PI / 2, geo: cylGeo16 });
-        meshCyl(M.metalLight, 0.2, 0.32, wx, 0.45, wz, { rx: Math.PI / 2, geo: cylGeo16 });
+      const white = M.white, alum = M.metalLight, dk = M.smoke;
+      // ---- chassis rails & side guards
+      meshBox(dk, 1.7, 0.24, 5.7, cx, 0.64, -1.80, { shadow: false });
+      meshBox(M.metalMid, 0.12, 0.14, 5.0, tx1 + 0.42, 0.55, -1.95, { shadow: false });
+      meshBox(M.metalMid, 0.12, 0.14, 5.0, tx2 - 0.42, 0.55, -1.95, { shadow: false });
+      for (const px of [tx1 - 0.02, tx2 + 0.02]) {
+        meshBox(M.metalMid, 0.04, 0.075, 2.0, px, 0.60, -1.80, { shadow: false });
+        for (const pz of [-2.65, -1.80, -0.95]) meshBox(M.metalDark, 0.04, 0.34, 0.05, px, 0.70, pz, { shadow: false });
       }
-      wheel(tx1 + 0.16, -3.4); wheel(tx2 - 0.16, -3.4); wheel(tx1 + 0.16, -0.1); wheel(tx2 - 0.16, -0.1);
-      meshBox(M.smoke, 2.9, 0.2, 4.0, (tx1 + tx2) / 2, 0.5, -2.55, { shadow: false });
+      // ---- cargo box (y 1.06..3.10)
+      const by1 = 1.06, by2 = 3.10, bz1 = -4.58, bz2 = -0.78;
+      const cargo = new THREE.Mesh(new THREE.BoxGeometry(cw, by2 - by1, bz2 - bz1), [sideMat, sideMat, white, dk, white, white]);
+      cargo.position.set(cx, (by1 + by2) / 2, (bz1 + bz2) / 2); cargo.castShadow = true; cargo.receiveShadow = true; root.add(cargo);
+      // aluminium corner posts + edge frame
+      for (const px of [tx1 + 0.035, tx2 - 0.035]) for (const pz of [bz1 + 0.035, bz2 - 0.035]) meshBox(alum, 0.075, by2 - by1 + 0.02, 0.075, px, (by1 + by2) / 2, pz, { shadow: false });
+      for (const pz of [bz1 + 0.03, bz2 - 0.03]) for (const py of [by2 - 0.035, by1 + 0.04]) meshBox(alum, cw + 0.04, 0.08, 0.085, cx, py, pz, { shadow: false });
+      for (const px of [tx1 + 0.03, tx2 - 0.03]) for (const py of [by2 - 0.035, by1 + 0.04]) meshBox(alum, 0.07, 0.08, bz2 - bz1, px, py, (bz1 + bz2) / 2, { shadow: false });
+      // roof ribs
+      for (let i = 0; i < 5; i++) meshBox(alum, cw - 0.12, 0.035, 0.06, cx, by2 + 0.018, bz1 + 0.5 + i * 0.70, { shadow: false });
+      // side rub rails + amber marker lights
+      for (const px of [tx1 - 0.014, tx2 + 0.014]) {
+        meshBox(M.metalMid, 0.028, 0.09, bz2 - bz1 - 0.24, px, by1 + 0.24, (bz1 + bz2) / 2, { shadow: false });
+        meshBox(M.metalMid, 0.028, 0.055, bz2 - bz1 - 0.24, px, by1 + 0.56, (bz1 + bz2) / 2, { shadow: false });
+        for (const lz of [-4.15, -3.0, -1.9, -0.95]) meshBox(M.signalAmber, 0.02, 0.05, 0.10, px, by1 + 0.10, lz, { shadow: false });
+      }
+      // rear doors: centre seam, lock rods, hinges, tail lights, underride bar, plate
+      meshBox(M.metalDark, 0.03, by2 - by1 - 0.14, 0.02, cx, (by1 + by2) / 2, bz1 - 0.012, { shadow: false });
+      for (const px of [cx - 0.95, cx + 0.95]) {
+        meshCyl(M.metalMid, 0.018, by2 - by1 - 0.22, px, (by1 + by2) / 2, bz1 - 0.03, { geo: cylGeo, shadow: false });
+        meshBox(M.metalMid, 0.17, 0.04, 0.04, px, by1 + 0.72, bz1 - 0.03, { shadow: false });
+      }
+      for (const hx of [cx - 1.3, cx + 1.3]) for (const hy of [by1 + 0.32, by2 - 0.32]) meshBox(M.metalDark, 0.09, 0.15, 0.03, hx, hy, bz1 - 0.02, { shadow: false });
+      meshBox(M.metalMid, cw - 0.3, 0.12, 0.08, cx, 0.60, bz1 - 0.02, { shadow: false });
+      for (const px of [tx1 + 0.4, tx2 - 0.4]) meshBox(M.beaconRed, 0.34, 0.12, 0.04, px, 0.86, bz1 - 0.03, { shadow: false });
+      meshBox(M.cream, 0.44, 0.12, 0.02, cx, 0.62, bz1 - 0.04, { shadow: false });
+
+      // ---- cab (cab-over, z -0.74..1.00, y 0.74..2.22)
+      const cabX1 = tx1 + 0.12, cabX2 = tx2 - 0.12, cabW = cabX2 - cabX1; // 2.86
+      const cb1 = -0.74, cb2 = 1.00, cy1 = 0.74, cy2 = 2.22;
+      meshBox(white, cabW, cy2 - cy1, cb2 - cb1, cx, (cy1 + cy2) / 2, (cb1 + cb2) / 2, {});
+      meshBox(white, cabW + 0.04, 0.22, cb2 - cb1 + 0.04, cx, cy1 + 0.02, (cb1 + cb2) / 2 + 0.015, {});
+      // windshield: recessed dark glass + A-pillars + top header + wipers
+      meshBox(M.truckGlass, cabW - 0.36, 0.70, 0.04, cx, 1.67, cb2 + 0.012, { rx: -0.10 });
+      meshBox(white, 0.12, 0.82, 0.08, cx - cabW / 2 + 0.06, 1.67, cb2 - 0.01, {});
+      meshBox(white, 0.12, 0.82, 0.08, cx + cabW / 2 - 0.06, 1.67, cb2 - 0.01, {});
+      meshBox(white, cabW, 0.09, 0.08, cx, 2.095, cb2 - 0.02, {});
+      for (const wx of [-0.52, 0.26]) { const w = meshBox(M.metalDark, 0.028, 0.34, 0.028, cx + wx, 1.41, cb2 + 0.035, { shadow: false }); w.rotation.z = 0.95; }
+      // cab side: windows, door seams, handles, steps, mirrors
+      for (const sx of [-1, 1]) {
+        const wx = cx + sx * (cabW / 2 + 0.006);
+        meshBox(M.truckGlass, 0.03, 0.54, 0.90, wx, 1.66, 0.26, {});
+        meshBox(white, 0.045, 0.56, 0.07, wx, 1.66, -0.22, {});
+        meshBox(M.metalDark, 0.02, 0.96, 0.03, wx + sx * 0.006, 1.30, -0.11, { shadow: false });
+        meshBox(M.metalDark, 0.02, 0.96, 0.03, wx + sx * 0.006, 1.30, 0.86, { shadow: false });
+        meshBox(M.metalDark, 0.035, 0.045, 0.15, wx + sx * 0.012, 1.18, 0.58, { shadow: false });
+        // cab step
+        meshBox(white, 0.12, 0.06, 0.62, cx + sx * (cabW / 2 - 0.08), 0.52, 0.16, {});
+        meshBox(M.metalDark, 0.13, 0.03, 0.62, cx + sx * (cabW / 2 - 0.08), 0.55, 0.16, { shadow: false });
+        // mirror arm + head
+        meshBox(M.metalDark, 0.24, 0.035, 0.035, cx + sx * (cabW / 2 + 0.11), 1.90, 0.84, { shadow: false });
+        meshBox(M.metalDark, 0.035, 0.32, 0.035, cx + sx * (cabW / 2 + 0.22), 1.74, 0.84, { shadow: false });
+        meshBox(M.metalDark, 0.075, 0.36, 0.18, cx + sx * (cabW / 2 + 0.235), 1.54, 0.84, {});
+        meshBox(M.truckGlass, 0.02, 0.30, 0.14, cx + sx * (cabW / 2 + 0.195), 1.54, 0.84, { shadow: false });
+      }
+      // front: grille bars, headlights, indicators, bumper, plate, lower lip
+      meshBox(M.smoke, cabW - 1.9, 0.16, 0.05, cx, 1.09, cb2 + 0.02, { shadow: false });
+      for (let i = 0; i < 3; i++) meshBox(M.metalMid, cabW - 1.9, 0.024, 0.06, cx, 1.04 + i * 0.05, cb2 + 0.032, { shadow: false });
+      const hlm = flatMat(0xf6efd2, 0.25, 0.1, { emissive: 0xfff0c8, emissiveIntensity: 0.85 });
+      for (const sx of [-1, 1]) {
+        meshBox(hlm, 0.42, 0.20, 0.05, cx + sx * 0.96, 1.07, cb2 + 0.03, { shadow: false });
+        meshBox(M.signalAmber, 0.16, 0.08, 0.05, cx + sx * 1.15, 0.95, cb2 + 0.035, { shadow: false });
+      }
+      meshBox(M.metalMid, cabW + 0.08, 0.26, 0.18, cx, 0.62, cb2 + 0.10, {});
+      meshBox(M.smoke, cabW - 0.5, 0.10, 0.06, cx, 0.50, cb2 + 0.16, { shadow: false });
+      meshBox(M.cream, 0.50, 0.14, 0.03, cx, 0.62, cb2 + 0.20, { shadow: false });
+      meshBox(M.metalDark, 0.42, 0.028, 0.012, cx, 0.648, cb2 + 0.219, { shadow: false });
+      meshBox(M.metalDark, 0.30, 0.028, 0.012, cx, 0.598, cb2 + 0.219, { shadow: false });
+      // roof: marker lamps + antenna
+      for (const mx of [-0.8, 0, 0.8]) meshBox(M.signalAmber, 0.14, 0.035, 0.05, cx + mx, cy2 + 0.02, cb2 - 0.06, { shadow: false });
+      meshCyl(M.metalDark, 0.008, 0.7, cx - cabW / 2 + 0.25, cy2 + 0.35, cb1 + 0.15, { geo: cylGeo });
+      // cab/cargo gap trim
+      meshBox(M.smoke, cabW - 0.1, 0.10, 0.06, cx, 1.30, cb1 - 0.02, { shadow: false });
+
+      // ---- wheels (axle along x, correct orientation) + arches + mud flaps + tank/battery
+      function wheel(wx, wz, dual) {
+        const wdt = dual ? 0.42 : 0.30;
+        meshCyl(M.black, 0.45, wdt, wx, 0.45, wz, { rz: Math.PI / 2, geo: cylGeo16 });
+        meshCyl(M.metalLight, 0.21, wdt + 0.02, wx, 0.45, wz, { rz: Math.PI / 2, geo: cylGeo16 });
+        meshCyl(M.metalDark, 0.09, wdt + 0.05, wx, 0.45, wz, { rz: Math.PI / 2, geo: cylGeo });
+      }
+      wheel(tx1 + 0.15, -3.4, true); wheel(tx2 - 0.15, -3.4, true);
+      wheel(tx1 + 0.16, -0.10, false); wheel(tx2 - 0.16, -0.10, false);
+      for (const sx of [tx1, tx2]) {
+        const out = sx < cx ? -1 : 1;
+        for (const wz of [-3.4, -0.10]) {
+          meshBox(M.smoke, 0.13, 0.085, 1.16, sx + out * 0.045, 0.955, wz, { shadow: false });
+          meshBox(M.smoke, 0.13, 0.30, 0.10, sx + out * 0.045, 0.81, wz - 0.52, { shadow: false });
+          meshBox(M.smoke, 0.13, 0.30, 0.10, sx + out * 0.045, 0.81, wz + 0.52, { shadow: false });
+          meshBox(M.smoke, 0.06, 0.26, 0.58, sx + out * 0.055, 0.63, wz, { shadow: false });
+        }
+        meshBox(M.smoke, 0.34, 0.42, 0.03, sx + out * 0.10, 0.36, -4.02, { shadow: false });
+      }
+      meshCyl(M.metalLight, 0.21, 0.92, tx1 + 0.36, 0.62, -1.95, { geo: cylGeo16, rx: Math.PI / 2 }); // fuel tank
+      meshBox(M.metalDark, 0.44, 0.03, 0.05, tx1 + 0.36, 0.84, -1.70, { shadow: false });
+      meshBox(M.metalDark, 0.44, 0.03, 0.05, tx1 + 0.36, 0.84, -2.20, { shadow: false });
+      meshBox(M.smoke, 0.34, 0.34, 0.62, tx2 - 0.34, 0.62, -1.75, {});
+      meshCyl(M.metalDark, 0.035, 0.5, tx2 - 0.2, 0.44, -4.3, { geo: cylGeo, rx: Math.PI / 2 });
+      }
       solid(tx1 - 0.1, tx2 + 0.1, 0, 3.05, tz1 - 0.1, tz2 + 0.1, false);
       solid(tx1 - 0.05, tx2 + 0.05, 0, 1.9, tz2, tz2 + 0.55, false);
     }
+
     function blueTable(x, z) {
       meshCyl(M.blueLight, 0.46, 0.045, x, 0.74, z, {});
       meshCyl(M.metalLight, 0.045, 0.72, x, 0.36, z, {});
@@ -1666,8 +2343,8 @@
       }
       meshBox(M.metalDark, 11.6, 0.12, 0.12, 0, DY + 2.6, DZ1, { shadow: false });
       for (const px of [-5.7, 5.7]) meshBox(M.metalDark, 0.12, 1.5, 0.12, px, DY + 1.9, DZ1, { shadow: false });
-      wallPanel(glowMat(V.boards.mart, 0.6), 3.4, 0.85, 0, DY + 2.1, DZ1 - 0.02, Math.PI);
-      wallPanel(glowMat(V.boards.mart, 0.6), 3.4, 0.85, 0, DY + 2.1, DZ1 + 0.04, 0);
+      hboard('mart', 3.4, 0.80, 0, DY + 2.1, DZ1 - 0.02, Math.PI, 0.70);
+      hboard('mart', 3.4, 0.80, 0, DY + 2.1, DZ1 + 0.04, 0, 0.70);
     }
     woodPlanter(-10.6, -16.4, 2.0, true);
     woodPlanter(10.6, -16.2, 1.8, true);
@@ -1684,7 +2361,7 @@
         if (!m) return;
         if (m.transparent && !(m.userData && m.userData.batchable)) return;
         if (m.isMeshBasicMaterial && (m.side === THREE.BackSide || m.fog === false) && !(m.userData && m.userData.batchable)) return;
-        const key = m.uuid + '|' + (o.castShadow ? 1 : 0) + '|' + (o.receiveShadow ? 1 : 0);
+        const key = m.uuid; // merge cast/receive variants per material → ~half the draw calls
         let g = o.geometry;
         g = g.index ? g.toNonIndexed() : g.clone();
         g.applyMatrix4(o.matrixWorld);
@@ -1694,7 +2371,8 @@
           const uv = new Float32Array(n * 2); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
         }
         let b = buckets.get(key);
-        if (!b) { b = { mat: m, cast: o.castShadow, recv: o.receiveShadow, list: [] }; buckets.set(key, b); }
+        if (!b) { b = { mat: m, cast: false, recv: false, list: [] }; buckets.set(key, b); }
+        b.cast = b.cast || o.castShadow; b.recv = b.recv || o.receiveShadow;
         b.list.push(g);
         remove.push(o);
       });
@@ -1724,6 +2402,7 @@
     })();
 
     // ================================================================ LIGHTS / SKY / FOG (dusk → early night)
+    root.add(propRoot);   // CC0 GLB props load asynchronously and live OUTSIDE the batchStatic merger
     const skyMat = new THREE.MeshBasicMaterial({ map: V.duskSky, side: THREE.BackSide, fog: false, depthWrite: false });
     const sky = new THREE.Mesh(new THREE.SphereGeometry(170, 32, 20), skyMat);
     sky.rotation.y = 0.8; root.add(sky);
@@ -1782,6 +2461,7 @@
     return {
       id: 'ingye', name: '수원 인계동', version: 3,
       root, fog, colliders, spawns, aimSpots,
+      propsReady: Promise.all(Object.keys(propPromises).map((k) => propPromises[k])).then(() => propStats), propStats, propRoot,
       playerSpawn: { x: 0, y: 0, z: 17.4, yaw: 0 },
       bounds: { minX: -23.5, maxX: 23.5, minZ: -19.5, maxZ: 19.5 },
       titleCam: { mode: 'avenue', bob: 0.32, ty: 2.25, tz: -2.5 },

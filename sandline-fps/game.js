@@ -27,8 +27,8 @@
   };
   const input = { up: false, down: false, left: false, right: false, jump: false, slow: false, crouchKey: false, fire: false, joyX: 0, joyY: 0, lookDX: 0, lookDY: 0 };
   const wp = {
-    idx: 0, ammo: [25, 30, 6, 5, 15], cooldown: 0, reloading: false, reloadT: 0, reloadSndIn: false,
-    swapT: 0, swapDur: 0.36, pending: -1, adsT: 0, adsHeld: false, adsToggle: false,
+    idx: 0, ammo: [25, 30, 6, 5, 15], cooldown: 0, reloading: false, reloadT: 0, reloadSndIn: false, reloadSndOut: false, reloadSndRack: false,
+    swapT: 0, swapDur: 0.36, pending: -1, adsT: 0, adsHeld: false, adsToggle: false, adsPrev: false,
     bloom: 0, kick: 0, kickV: 0, kickRot: 0, kickRotV: 0, pumpT: 0, boltT: 0
   };
   const shake = { power: 0, x: 0, y: 0, z: 0, pitch: 0, yaw: 0, roll: 0 };
@@ -507,6 +507,7 @@
       type, model, spec: sp, bulk: B, x, y, z, rotY: Math.atan2(player.x - x, player.z - z),
       hp, maxHp: hasArmor ? hpBase * 0.44 : hpBase, armor, maxArmor: hasArmor ? hpBase * 0.56 : 0,
       radius: 0.36 * B, alive: true, flash: 0, kbx: 0, kbz: 0, atkT: rand(0.7, 1.5), burst: 0, burstT: 0, speedMul: 1,
+      tele: 0, teleMax: 0, telePulse: 0,
       strafeDir: Math.random() < 0.5 ? -1 : 1, strafeT: rand(0.8, 2.2), losT: 0, los: false,
       walkSpeed: 0, ai: !opts.target, target: !!opts.target, aimSpot: null, t: Math.random() * 6, deadT: 0,
       score: type === 'boss' ? 1000 : type === 'heavy' ? 250 : type === 'rusher' ? 120 : 100, dieFlash: 0
@@ -573,8 +574,23 @@
         e.kbx *= Math.pow(0.0005, dt); e.kbz *= Math.pow(0.0005, dt);
       }
       e.losT -= dt; if (e.losT <= 0) { e.losT = rand(0.14, 0.24); e.los = hasLOS(e); }
-      e.atkT -= dt; e.strafeT -= dt;
-      if (e.strafeT <= 0) { e.strafeDir *= -1; e.strafeT = rand(0.9, 2.4); }
+      e.atkT -= dt; e.strafeT -= dt; e.telePulse -= dt;
+      if (e.strafeT <= 0) { e.strafeDir *= -1; e.strafeT = rand(0.7, 1.9); }
+      // 사격 전 조준 텔레그래프(0.25~0.4초): 총구가 붉게 (헤비/보스는 보라) 빛나며 자세를 고정 → 피할 틈을 준다
+      if (e.tele > 0) {
+        e.tele -= dt;
+        if (e.telePulse <= 0) {
+          e.telePulse = 0.075;
+          const tc = (e.type === 'heavy' || e.type === 'boss') ? 0xc080ff : 0xff5a3a;
+          const mp = new V3(); m.root.updateMatrixWorld(true); m.muzzle.getWorldPosition(mp);
+          burst(mp, 2, { colors: [tc, 0xfff0d0], speed: 1.2, life: 0.13, grav: 0 });
+        }
+        if (e.tele <= 0) {
+          e.burst = e.type === 'rifle' ? ((wave.n >= 4 && Math.random() < 0.45) ? 3 : 2) : 3;
+          e.burstT = 0.02;
+          e.atkT = e.type === 'rifle' ? rand(1.35, 2.2) : rand(1.9, 2.7);
+        }
+      }
       if (e.burst > 0) { e.burstT -= dt; if (e.burstT <= 0) { enemyShoot(e, dmgMul); e.burst--; e.burstT = 0.115; } }
 
       let mvx = 0, mvz = 0, aimFace = false;
@@ -582,10 +598,17 @@
       if (e.type === 'rifle') {
         if (e.los && dist < 30) {
           aimFace = true;
-          if (dist < 6.5) { mvx -= nx * sp; mvz -= nz * sp; }
-          else if (dist > 19) { mvx += nx * sp * 0.75; mvz += nz * sp * 0.75; }
-          mvx += -nz * e.strafeDir * sp * 0.72; mvz += nx * e.strafeDir * sp * 0.72;
-          if (e.atkT <= 0 && e.burst <= 0) { e.burst = (wave.n >= 4 && Math.random() < 0.45) ? 3 : 2; e.burstT = 0; e.atkT = rand(1.35, 2.2); }
+          if (e.tele > 0) {
+            // 조준 중: 좌우 스트레이프를 멈추고 거의 제자리에서 조준
+            mvx += -nz * e.strafeDir * sp * 0.10; mvz += nx * e.strafeDir * sp * 0.10;
+          } else {
+            if (dist < 6.5) { mvx -= nx * sp; mvz -= nz * sp; }
+            else if (dist > 19) { mvx += nx * sp * 0.75; mvz += nz * sp * 0.75; }
+            // 거리별 스트레이프: 근거리일수록 넓고 빠르게, 원거리일수록 잔발
+            const strafeK = dist < 8 ? 1.02 : dist < 15 ? 0.80 : 0.58;
+            mvx += -nz * e.strafeDir * sp * strafeK; mvz += nx * e.strafeDir * sp * strafeK;
+          }
+          if (e.atkT <= 0 && e.burst <= 0 && e.tele <= 0) { e.tele = rand(0.25, 0.4); e.teleMax = e.tele; }
         } else {
           const ft = flowTarget(e);
           if (ft) { const vx = ft.x - e.x, vz = ft.z - e.z, l = Math.hypot(vx, vz) || 1; mvx = vx / l * sp; mvz = vz / l * sp; }
@@ -606,8 +629,12 @@
       } else { // heavy / boss
         if (e.los && dist < 24) {
           aimFace = true;
-          if (dist > 15) { mvx = nx * sp * 0.8; mvz = nz * sp * 0.8; }
-          if (e.atkT <= 0 && e.burst <= 0) { e.burst = 3; e.burstT = 0; e.atkT = rand(1.9, 2.7); }
+          if (e.tele <= 0) {
+            if (dist > 15) { mvx += nx * sp * 0.8; mvz += nz * sp * 0.8; }
+            else if (dist < 7) { mvx -= nx * sp * 0.55; mvz -= nz * sp * 0.55; }
+            mvx += -nz * e.strafeDir * sp * 0.34; mvz += nx * e.strafeDir * sp * 0.34;
+          }
+          if (e.atkT <= 0 && e.burst <= 0 && e.tele <= 0) { e.tele = rand(0.3, 0.4); e.teleMax = e.tele; }
         } else {
           const ft = flowTarget(e);
           if (ft) { const vx = ft.x - e.x, vz = ft.z - e.z, l = Math.hypot(vx, vz) || 1; mvx = vx / l * sp; mvz = vz / l * sp; }
@@ -647,7 +674,14 @@
   }
   function enemyShoot(e, dmgMul) {
     const B = e.model.bulk;
-    const from = new V3(e.x + Math.sin(e.rotY) * 0.42 * B, e.y + 1.36 * B, e.z + Math.cos(e.rotY) * 0.42 * B);
+    // 실제 3D 총구(muzzle 노드) 월드 좌표에서 트레이서·머즐 플래시가 나가고, 모델 리코일(kickShot)이 함께 튄다
+    const from = new V3();
+    try {
+      if (e.model.muzzle && e.model.muzzle.getWorldPosition) { e.model.root.updateMatrixWorld(true); e.model.muzzle.getWorldPosition(from); }
+      else throw 0;
+    } catch (err) {
+      from.set(e.x + Math.sin(e.rotY) * 0.42 * B, e.y + 1.36 * B, e.z + Math.cos(e.rotY) * 0.42 * B);
+    }
     const to = new V3(player.x, player.y + (player.crouch ? 0.78 : 1.18), player.z);
     const dir = to.clone().sub(from); const dist = dir.length(); dir.divideScalar(dist);
     const spread = (e.type === 'heavy' || e.type === 'boss') ? 0.05 : 0.065;
@@ -664,6 +698,8 @@
     const col = ECOL[e.type] ? ECOL[e.type].muzzle : 0xff4a3a;
     spawnTracer(from, end, col, 0.085, e.type === 'heavy' || e.type === 'boss' ? 0.05 : 0.032, 0.95);
     burst(from, 2, { colors: [col, 0xffeecc], speed: 2.2, life: 0.16, grav: 2 });
+    try { muzzleFlash(from, (e.type === 'heavy' || e.type === 'boss') ? 0.95 : 0.6, col); } catch (err) { }
+    try { if (e.model.kickShot) e.model.kickShot(e.type === 'heavy' || e.type === 'boss' ? 1.2 : 1); } catch (err) { }
     const att = 1 / (1 + dist * dist * 0.012);
     SL.Audio.play('enemyShoot', att);
     if (hit) damagePlayer((e.type === 'heavy' || e.type === 'boss' ? 13 : 8) * dmgMul, from);
@@ -788,6 +824,8 @@
         else {
           hitMarker(isHead, false);
           SL.Audio.play(toArmor > 0 ? 'armorHit' : isHead ? 'headshot' : 'hit');
+          if (toArmor > 0 && e.armor <= 0.001 && e.maxArmor > 0) SL.Audio.play('shieldBreak', 0.85);
+          if (Math.random() < (isHead ? 0.5 : 0.22)) SL.Audio.play('enemyHurt', 0.55);
           burst(_res.point, isHead ? 9 : 5, { colors: isHead ? [ecol[0], ecol[1] || ecol[0]] : ecol, speed: isHead ? 5 : 3.4, life: 0.3, dir: _res.normal ? _res.normal : dir });
           if (isHead) burst(_res.point, 4, { colors: [ecol[0]], speed: 7.5, life: 0.22 });
           if (toArmor > 0) burst(_res.point, 3, { colors: [0xc090ff, 0xffffff], speed: 4, life: 0.2 });
@@ -1041,7 +1079,7 @@
     const def = vmList[wp.idx].def;
     if (wp.reloading || wp.swapT > 0) return;
     if (wp.ammo[wp.idx] >= def.mag) return;
-    wp.reloading = true; wp.reloadT = 0; wp.reloadSndIn = false; wp.autoReloaded = false;
+    wp.reloading = true; wp.reloadT = 0; wp.reloadSndIn = false; wp.reloadSndOut = false; wp.reloadSndRack = false; wp.autoReloaded = false;
     wp.adsHeld = false; wp.adsToggle = false;
     if (D.btnAds) D.btnAds.classList.remove('active');
     SL.Audio.play('reloadOut');
@@ -1066,7 +1104,11 @@
       if (wp.autoReloadAt > 0) { wp.autoReloadAt -= dt; if (wp.autoReloadAt <= 0) { wp.autoReloadAt = 0; startReload(); } }
       if (wp.reloading) {
         wp.reloadT += dt;
-        if (!wp.reloadSndIn && wp.reloadT >= cur.def.reload - 0.5) { wp.reloadSndIn = true; SL.Audio.play('reloadIn'); }
+        const rDur = cur.def.reload;
+        // 4단계 장전 사운드: 탄창 빼기(magOut) → 새 탄창 끼움(magIn) → 노리쇠/펌프 젖힘(boltRack)
+        if (!wp.reloadSndOut && wp.reloadT >= rDur * 0.14) { wp.reloadSndOut = true; SL.Audio.play('magOut'); }
+        if (!wp.reloadSndIn && wp.reloadT >= rDur * 0.58) { wp.reloadSndIn = true; SL.Audio.play('magIn'); }
+        if (!wp.reloadSndRack && wp.reloadT >= rDur * 0.78) { wp.reloadSndRack = true; SL.Audio.play('boltRack'); }
         if (wp.reloadT >= cur.def.reload) { wp.reloading = false; wp.reloadT = 0; wp.ammo[wp.idx] = cur.def.mag; updateWeaponSlots(); }
       }
       if (wp.swapT <= 0 && wp.pending < 0) { /* armed */ }
@@ -1077,6 +1119,7 @@
     }
     const vm = vmList[wp.idx], def = vm.def;
     const wantAds = (wp.adsHeld || wp.adsToggle) && !wp.reloading && wp.swapT <= 0 && !player.dead;
+    if (wantAds !== !!wp.adsPrev) { wp.adsPrev = wantAds; SL.Audio.play(wantAds ? 'adsIn' : 'adsOut'); }
     wp.adsT = lerp(wp.adsT, wantAds ? 1 : 0, Math.min(1, dt * 11));
     if (wp.adsT < 0.012) wp.adsT = 0; if (wp.adsT > 0.988) wp.adsT = 1;
     wp.bloom = Math.max(0, wp.bloom - dt * (0.04 + wp.bloom * 2.6));
@@ -1234,10 +1277,12 @@
   function resumeGame() {
     if (state !== 'paused') return;
     D.pause.classList.remove('show'); state = 'playing'; lastT = performance.now();
+    SL.Audio.play('uiBack');
     if (!mobile) requestLock();
   }
   function goTitle() {
     state = 'title'; mode = 'wave';
+    try { SL.Audio.play('uiBack'); } catch (e) { }
     clearEnemies();
     if (document.exitPointerLock && document.pointerLockElement) document.exitPointerLock();
     D.pause.classList.remove('show'); D.result.classList.remove('show'); D.hud.classList.remove('show');
@@ -1258,7 +1303,8 @@
     player.hp = player.maxHp; player.armor = player.maxArmor; player.dead = false;
     player.kickP = player.kickPV = player.kickY = player.kickYV = 0; player.roll = 0; player.hurtT = 0; player.smoothY = player.y; player.bobT = 0; player.bobAmt = 0;
     wp.idx = 0; wp.pending = -1; wp.ammo = SL.Weapons.defs.map(d => d.mag);
-    wp.cooldown = 0; wp.reloading = false; wp.reloadT = 0; wp.swapT = 0; wp.adsT = 0; wp.adsHeld = false; wp.adsToggle = false;
+    wp.cooldown = 0; wp.reloading = false; wp.reloadT = 0; wp.swapT = 0; wp.adsT = 0; wp.adsHeld = false; wp.adsToggle = false; wp.adsPrev = false;
+    wp.reloadSndIn = false; wp.reloadSndOut = false; wp.reloadSndRack = false;
     wp.bloom = 0; wp.kick = wp.kickV = wp.kickRot = wp.kickRotV = 0; wp.pumpT = 0; wp.boltT = 0; wp.autoReloadAt = 0; wp.autoReloaded = false;
     input.fire = false; input.joyX = 0; input.joyY = 0; input.lookDX = 0; input.lookDY = 0; input.jump = false; input.slow = false; input.crouchKey = false;
     shake.power = 0; score = 0; kills = 0; killStamps = [];
@@ -1332,14 +1378,18 @@
   }
   function toggleMute() {
     muted = !muted; SL.Audio.setMuted(muted);
-    try { localStorage.setItem('sandline.muted', muted ? '1' : '0'); } catch (e) { }
+    // 현재 세션에서만 적용 — 앱을 새로 열면 항상 소리 켜짐으로 시작한다(무음 영구 저장 제거)
+    try { localStorage.removeItem('sandline.muted'); } catch (e) { }
     updateSoundIcons();
+    if (SL.UITactical && SL.UITactical.audio) { try { SL.UITactical.audio.refresh(); } catch (e) { } }
   }
   function updateSoundIcons() {
     const ic = muted ? '🔇' : '🔊';
-    if (D.btnMute) D.btnMute.textContent = ic;
-    if (D.btnSoundTitle) D.btnSoundTitle.textContent = ic;
-    if (D.btnSoundPause) D.btnSoundPause.textContent = muted ? '사운드 켜기' : '사운드 끄기';
+    const snd = muted ? 'off' : 'on';
+    if (D.btnMute) { D.btnMute.textContent = ic; D.btnMute.setAttribute('data-sound', snd); D.btnMute.setAttribute('aria-label', muted ? '사운드 꺼짐' : '사운드 켜짐'); D.btnMute.title = muted ? '🔇 사운드 꺼짐 (탭해서 켜기)' : '🔊 사운드 켜짐'; }
+    if (D.btnSoundTitle) { D.btnSoundTitle.textContent = ic; D.btnSoundTitle.setAttribute('data-sound', snd); D.btnSoundTitle.setAttribute('aria-label', muted ? '사운드 꺼짐' : '사운드 켜짐'); D.btnSoundTitle.title = muted ? '🔇 사운드 꺼짐 (탭해서 켜기)' : '🔊 사운드 켜짐'; }
+    if (D.btnSoundPause) { D.btnSoundPause.textContent = muted ? '🔇 사운드 켜기' : '🔊 사운드 끄기'; D.btnSoundPause.classList.toggle('muted', muted); }
+    document.body.classList.toggle('sl-muted', muted);
   }
   function setSens(v) {
     sens = clamp(v, 0.2, 2.5);
@@ -1632,14 +1682,23 @@
     gunUnder.position.set(0.12, -0.4, -0.12); camera.add(gunUnder);
   }
   function init() {
+    const UIX = (window.SL && SL.UITactical) || null;
+    const LD = UIX && UIX.Loader ? UIX.Loader : null;
+    if (LD) { try { LD.show({ auto: false }); LD.setStage(0); LD.progress(6, '3D 엔진 초기화'); } catch (e) { } }
     try { const s = parseFloat(localStorage.getItem('sandline.sens')); if (s > 0.1) sens = s; } catch (e) { }
-    try { muted = localStorage.getItem('sandline.muted') === '1'; } catch (e) { }
+    // 사운드: 앱을 새로 열 때는 기본 소리 켜짐 — 예전 'sandline.muted' 저장값이 무음을 영구 고정시키던 버그 제거
+    muted = false;
+    try { localStorage.removeItem('sandline.muted'); } catch (e) { }
     try { const b = localStorage.getItem('sandline.aimBest'); if (b) best = JSON.parse(b); } catch (e) { best = null; }
-    mobile = ('ontouchstart' in window) || ((navigator.maxTouchPoints || 0) > 0) || (window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+    // 터치 기기 판정은 SL.UITactical.isTouchDevice()로 통일(Android/iOS 터치 → 고정 조이스틱 + 전술 아이콘 버튼)
+    const touchDev = (UIX && typeof UIX.isTouchDevice === 'function') ? !!UIX.isTouchDevice() : (('ontouchstart' in window) || ((navigator.maxTouchPoints || 0) > 0) || (window.matchMedia && window.matchMedia('(pointer: coarse)').matches));
+    const forceTouch = !!(UIX && UIX.forceTouch);
+    mobile = touchDev || forceTouch;
     document.body.classList.toggle('mobile', mobile);
     cacheDom();
     SL.Tex.init();
     initRenderer();
+    if (LD) { try { LD.progress(20, '3D 엔진 초기화'); LD.setStage(1); } catch (e) { } }
     maps.sand = SL.Map.build(scene);
     if (SL.MapIngye) maps.ingye = SL.MapIngye.build(scene);
     let savedMap = 'sand';
@@ -1660,7 +1719,7 @@
     SL.game = {
       get state() { return state; }, get mode() { return mode; }, get mobile() { return mobile; },
       player, wp, input, wave, aim, enemies, get map() { return map; }, get maps() { return maps; }, camera, renderer, scene, fx, defs: SL.Weapons.defs,
-      get score() { return score; }, get kills() { return kills; }, get sens() { return sens; },
+      get score() { return score; }, get kills() { return kills; }, get sens() { return sens; }, get muted() { return muted; }, get touch() { return mobile; },
       api: {
         look(dx, dy) { applyLook(dx, dy, 0.0022 * sens); },
         lookTo(yaw, pitch) {
@@ -1766,6 +1825,16 @@
     if (SL.Weapons.ready && SL.Weapons.ready.then) SL.Weapons.ready.then(() => {
       if (D.loadNote) D.loadNote.style.display = 'none';
       applySkinsToViewmodels();
+      // 정밀 로더 훅: 3D 엔진 초기화 → 무기 5종 로드 → 수원 인계동 맵 구성(CC0 소품 포함) → 준비 완료
+      if (LD) {
+        try {
+          LD.progress(64, '무기 5종 로드'); LD.setStage(2);
+          const mp = (maps.ingye && maps.ingye.propsReady) ? maps.ingye.propsReady : Promise.resolve();
+          Promise.race([mp, new Promise((r) => setTimeout(r, 2600))]).then(() => {
+            try { LD.progress(92, '수원 인계동 맵 구성'); LD.setStage(3); LD.progress(97, '준비 완료'); LD.finish(520); } catch (e) { }
+          });
+        } catch (e) { }
+      }
     });
     requestAnimationFrame(loop);
   }
