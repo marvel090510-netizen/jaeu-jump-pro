@@ -56,12 +56,14 @@ img{display:block}
 .search input::placeholder{color:#97a6bc;font-weight:500}
 .search input::-webkit-search-cancel-button,.search input::-webkit-search-decoration,.search input::-webkit-search-results-button{-webkit-appearance:none;display:none}
 .search input:focus{box-shadow:0 0 0 2px #8edcf3,var(--shadow-card)}
-.search .clr{position:absolute;right:5px;top:50%;transform:translateY(-50%);width:38px;height:38px;border-radius:50%;display:none;place-items:center;color:#8b9ab1}
+.search .clr{position:absolute;right:2px;top:50%;transform:translateY(-50%);width:44px;height:44px;border-radius:50%;display:none;place-items:center;color:#8b9ab1}
 .search .clr.show{display:grid}
 .search .clr svg{width:16px;height:16px}
-.fbtn{width:48px;height:48px;border-radius:16px;background:var(--grad-chip);color:#fff;display:grid;place-items:center;box-shadow:0 6px 14px rgba(70,185,239,.36);flex:none}
+.fbtn{position:relative;width:48px;height:48px;border-radius:16px;background:var(--grad-chip);color:#fff;display:grid;place-items:center;box-shadow:0 6px 14px rgba(70,185,239,.36);flex:none}
 .fbtn svg{width:21px;height:21px}
 .fbtn.on{outline:2.5px solid #9fdff5;outline-offset:2px}
+.fbtn .fd{position:absolute;top:8px;right:8px;width:9px;height:9px;border-radius:50%;background:#ff5d6c;box-shadow:0 0 0 2px #fff;display:none}
+.fbtn.has .fd{display:block}
 .fpanel{display:none;margin:10px 16px 0;padding:11px 12px;border-radius:16px;background:#fff;box-shadow:var(--shadow-card);gap:9px;flex-direction:column}
 .fpanel.open{display:flex}
 .fpanel .row{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
@@ -74,10 +76,17 @@ img{display:block}
 /* ---------- chips ---------- */
 .chips{display:flex;gap:8px;padding:12px 16px 4px;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}
 .chips::-webkit-scrollbar{display:none}
-.chip{flex:none;display:inline-flex;align-items:center;gap:5px;height:38px;padding:0 13px;border-radius:12px;background:#fff;box-shadow:0 3px 10px rgba(31,84,148,.09);font-size:12.5px;font-weight:800;color:#2a3a56;position:relative;letter-spacing:-.2px}
+.chip{flex:none;display:inline-flex;align-items:center;gap:5px;height:40px;padding:0 14px;border-radius:12px;background:#fff;box-shadow:0 3px 10px rgba(31,84,148,.09);font-size:12.5px;font-weight:800;color:#2a3a56;position:relative;letter-spacing:-.2px}
 .chip::after{content:'';position:absolute;inset:-4px 0}
 .chip svg{width:15px;height:15px;flex:none}
 .chip.on{background:var(--grad-chip);color:#fff;box-shadow:0 6px 14px rgba(70,185,239,.38)}
+.chip-fav{color:#c02c50}
+.chip-fav svg{color:#ff5476}
+.chip-fav .n{display:none;min-width:18px;height:18px;padding:0 5px;border-radius:999px;background:#ffe3ea;color:#d22d55;font-size:10.5px;font-weight:900;line-height:18px;text-align:center}
+.chip-fav.has .n{display:inline-block}
+.chip-fav.on{background:linear-gradient(135deg,#ff8fa6,#ff5c82);color:#fff;box-shadow:0 6px 14px rgba(255,92,130,.36)}
+.chip-fav.on svg{color:#fff}
+.chip-fav.on .n{background:rgba(255,255,255,.3);color:#fff}
 
 /* ---------- hero ---------- */
 .hero{display:block;position:relative;margin:10px 16px 0;border-radius:22px;overflow:hidden;height:190px;box-shadow:0 12px 26px rgba(45,146,199,.28);isolation:isolate;text-decoration:none;color:#fff;transition:transform .12s ease}
@@ -95,16 +104,17 @@ img{display:block}
 .sec{display:flex;align-items:flex-end;justify-content:space-between;padding:18px 16px 0;scroll-margin-top:10px}
 .sec h2{margin:0;font-family:'Jua','Pretendard',sans-serif;font-weight:400;font-size:21px;color:#0f1f3f;line-height:1;position:relative;padding-bottom:9px}
 .sec h2::after{content:'';position:absolute;left:0;bottom:0;width:22px;height:3.5px;border-radius:3px;background:var(--grad-chip)}
-.sec .more{font-size:12.5px;font-weight:700;color:#5c6d86;padding:8px 0 8px 10px;display:inline-flex;align-items:center;gap:2px}
+.sec .more{font-size:12.5px;font-weight:700;color:#5c6d86;padding:0 0 0 10px;min-height:44px;display:inline-flex;align-items:center;gap:2px}
 .sec .more svg{width:13px;height:13px}
 .resbar{display:none;align-items:center;justify-content:space-between;margin:12px 16px 0;padding:9px 8px 9px 13px;border-radius:14px;background:#e6f4ff;font-size:12px;font-weight:700;color:#265887}
 .resbar.show{display:flex}
-.resbar button{font-size:12px;font-weight:800;color:#1583b6;padding:6px 9px}
+.resbar button{font-size:12px;font-weight:800;color:#1583b6;min-height:44px;padding:0 10px;display:inline-flex;align-items:center}
 .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:12px 16px 0}
 .card{position:relative;background:#fff;border-radius:18px;padding:8px 8px 10px;box-shadow:var(--shadow-card);border:1px solid rgba(226,238,252,.9);min-width:0;display:flex;flex-direction:column;transition:transform .12s ease}
 .card:active{transform:scale(.985)}
 .thumb{position:relative;aspect-ratio:16/10;border-radius:12px;overflow:hidden;background:#e9f2fc}
 .thumb img{width:100%;height:100%;object-fit:cover}
+.new{position:absolute;top:7px;left:7px;padding:4px 8px;border-radius:999px;background:linear-gradient(135deg,#22c4a6,#2f9fe6);color:#fff;font-size:9.5px;font-weight:900;letter-spacing:.7px;line-height:1;box-shadow:0 3px 8px rgba(34,150,200,.4);pointer-events:none}
 .fav{position:absolute;top:6px;right:6px;width:32px;height:32px;border-radius:50%;background:rgba(255,255,255,.86);box-shadow:0 2px 6px rgba(20,60,110,.18);display:grid;place-items:center;color:#a7b5c8}
 .fav::after{content:'';position:absolute;inset:-6px}
 .fav svg{width:16px;height:16px}
@@ -125,6 +135,16 @@ img{display:block}
 .noresult{padding:46px 24px 20px;text-align:center;color:#7d8da5}
 .noresult b{display:block;font-size:15px;color:#20304f;font-weight:800}
 .noresult p{margin:6px 0 0;font-size:12.5px;line-height:1.5}
+
+/* ---------- recent strip ---------- */
+.recent .sec{padding-bottom:0}
+.rstrip{display:flex;gap:9px;padding:11px 16px 2px;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch;scroll-snap-type:x proximity}
+.rstrip::-webkit-scrollbar{display:none}
+.rchip{flex:none;display:flex;align-items:center;gap:9px;min-height:56px;padding:7px 14px 7px 7px;border-radius:16px;background:#fff;box-shadow:var(--shadow-card);border:1px solid rgba(226,238,252,.9);text-decoration:none;color:var(--ink);scroll-snap-align:start}
+.rchip:active{transform:scale(.97)}
+.rchip img{width:56px;height:40px;border-radius:10px;object-fit:cover;flex:none;background:#e9f2fc}
+.rchip b{display:block;font-size:12.5px;font-weight:800;letter-spacing:-.2px;white-space:nowrap;max-width:140px;overflow:hidden;text-overflow:ellipsis}
+.rchip .t{display:block;margin-top:3px;font-size:10.5px;font-weight:700;color:#8a9ab2;white-space:nowrap}
 
 /* ---------- views ---------- */
 .view{display:none}
@@ -159,7 +179,7 @@ img{display:block}
 .stat span{display:block;margin-top:5px;font-size:11px;color:#8494ac;font-weight:700}
 .subhead{display:flex;align-items:center;justify-content:space-between;padding:20px 18px 8px}
 .subhead h3{margin:0;font-family:'Jua','Pretendard',sans-serif;font-weight:400;font-size:17px;color:#0f1f3f}
-.subhead button{font-size:11.5px;font-weight:700;color:#8a9ab2;padding:6px 4px}
+.subhead button{font-size:11.5px;font-weight:700;color:#8a9ab2;padding:0 6px;min-height:44px;display:inline-flex;align-items:center}
 .mylist{padding:0 16px;display:flex;flex-direction:column;gap:8px}
 .mrow{display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:16px;background:#fff;box-shadow:var(--shadow-card);text-decoration:none;border:1px solid rgba(226,238,252,.9)}
 .mrow:active{transform:scale(.985)}
@@ -182,11 +202,11 @@ img{display:block}
 /* ---------- sheet / toast ---------- */
 .ov{position:fixed;inset:0;background:rgba(15,35,70,.36);z-index:60;display:none;align-items:flex-end;justify-content:center;opacity:0;transition:opacity .18s}
 .ov.show{display:flex;opacity:1}
-.sheet{width:100%;max-width:460px;background:#fff;border-radius:26px 26px 0 0;padding:10px 18px calc(22px + env(safe-area-inset-bottom));box-shadow:0 -10px 40px rgba(15,50,100,.2);transform:translateY(16px);transition:transform .2s}
+.sheet{width:100%;max-width:460px;max-height:82vh;max-height:82dvh;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;background:#fff;border-radius:26px 26px 0 0;padding:10px 18px calc(22px + env(safe-area-inset-bottom));box-shadow:0 -10px 40px rgba(15,50,100,.2);transform:translateY(16px);transition:transform .2s}
 .ov.show .sheet{transform:none}
-.sheet .grab{width:42px;height:5px;border-radius:3px;background:#dbe7f4;margin:0 auto 12px}
-.sheet h3{margin:0 0 4px;font-family:'Jua','Pretendard',sans-serif;font-weight:400;font-size:19px;display:flex;justify-content:space-between;align-items:center}
-.sheet h3 button{width:34px;height:34px;border-radius:50%;background:#f0f6fd;display:grid;place-items:center;color:#6d7f99}
+.sheet .grab{width:42px;height:5px;border-radius:3px;background:#dbe7f4;margin:0 auto 12px;flex:none}
+.sheet h3{margin:0 0 4px;padding:2px 0 6px;font-family:'Jua','Pretendard',sans-serif;font-weight:400;font-size:19px;display:flex;justify-content:space-between;align-items:center;position:sticky;top:0;background:#fff;z-index:2}
+.sheet h3 button{width:44px;height:44px;border-radius:50%;background:#f0f6fd;display:grid;place-items:center;color:#6d7f99}
 .sheet h3 button svg{width:14px;height:14px}
 .note{display:flex;gap:10px;padding:12px 0;border-bottom:1px solid #eef4fb;align-items:flex-start}
 .note:last-child{border-bottom:none}
@@ -203,7 +223,7 @@ img{display:block}
   .brand h1{font-size:30px}
   .logo{width:52px;height:52px;border-radius:17px}
   .logo svg{width:33px;height:33px}
-  .searchrow,.chips{padding-left:24px;padding-right:24px}
+  .searchrow,.chips,.rstrip{padding-left:24px;padding-right:24px}
   .hero{margin:14px 24px 0;height:268px;border-radius:28px}
   .hero .in{padding:20px 22px}
   .hero .badge{font-size:13px;padding:6px 13px}
@@ -253,6 +273,33 @@ img{display:block}
   .grid{grid-template-columns:repeat(4,minmax(0,1fr))}
   .hero{height:300px}
 }
+/* ---------- focus, hover & coarse pointer ---------- */
+:where(a,button):focus-visible{outline:2.5px solid #45b6ea;outline-offset:2px}
+.card,.catcard,.mrow,.chip,.play,.fav,.rchip,.hero .go,.bell,.tab{transition:transform .14s ease, box-shadow .14s ease, background-color .14s ease, color .14s ease}
+.thumb img{transition:transform .3s ease}
+@media (hover:hover){
+  .card:hover{transform:translateY(-3px);box-shadow:0 14px 28px rgba(31,84,148,.16),0 1px 2px rgba(31,84,148,.06)}
+  .card:hover .thumb img{transform:scale(1.045)}
+  .play:hover{transform:scale(1.1);box-shadow:0 6px 14px rgba(65,184,239,.5)}
+  .fav:hover{background:#fff;color:#ff7d95}
+  .fav.on:hover{color:#ff5476}
+  .chip:hover{box-shadow:0 6px 14px rgba(31,84,148,.14)}
+  .chip.on:hover{color:#fff}
+  .chip-fav:not(.on):hover{background:#fff4f6}
+  .tab:not(.on):hover{color:#17b3a1}
+  .hero:hover .go{transform:scale(1.045)}
+  .catcard:hover{transform:translateY(-2px);box-shadow:0 12px 24px rgba(31,84,148,.15)}
+  .mrow:hover{transform:translateY(-1px);box-shadow:0 10px 20px rgba(31,84,148,.13)}
+  .rchip:hover{transform:translateY(-2px);box-shadow:0 10px 20px rgba(31,84,148,.14)}
+  .sbtn:hover,.tgl:hover{background:#e6f1fc}
+  .sbtn.on:hover{background:var(--grad-chip)}
+  .tgl.on:hover{background:linear-gradient(135deg,#ffd6df,#ffb6c8)}
+  .bell:hover{transform:translateY(-1px)}
+  .sec .more:hover{color:#17a5c9}
+}
+@media (pointer:coarse){
+  .sbtn,.tgl{height:44px;padding:0 15px;font-size:13px}
+}
 @media (prefers-reduced-motion:reduce){
   *{transition:none!important;animation:none!important}
 }
@@ -287,14 +334,16 @@ img{display:block}
       </div>
       <button class="fbtn" id="fbtn" type="button" aria-label="검색 필터" aria-expanded="false">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 8h10M18 8h2M4 16h2M10 16h10"/><circle cx="16" cy="8" r="2.2"/><circle cx="8" cy="16" r="2.2"/></svg>
+        <span class="fd" aria-hidden="true"></span>
       </button>
     </div>
 
     <div class="fpanel" id="fpanel">
       <div class="row" role="group" aria-label="정렬">
         <span class="lbl">정렬</span>
-        <button class="sbtn on" type="button" data-sort="pop">인기순</button>
-        <button class="sbtn" type="button" data-sort="rating">별점 높은순</button>
+        <button class="sbtn on" type="button" data-sort="pop">추천</button>
+        <button class="sbtn" type="button" data-sort="new">최신</button>
+        <button class="sbtn" type="button" data-sort="rating">별점순</button>
         <button class="sbtn" type="button" data-sort="name">이름순</button>
       </div>
       <div class="row">
@@ -305,14 +354,15 @@ img{display:block}
 
     <div class="chips" id="chips" role="tablist" aria-label="카테고리">
       <button class="chip on" type="button" data-chip="전체" role="tab" aria-selected="true"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="3" y="3" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="2"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="2"/></svg>전체</button>
+      <button class="chip chip-fav" type="button" id="favChip" aria-pressed="false" aria-label="즐겨찾기만 보기"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 20.7C10.4 19.4 3.6 14.9 3.6 9.6a4.7 4.7 0 0 1 8.4-2.9 4.7 4.7 0 0 1 8.4 2.9c0 5.3-6.8 9.8-8.4 11.1Z"/></svg>즐겨찾기<span class="n" id="favChipN">0</span></button>
       <button class="chip" type="button" data-chip="점핑" role="tab" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M6 11l6-6 6 6"/></svg>점핑</button>
       <button class="chip" type="button" data-chip="액션" role="tab" aria-selected="false"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M13.2 2 4.4 13.3h5.9L9.4 22l9-11.6h-6.1L13.2 2Z"/></svg>액션</button>
-      <button class="chip" type="button" data-chip="난투" role="tab" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 17.5 3 6V3h3l11.5 11.5"/><path d="M13 19l6-6"/><path d="M16 16l4 4"/><path d="M19 21l2-2"/><path d="M9.5 17.5 21 6V3h-3L6.5 14.5"/><path d="M11 19l-6-6"/><path d="M8 16l-4 4"/><path d="M5 21l-2-2"/></svg>난투</button>
-      <button class="chip" type="button" data-chip="슈팅" role="tab" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="2.2" fill="currentColor" stroke="none"/><path d="M12 2.5v4M12 17.5v4M2.5 12h4M17.5 12h4"/></svg>슈팅</button>
       <button class="chip" type="button" data-chip="디펜스" role="tab" aria-selected="false"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.4 4.2 5.4v6.1c0 4.7 3.2 8.5 7.8 10.1 4.6-1.6 7.8-5.4 7.8-10.1V5.4L12 2.4Z"/></svg>디펜스</button>
       <button class="chip" type="button" data-chip="레이싱" role="tab" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 21V4"/><path d="M5.5 4.5H17l-2.6 4 2.6 4H5.5"/></svg>레이싱</button>
       <button class="chip" type="button" data-chip="퍼즐" role="tab" aria-selected="false"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M7.3 3h9.4L21 8.8 12 21.4 3 8.8 7.3 3Z"/></svg>퍼즐</button>
+      <button class="chip" type="button" data-chip="슈팅" role="tab" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="2.2" fill="currentColor" stroke="none"/><path d="M12 2.5v4M12 17.5v4M2.5 12h4M17.5 12h4"/></svg>슈팅</button>
       <button class="chip" type="button" data-chip="FPS" role="tab" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="2.2" fill="currentColor" stroke="none"/><path d="M12 2.5v4M12 17.5v4M2.5 12h4M17.5 12h4"/></svg>FPS</button>
+      <button class="chip" type="button" data-chip="난투" role="tab" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 17.5 3 6V3h3l11.5 11.5"/><path d="M13 19l6-6"/><path d="M16 16l4 4"/><path d="M19 21l2-2"/><path d="M9.5 17.5 21 6V3h-3L6.5 14.5"/><path d="M11 19l-6-6"/><path d="M8 16l-4 4"/><path d="M5 21l-2-2"/></svg>난투</button>
     </div>
 
     <a class="hero" id="hero" href="https://marvel090510-netizen.github.io/jaeu-jump-pro/insung-map/" data-play="insung" aria-label="이주의 추천 인성맵 지금 플레이">
@@ -325,6 +375,14 @@ img{display:block}
       </span>
     </a>
 
+    <section class="recent" id="recentSec" aria-label="최근 플레이" hidden>
+      <div class="sec">
+        <h2>최근 플레이</h2>
+        <button class="more" type="button" id="recentMore">전체 기록 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button>
+      </div>
+      <div class="rstrip" id="recentStrip"></div>
+    </section>
+
     <div class="resbar" id="resbar"><span id="reslab"></span><button type="button" id="resclear">초기화</button></div>
 
     <div class="sec" id="secHead">
@@ -333,7 +391,7 @@ img{display:block}
     </div>
 
     <div class="grid" id="grid">
-<article class="card" data-id="insung" data-cat="점핑" data-tags="점핑" data-title="인성맵 😈" data-desc="체력 같은 건 없다, 인성만 남는다! 숨은 함정을 피해 탈출하는 점핑 어드벤처" data-rating="4.9" data-pop="0" style="order:0">
+<article class="card" data-id="insung" data-added="2026-12-21" data-cat="점핑" data-tags="점핑" data-title="인성맵 😈" data-desc="체력 같은 건 없다, 인성만 남는다! 숨은 함정을 피해 탈출하는 점핑 어드벤처" data-rating="4.9" data-pop="0" style="order:0">
   <div class="thumb">
     <img src="img/thumb-insung.jpg" alt="인성맵 😈" width="640" height="400" fetchpriority="high">
     <button class="fav" type="button" data-fav="insung" aria-label="인성맵 😈 즐겨찾기" aria-pressed="false"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 20.7C10.4 19.4 3.6 14.9 3.6 9.6a4.7 4.7 0 0 1 8.4-2.9 4.7 4.7 0 0 1 8.4 2.9c0 5.3-6.8 9.8-8.4 11.1Z"/></svg></button>
@@ -345,7 +403,7 @@ img{display:block}
     <a class="play" href="https://marvel090510-netizen.github.io/jaeu-jump-pro/insung-map/" data-play="insung" aria-label="인성맵 😈 플레이"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.9l11-6.5a1 1 0 0 0 0-1.8l-11-6.5A1 1 0 0 0 8 5.5Z"/></svg></a>
   </div>
 </article>
-<article class="card" data-id="reau" data-cat="점핑" data-tags="점핑" data-title="성공하고싶은 재우" data-desc="꿈을 향해 점프하는 세로 정밀 플랫포머 본편" data-rating="4.8" data-pop="1" style="order:1">
+<article class="card" data-id="reau" data-added="2026-12-21" data-cat="점핑" data-tags="점핑" data-title="성공하고싶은 재우" data-desc="꿈을 향해 점프하는 세로 정밀 플랫포머 본편" data-rating="4.8" data-pop="1" style="order:1">
   <div class="thumb">
     <img src="img/thumb-reau.jpg" alt="성공하고싶은 재우" width="640" height="400" fetchpriority="high">
     <button class="fav" type="button" data-fav="reau" aria-label="성공하고싶은 재우 즐겨찾기" aria-pressed="false"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 20.7C10.4 19.4 3.6 14.9 3.6 9.6a4.7 4.7 0 0 1 8.4-2.9 4.7 4.7 0 0 1 8.4 2.9c0 5.3-6.8 9.8-8.4 11.1Z"/></svg></button>
@@ -357,7 +415,7 @@ img{display:block}
     <a class="play" href="https://marvel090510-netizen.github.io/jaeu-jump-pro/" data-play="reau" aria-label="성공하고싶은 재우 플레이"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.9l11-6.5a1 1 0 0 0 0-1.8l-11-6.5A1 1 0 0 0 8 5.5Z"/></svg></a>
   </div>
 </article>
-<article class="card" data-id="blade" data-cat="액션" data-tags="액션" data-title="블레이드 ⚔️" data-desc="밝고 경쾌한 아케이드 도장에서 스와이프로 베고 콤보·피버를 터뜨려라! 폭탄은 피하고 도장 보스를 깨부숴라!" data-rating="4.9" data-pop="2" style="order:2">
+<article class="card" data-id="blade" data-added="2026-12-21" data-cat="액션" data-tags="액션" data-title="블레이드 ⚔️" data-desc="밝고 경쾌한 아케이드 도장에서 스와이프로 베고 콤보·피버를 터뜨려라! 폭탄은 피하고 도장 보스를 깨부숴라!" data-rating="4.9" data-pop="2" style="order:2">
   <div class="thumb">
     <img src="img/thumb-blade.jpg" alt="블레이드 ⚔️" width="640" height="400" fetchpriority="high">
     <button class="fav" type="button" data-fav="blade" aria-label="블레이드 ⚔️ 즐겨찾기" aria-pressed="false"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 20.7C10.4 19.4 3.6 14.9 3.6 9.6a4.7 4.7 0 0 1 8.4-2.9 4.7 4.7 0 0 1 8.4 2.9c0 5.3-6.8 9.8-8.4 11.1Z"/></svg></button>
@@ -369,7 +427,7 @@ img{display:block}
     <a class="play" href="https://marvel090510-netizen.github.io/jaeu-jump-pro/blade/" data-play="blade" aria-label="블레이드 ⚔️ 플레이"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.9l11-6.5a1 1 0 0 0 0-1.8l-11-6.5A1 1 0 0 0 8 5.5Z"/></svg></a>
   </div>
 </article>
-<article class="card" data-id="neon" data-cat="슈팅" data-tags="슈팅" data-title="NEON ARENA 🕹️" data-desc="5분을 버텨라! 3명의 캐릭터와 6종 무기로 몰려오는 적과 두 보스를 격파하는 탑다운 생존 로그라이트" data-rating="4.9" data-pop="3" style="order:3">
+<article class="card" data-id="neon" data-added="2026-12-21" data-cat="슈팅" data-tags="슈팅" data-title="NEON ARENA 🕹️" data-desc="5분을 버텨라! 3명의 캐릭터와 6종 무기로 몰려오는 적과 두 보스를 격파하는 탑다운 생존 로그라이트" data-rating="4.9" data-pop="3" style="order:3">
   <div class="thumb">
     <img src="img/thumb-neon-arena.jpg" alt="NEON ARENA 🕹️" width="640" height="400" fetchpriority="high">
     <button class="fav" type="button" data-fav="neon" aria-label="NEON ARENA 🕹️ 즐겨찾기" aria-pressed="false"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 20.7C10.4 19.4 3.6 14.9 3.6 9.6a4.7 4.7 0 0 1 8.4-2.9 4.7 4.7 0 0 1 8.4 2.9c0 5.3-6.8 9.8-8.4 11.1Z"/></svg></button>
@@ -381,7 +439,7 @@ img{display:block}
     <a class="play" href="https://marvel090510-netizen.github.io/jaeu-jump-pro/neon-arena/" data-play="neon" aria-label="NEON ARENA 🕹️ 플레이"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.9l11-6.5a1 1 0 0 0 0-1.8l-11-6.5A1 1 0 0 0 8 5.5Z"/></svg></a>
   </div>
 </article>
-<article class="card" data-id="ruin" data-cat="디펜스" data-tags="디펜스,전략" data-title="폐허 디펜스 🏰" data-desc="타워를 세우고 같은 타워끼리 합성해 3성으로! 메테오와 빙결로 웨이브 10의 오크 군주·화염 드래곤을 막아내는 판타지 타워디펜스" data-rating="4.9" data-pop="4" style="order:4">
+<article class="card" data-id="ruin" data-added="2026-12-22" data-cat="디펜스" data-tags="디펜스,전략" data-title="폐허 디펜스 🏰" data-desc="타워를 세우고 같은 타워끼리 합성해 3성으로! 메테오와 빙결로 웨이브 10의 오크 군주·화염 드래곤을 막아내는 판타지 타워디펜스" data-rating="4.9" data-pop="4" style="order:4">
   <div class="thumb">
     <img src="img/thumb-ruin-defense.jpg" alt="폐허 디펜스 🏰" width="640" height="400" fetchpriority="high">
     <button class="fav" type="button" data-fav="ruin" aria-label="폐허 디펜스 🏰 즐겨찾기" aria-pressed="false"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 20.7C10.4 19.4 3.6 14.9 3.6 9.6a4.7 4.7 0 0 1 8.4-2.9 4.7 4.7 0 0 1 8.4 2.9c0 5.3-6.8 9.8-8.4 11.1Z"/></svg></button>
@@ -393,7 +451,7 @@ img{display:block}
     <a class="play" href="https://marvel090510-netizen.github.io/jaeu-jump-pro/ruin-defense/" data-play="ruin" aria-label="폐허 디펜스 🏰 플레이"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.9l11-6.5a1 1 0 0 0 0-1.8l-11-6.5A1 1 0 0 0 8 5.5Z"/></svg></a>
   </div>
 </article>
-<article class="card" data-id="drift" data-cat="레이싱" data-tags="레이싱,아케이드" data-title="드리프트 랠리 🏎️" data-desc="드리프트로 3단 미니 터보를 터뜨려라! 해안 석양·네온 시티·단풍 산악 3개 서킷에서 라이벌 3대와 벌이는 3랩 아케이드 레이싱" data-rating="4.8" data-pop="5" style="order:5">
+<article class="card" data-id="drift" data-added="2026-12-22" data-cat="레이싱" data-tags="레이싱,아케이드" data-title="드리프트 랠리 🏎️" data-desc="드리프트로 3단 미니 터보를 터뜨려라! 해안 석양·네온 시티·단풍 산악 3개 서킷에서 라이벌 3대와 벌이는 3랩 아케이드 레이싱" data-rating="4.8" data-pop="5" style="order:5">
   <div class="thumb">
     <img src="img/thumb-drift-rally.jpg" alt="드리프트 랠리 🏎️" width="640" height="400" fetchpriority="high">
     <button class="fav" type="button" data-fav="drift" aria-label="드리프트 랠리 🏎️ 즐겨찾기" aria-pressed="false"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 20.7C10.4 19.4 3.6 14.9 3.6 9.6a4.7 4.7 0 0 1 8.4-2.9 4.7 4.7 0 0 1 8.4 2.9c0 5.3-6.8 9.8-8.4 11.1Z"/></svg></button>
@@ -405,7 +463,7 @@ img{display:block}
     <a class="play" href="https://marvel090510-netizen.github.io/jaeu-jump-pro/drift-rally/" data-play="drift" aria-label="드리프트 랠리 🏎️ 플레이"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.9l11-6.5a1 1 0 0 0 0-1.8l-11-6.5A1 1 0 0 0 8 5.5Z"/></svg></a>
   </div>
 </article>
-<article class="card" data-id="gem" data-cat="퍼즐" data-tags="퍼즐,매치3" data-title="보석 공방 매치3 💎" data-desc="영롱한 보석을 스와이프로 맞추고 로켓·폭탄·프리즘 콤보를 터뜨려라! 15단계 마법 보석 공방 퍼즐" data-rating="4.9" data-pop="6" style="order:6">
+<article class="card" data-id="gem" data-added="2026-12-22" data-cat="퍼즐" data-tags="퍼즐,매치3" data-title="보석 공방 매치3 💎" data-desc="영롱한 보석을 스와이프로 맞추고 로켓·폭탄·프리즘 콤보를 터뜨려라! 15단계 마법 보석 공방 퍼즐" data-rating="4.9" data-pop="6" style="order:6">
   <div class="thumb">
     <img src="img/thumb-gem.jpg" alt="보석 공방 매치3 💎" width="640" height="400" fetchpriority="high">
     <button class="fav" type="button" data-fav="gem" aria-label="보석 공방 매치3 💎 즐겨찾기" aria-pressed="false"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 20.7C10.4 19.4 3.6 14.9 3.6 9.6a4.7 4.7 0 0 1 8.4-2.9 4.7 4.7 0 0 1 8.4 2.9c0 5.3-6.8 9.8-8.4 11.1Z"/></svg></button>
@@ -417,7 +475,7 @@ img{display:block}
     <a class="play" href="https://marvel090510-netizen.github.io/jaeu-jump-pro/gem-workshop/" data-play="gem" aria-label="보석 공방 매치3 💎 플레이"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.9l11-6.5a1 1 0 0 0 0-1.8l-11-6.5A1 1 0 0 0 8 5.5Z"/></svg></a>
   </div>
 </article>
-<article class="card" data-id="sandline" data-cat="FPS" data-tags="FPS,3D" data-title="샌드라인 FPS 🎯" data-desc="수원 인계동 3레인(수원시청 사거리·나혜석거리·박스 골목)에서 실제 녹음 CC0 총성 15종·전술 로봇 4종·경량 60fps 총기 5종·수류탄·대시·실시간 레이더로 싸우는 1인칭 3D FPS (모바일 터치 지원)" data-rating="4.9" data-pop="7" style="order:7">
+<article class="card" data-id="sandline" data-added="2026-12-24" data-cat="FPS" data-tags="FPS,3D" data-title="샌드라인 FPS 🎯" data-desc="수원 인계동 3레인(수원시청 사거리·나혜석거리·박스 골목)에서 실제 녹음 CC0 총성 15종·전술 로봇 4종·경량 60fps 총기 5종·수류탄·대시·실시간 레이더로 싸우는 1인칭 3D FPS (모바일 터치 지원)" data-rating="4.9" data-pop="7" style="order:7">
   <div class="thumb">
     <img src="img/thumb-sandline.jpg" alt="샌드라인 FPS 🎯" width="640" height="400" fetchpriority="high">
     <button class="fav" type="button" data-fav="sandline" aria-label="샌드라인 FPS 🎯 즐겨찾기" aria-pressed="false"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 20.7C10.4 19.4 3.6 14.9 3.6 9.6a4.7 4.7 0 0 1 8.4-2.9 4.7 4.7 0 0 1 8.4 2.9c0 5.3-6.8 9.8-8.4 11.1Z"/></svg></button>
@@ -429,7 +487,7 @@ img{display:block}
     <a class="play" href="https://marvel090510-netizen.github.io/jaeu-jump-pro/sandline-fps/" data-play="sandline" aria-label="샌드라인 FPS 🎯 플레이"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.9l11-6.5a1 1 0 0 0 0-1.8l-11-6.5A1 1 0 0 0 8 5.5Z"/></svg></a>
   </div>
 </article>
-<article class="card" data-id="parkbrawl" data-cat="난투" data-tags="난투,액션" data-title="파크 브롤 ⚡" data-desc="3v3 젬 그랩 · 10인 쇼다운! 오리지널 브롤러 10종 중 하나를 골라 공원 아레나에서 벌이는 쌍스틱 배틀" data-rating="4.9" data-pop="8" style="order:8">
+<article class="card" data-id="parkbrawl" data-added="2026-12-26" data-cat="난투" data-tags="난투,액션" data-title="파크 브롤 ⚡" data-desc="3v3 젬 그랩 · 10인 쇼다운! 오리지널 브롤러 10종 중 하나를 골라 공원 아레나에서 벌이는 쌍스틱 배틀" data-rating="4.9" data-pop="8" style="order:8">
   <div class="thumb">
     <img src="img/thumb-park-brawl.jpg" alt="파크 브롤 ⚡" width="640" height="400" loading="lazy">
     <button class="fav" type="button" data-fav="parkbrawl" aria-label="파크 브롤 ⚡ 즐겨찾기" aria-pressed="false"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 20.7C10.4 19.4 3.6 14.9 3.6 9.6a4.7 4.7 0 0 1 8.4-2.9 4.7 4.7 0 0 1 8.4 2.9c0 5.3-6.8 9.8-8.4 11.1Z"/></svg></button>
@@ -441,7 +499,7 @@ img{display:block}
     <a class="play" href="https://marvel090510-netizen.github.io/jaeu-jump-pro/park-brawl/" data-play="parkbrawl" aria-label="파크 브롤 ⚡ 플레이"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.9l11-6.5a1 1 0 0 0 0-1.8l-11-6.5A1 1 0 0 0 8 5.5Z"/></svg></a>
   </div>
 </article>
-<article class="card" data-id="parkbrawl3d" data-cat="난투" data-tags="난투,액션,3D" data-title="파크 브롤 3D ⚡" data-desc="3D 공원 아레나에서 벌이는 3v3 젬 그랩 프로토타입! 영웅 4종(브릭·녹스·모르타·베일)의 스킬을 터뜨려 젬 10개를 먼저 모아라" data-rating="4.9" data-pop="9" style="order:9">
+<article class="card" data-id="parkbrawl3d" data-added="2026-12-26" data-cat="난투" data-tags="난투,액션,3D" data-title="파크 브롤 3D ⚡" data-desc="3D 공원 아레나에서 벌이는 3v3 젬 그랩 프로토타입! 영웅 4종(브릭·녹스·모르타·베일)의 스킬을 터뜨려 젬 10개를 먼저 모아라" data-rating="4.9" data-pop="9" style="order:9">
   <div class="thumb">
     <img src="img/thumb-park-brawl-3d.jpg" alt="파크 브롤 3D ⚡" width="640" height="400" loading="lazy">
     <button class="fav" type="button" data-fav="parkbrawl3d" aria-label="파크 브롤 3D ⚡ 즐겨찾기" aria-pressed="false"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 20.7C10.4 19.4 3.6 14.9 3.6 9.6a4.7 4.7 0 0 1 8.4-2.9 4.7 4.7 0 0 1 8.4 2.9c0 5.3-6.8 9.8-8.4 11.1Z"/></svg></button>
@@ -526,6 +584,7 @@ img{display:block}
   <div class="sheet" id="sheet">
     <div class="grab"></div>
     <h3>알림 <button type="button" id="sheetClose" aria-label="닫기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button></h3>
+    <div class="note"><div class="ni">✨</div><div><b>플레이픽이 새로워졌어요!</b><p>최근 플레이 바로가기, ♥ 즐겨찾기 칩, 최신순 정렬이 추가됐어요.</p></div></div>
     <div class="note"><div class="ni">😈</div><div><b>인성맵이 이주의 추천에 올랐어요</b><p>숨은 함정 가득한 점핑 어드벤처, 지금 바로 도전해 보세요.</p></div></div>
     <div class="note"><div class="ni">⚡</div><div><b>새 게임 파크 브롤 ⚡ 추가!</b><p>오리지널 브롤러 10종과 3v3 젬 그랩 · 10인 쇼다운! 공원 아레나 쌍스틱 배틀!</p></div></div>
     <div class="note"><div class="ni">🏟️</div><div><b>새 게임 파크 브롤 3D ⚡ 추가!</b><p>3D 공원 아레나에서 영웅 4종(브릭·녹스·모르타·베일)으로 싸우는 3v3 젬 그랩 프로토타입!</p></div></div>
@@ -544,9 +603,11 @@ img{display:block}
 <script>
 (function(){
 'use strict';
-var GAMES = [{"id": "insung", "title": "인성맵 😈", "cat": "점핑", "tags": ["점핑"], "rating": "4.9", "cnt": "18.2천", "img": "img/thumb-insung.jpg", "url": "https://marvel090510-netizen.github.io/jaeu-jump-pro/insung-map/", "desc": "체력 같은 건 없다, 인성만 남는다! 숨은 함정을 피해 탈출하는 점핑 어드벤처", "pop": 0}, {"id": "reau", "title": "성공하고싶은 재우", "cat": "점핑", "tags": ["점핑"], "rating": "4.8", "cnt": "12.4천", "img": "img/thumb-reau.jpg", "url": "https://marvel090510-netizen.github.io/jaeu-jump-pro/", "desc": "꿈을 향해 점프하는 세로 정밀 플랫포머 본편", "pop": 1}, {"id": "blade", "title": "블레이드 ⚔️", "cat": "액션", "tags": ["액션"], "rating": "4.9", "cnt": "9.6천", "img": "img/thumb-blade.jpg", "url": "https://marvel090510-netizen.github.io/jaeu-jump-pro/blade/", "desc": "밝고 경쾌한 아케이드 도장에서 스와이프로 베고 콤보·피버를 터뜨려라! 폭탄은 피하고 도장 보스를 깨부숴라!", "pop": 2}, {"id": "neon", "title": "NEON ARENA 🕹️", "cat": "슈팅", "tags": ["슈팅"], "rating": "4.9", "cnt": "7.4천", "img": "img/thumb-neon-arena.jpg", "url": "https://marvel090510-netizen.github.io/jaeu-jump-pro/neon-arena/", "desc": "5분을 버텨라! 3명의 캐릭터와 6종 무기로 몰려오는 적과 두 보스를 격파하는 탑다운 생존 로그라이트", "pop": 3}, {"id": "ruin", "title": "폐허 디펜스 🏰", "cat": "디펜스", "tags": ["디펜스", "전략"], "rating": "4.9", "cnt": "5.2천", "img": "img/thumb-ruin-defense.jpg", "url": "https://marvel090510-netizen.github.io/jaeu-jump-pro/ruin-defense/", "desc": "타워를 세우고 같은 타워끼리 합성해 3성으로! 메테오와 빙결로 웨이브 10의 오크 군주·화염 드래곤을 막아내는 판타지 타워디펜스", "pop": 4}, {"id": "drift", "title": "드리프트 랠리 🏎️", "cat": "레이싱", "tags": ["레이싱", "아케이드"], "rating": "4.8", "cnt": "4.7천", "img": "img/thumb-drift-rally.jpg", "url": "https://marvel090510-netizen.github.io/jaeu-jump-pro/drift-rally/", "desc": "드리프트로 3단 미니 터보를 터뜨려라! 해안 석양·네온 시티·단풍 산악 3개 서킷에서 라이벌 3대와 벌이는 3랩 아케이드 레이싱", "pop": 5}, {"id": "gem", "title": "보석 공방 매치3 💎", "cat": "퍼즐", "tags": ["퍼즐", "매치3"], "rating": "4.9", "cnt": "4.1천", "img": "img/thumb-gem.jpg", "url": "https://marvel090510-netizen.github.io/jaeu-jump-pro/gem-workshop/", "desc": "영롱한 보석을 스와이프로 맞추고 로켓·폭탄·프리즘 콤보를 터뜨려라! 15단계 마법 보석 공방 퍼즐", "pop": 6}, {"id": "sandline", "title": "샌드라인 FPS 🎯", "cat": "FPS", "tags": ["FPS", "3D"], "rating": "4.9", "cnt": "3.8천", "img": "img/thumb-sandline.jpg", "url": "https://marvel090510-netizen.github.io/jaeu-jump-pro/sandline-fps/", "desc": "수원 인계동 3레인(수원시청 사거리·나혜석거리·박스 골목)에서 실제 녹음 CC0 총성 15종·전술 로봇 4종·경량 60fps 총기 5종·수류탄·대시·실시간 레이더로 싸우는 1인칭 3D FPS (모바일 터치 지원)", "pop": 7}, {"id": "parkbrawl", "title": "파크 브롤 ⚡", "cat": "난투", "tags": ["난투", "액션"], "rating": "4.9", "cnt": "1.6천", "img": "img/thumb-park-brawl.jpg", "url": "https://marvel090510-netizen.github.io/jaeu-jump-pro/park-brawl/", "desc": "3v3 젬 그랩 · 10인 쇼다운! 오리지널 브롤러 10종 중 하나를 골라 공원 아레나에서 벌이는 쌍스틱 배틀", "pop": 8}, {"id": "parkbrawl3d", "title": "파크 브롤 3D ⚡", "cat": "난투", "tags": ["난투", "액션", "3D"], "rating": "4.9", "cnt": "1.2천", "img": "img/thumb-park-brawl-3d.jpg", "url": "https://marvel090510-netizen.github.io/jaeu-jump-pro/park-brawl-3d/", "desc": "3D 공원 아레나에서 벌이는 3v3 젬 그랩 프로토타입! 영웅 4종(브릭·녹스·모르타·베일)의 스킬을 터뜨려 젬 10개를 먼저 모아라", "pop": 9}];
+var GAMES = [{"id": "insung", "title": "인성맵 😈", "cat": "점핑", "tags": ["점핑"], "rating": "4.9", "cnt": "18.2천", "img": "img/thumb-insung.jpg", "url": "https://marvel090510-netizen.github.io/jaeu-jump-pro/insung-map/", "desc": "체력 같은 건 없다, 인성만 남는다! 숨은 함정을 피해 탈출하는 점핑 어드벤처", "pop": 0, "added": "2026-12-21"}, {"id": "reau", "title": "성공하고싶은 재우", "cat": "점핑", "tags": ["점핑"], "rating": "4.8", "cnt": "12.4천", "img": "img/thumb-reau.jpg", "url": "https://marvel090510-netizen.github.io/jaeu-jump-pro/", "desc": "꿈을 향해 점프하는 세로 정밀 플랫포머 본편", "pop": 1, "added": "2026-12-21"}, {"id": "blade", "title": "블레이드 ⚔️", "cat": "액션", "tags": ["액션"], "rating": "4.9", "cnt": "9.6천", "img": "img/thumb-blade.jpg", "url": "https://marvel090510-netizen.github.io/jaeu-jump-pro/blade/", "desc": "밝고 경쾌한 아케이드 도장에서 스와이프로 베고 콤보·피버를 터뜨려라! 폭탄은 피하고 도장 보스를 깨부숴라!", "pop": 2, "added": "2026-12-21"}, {"id": "neon", "title": "NEON ARENA 🕹️", "cat": "슈팅", "tags": ["슈팅"], "rating": "4.9", "cnt": "7.4천", "img": "img/thumb-neon-arena.jpg", "url": "https://marvel090510-netizen.github.io/jaeu-jump-pro/neon-arena/", "desc": "5분을 버텨라! 3명의 캐릭터와 6종 무기로 몰려오는 적과 두 보스를 격파하는 탑다운 생존 로그라이트", "pop": 3, "added": "2026-12-21"}, {"id": "ruin", "title": "폐허 디펜스 🏰", "cat": "디펜스", "tags": ["디펜스", "전략"], "rating": "4.9", "cnt": "5.2천", "img": "img/thumb-ruin-defense.jpg", "url": "https://marvel090510-netizen.github.io/jaeu-jump-pro/ruin-defense/", "desc": "타워를 세우고 같은 타워끼리 합성해 3성으로! 메테오와 빙결로 웨이브 10의 오크 군주·화염 드래곤을 막아내는 판타지 타워디펜스", "pop": 4, "added": "2026-12-22"}, {"id": "drift", "title": "드리프트 랠리 🏎️", "cat": "레이싱", "tags": ["레이싱", "아케이드"], "rating": "4.8", "cnt": "4.7천", "img": "img/thumb-drift-rally.jpg", "url": "https://marvel090510-netizen.github.io/jaeu-jump-pro/drift-rally/", "desc": "드리프트로 3단 미니 터보를 터뜨려라! 해안 석양·네온 시티·단풍 산악 3개 서킷에서 라이벌 3대와 벌이는 3랩 아케이드 레이싱", "pop": 5, "added": "2026-12-22"}, {"id": "gem", "title": "보석 공방 매치3 💎", "cat": "퍼즐", "tags": ["퍼즐", "매치3"], "rating": "4.9", "cnt": "4.1천", "img": "img/thumb-gem.jpg", "url": "https://marvel090510-netizen.github.io/jaeu-jump-pro/gem-workshop/", "desc": "영롱한 보석을 스와이프로 맞추고 로켓·폭탄·프리즘 콤보를 터뜨려라! 15단계 마법 보석 공방 퍼즐", "pop": 6, "added": "2026-12-22"}, {"id": "sandline", "title": "샌드라인 FPS 🎯", "cat": "FPS", "tags": ["FPS", "3D"], "rating": "4.9", "cnt": "3.8천", "img": "img/thumb-sandline.jpg", "url": "https://marvel090510-netizen.github.io/jaeu-jump-pro/sandline-fps/", "desc": "수원 인계동 3레인(수원시청 사거리·나혜석거리·박스 골목)에서 실제 녹음 CC0 총성 15종·전술 로봇 4종·경량 60fps 총기 5종·수류탄·대시·실시간 레이더로 싸우는 1인칭 3D FPS (모바일 터치 지원)", "pop": 7, "added": "2026-12-24"}, {"id": "parkbrawl", "title": "파크 브롤 ⚡", "cat": "난투", "tags": ["난투", "액션"], "rating": "4.9", "cnt": "1.6천", "img": "img/thumb-park-brawl.jpg", "url": "https://marvel090510-netizen.github.io/jaeu-jump-pro/park-brawl/", "desc": "3v3 젬 그랩 · 10인 쇼다운! 오리지널 브롤러 10종 중 하나를 골라 공원 아레나에서 벌이는 쌍스틱 배틀", "pop": 8, "added": "2026-12-26"}, {"id": "parkbrawl3d", "title": "파크 브롤 3D ⚡", "cat": "난투", "tags": ["난투", "액션", "3D"], "rating": "4.9", "cnt": "1.2천", "img": "img/thumb-park-brawl-3d.jpg", "url": "https://marvel090510-netizen.github.io/jaeu-jump-pro/park-brawl-3d/", "desc": "3D 공원 아레나에서 벌이는 3v3 젬 그랩 프로토타입! 영웅 4종(브릭·녹스·모르타·베일)의 스킬을 터뜨려 젬 10개를 먼저 모아라", "pop": 9, "added": "2026-12-26"}];
 var $ = function(s, r){ return (r||document).querySelector(s); };
 var $$ = function(s, r){ return Array.prototype.slice.call((r||document).querySelectorAll(s)); };
+var NEW_DAYS = 5;
+function isNewGame(g){ if(!g.added) return false; return (Date.now() - Date.parse(g.added + 'T00:00:00+09:00')) < NEW_DAYS * 86400000; }
 
 /* ---------- storage (one key per item) ---------- */
 function lsGet(k){ try{ return localStorage.getItem(k); }catch(e){ return null; } }
@@ -571,12 +632,12 @@ var SVG = {
 var CATS = [
   {name:'점핑',   icon:SVG.up,     bg:'linear-gradient(135deg,#5fe6c7,#3fbfe8)', note:'점프 · 플랫포머'},
   {name:'액션',   icon:SVG.bolt,   bg:'linear-gradient(135deg,#ff9a45,#ff4d6d)', note:'스와이프 · 아케이드'},
-  {name:'난투',   icon:SVG.swords, bg:'linear-gradient(135deg,#ffd53d,#ff7a1a)', note:'3v3 · 배틀 로얄'},
-  {name:'슈팅',   icon:SVG.target, bg:'linear-gradient(135deg,#39e0e8,#6b6bff)', note:'탑다운 · 로그라이트'},
   {name:'디펜스', icon:SVG.shield, bg:'linear-gradient(135deg,#f6b73c,#e0663a)', note:'타워 · 합성'},
   {name:'레이싱', icon:SVG.flag,   bg:'linear-gradient(135deg,#ff5e7e,#8b5cf6)', note:'드리프트 · 서킷'},
   {name:'퍼즐',   icon:SVG.gem,    bg:'linear-gradient(135deg,#b16cff,#6c8cff)', note:'매치3 · 퍼즐'},
-  {name:'FPS',    icon:SVG.target, bg:'linear-gradient(135deg,#22c55e,#0f8f8a)', note:'1인칭 · 3D 슈터'}
+  {name:'슈팅',   icon:SVG.target, bg:'linear-gradient(135deg,#39e0e8,#6b6bff)', note:'탑다운 · 로그라이트'},
+  {name:'FPS',    icon:SVG.target, bg:'linear-gradient(135deg,#22c55e,#0f8f8a)', note:'1인칭 · 3D 슈터'},
+  {name:'난투',   icon:SVG.swords, bg:'linear-gradient(135deg,#ffd53d,#ff7a1a)', note:'3v3 · 배틀 로얄'}
 ];
 
 function esc(s){ return String(s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
@@ -593,13 +654,17 @@ function toggleFav(id){
   if(isFav(id)){ lsDel('pp_fav_'+id); toast('즐겨찾기에서 뺐어요'); }
   else { lsSet('pp_fav_'+id, '1'); toast('즐겨찾기에 추가했어요 ♥'); }
   syncFav(id);
+  syncFavUI();
   if(state.tab === 'fav') renderFavs();
+  if(state.favOnly) applyFilter();
 }
 
 /* ---------- recent plays ---------- */
 function recordPlay(id){
   if(!byId(id)) return;
   lsSet('pp_recent_'+id, String(Date.now()));
+  renderRecentStrip();
+  if(state.tab === 'my') renderMy();
 }
 function recentList(){
   var out = [];
@@ -621,11 +686,54 @@ function ago(t){
   return Math.floor(s/86400) + '일 전';
 }
 
+/* ---------- new badge + sort ranks ---------- */
+var ADD_RANK = {};
+GAMES.slice().sort(function(a,b){ return a.added === b.added ? b.pop - a.pop : (a.added < b.added ? 1 : -1); }).forEach(function(g,i){ ADD_RANK[g.id] = i; });
+function markNew(){
+  $$('#grid .card').forEach(function(c){
+    var g = byId(c.dataset.id);
+    if(g && isNewGame(g) && !c.querySelector('.thumb .new')){
+      var th = c.querySelector('.thumb');
+      if(!th) return;
+      var sp = document.createElement('span'); sp.className = 'new'; sp.textContent = 'NEW';
+      th.insertBefore(sp, th.firstChild);
+    }
+  });
+}
+
+/* ---------- fav chip / filter sync ---------- */
+function syncFavUI(){
+  var n = favIds().length;
+  var chip = $('#favChip');
+  if(chip){
+    chip.classList.toggle('on', state.favOnly);
+    chip.classList.toggle('has', n > 0);
+    chip.setAttribute('aria-pressed', state.favOnly ? 'true' : 'false');
+    var nn = $('#favChipN'); if(nn) nn.textContent = String(n);
+  }
+  var t = $('#favOnly');
+  if(t){ t.classList.toggle('on', state.favOnly); t.setAttribute('aria-pressed', state.favOnly ? 'true' : 'false'); }
+  var fb = $('#fbtn'); if(fb) fb.classList.toggle('has', state.favOnly || state.sort !== 'pop');
+}
+
+/* ---------- recent strip (home) ---------- */
+function renderRecentStrip(){
+  var sec = $('#recentSec'), strip = $('#recentStrip');
+  if(!sec || !strip) return;
+  var r = recentList();
+  if(!r.length || state.tab !== 'home' || isFiltering()){ sec.hidden = true; strip.innerHTML = ''; return; }
+  sec.hidden = false;
+  strip.innerHTML = r.slice(0, 8).map(function(x){
+    return '<a class="rchip" href="'+x.g.url+'" data-play="'+x.g.id+'"><img src="'+x.g.img+'" alt="" width="56" height="40" loading="lazy"><span><b>'+esc(x.g.title)+'</b><span class="t">'+ago(x.t)+' · 다시 플레이</span></span></a>';
+  }).join('');
+}
+
 /* ---------- card markup (dynamic, for favorites) ---------- */
 function cardHTML(g){
   var i = g.pop;
   return '<article class="card" data-id="'+g.id+'">' +
     '<div class="thumb"><img src="'+g.img+'" alt="'+esc(g.title)+'" width="640" height="400" loading="lazy">' +
+    (isNewGame(g) ? '<span class="new">NEW</span>' : '') +
     '<button class="fav'+(isFav(g.id)?' on':'')+'" type="button" data-fav="'+g.id+'" aria-label="'+esc(g.title)+' 즐겨찾기" aria-pressed="'+(isFav(g.id)?'true':'false')+'">'+SVG.heart+'</button></div>' +
     '<h3>'+esc(g.title)+'</h3><p class="cat">'+esc(g.cat)+'</p>' +
     '<div class="cfoot"><span class="rate">'+SVG.star+'<b>'+g.rating+'</b><span>('+g.cnt+')</span></span>' +
@@ -637,9 +745,11 @@ var NAME_RANK = {};
 GAMES.slice().sort(function(a,b){ return a.title.localeCompare(b.title, 'ko'); }).forEach(function(g, i){ NAME_RANK[g.id] = i; });
 
 function orderFor(card){
-  if(state.sort === 'rating') return 1000 - Math.round(parseFloat(card.dataset.rating || '0') * 100);
+  var pop = parseInt(card.dataset.pop || '0', 10) || 0;
+  if(state.sort === 'rating') return (1000 - Math.round(parseFloat(card.dataset.rating || '0') * 100)) * 100 + pop;
   if(state.sort === 'name') return NAME_RANK[card.dataset.id] == null ? 500 : NAME_RANK[card.dataset.id];
-  return parseInt(card.dataset.pop || '0', 10) || 0;
+  if(state.sort === 'new') return ADD_RANK[card.dataset.id] == null ? 500 : ADD_RANK[card.dataset.id];
+  return pop;
 }
 function isFiltering(){ return state.q.trim() !== '' || state.cat !== '전체' || state.favOnly; }
 
@@ -661,7 +771,7 @@ function applyFilter(){
   });
   var filtering = isFiltering();
   $('#hero').hidden = filtering;
-  $('#secTitle').textContent = filtering ? '찾은 게임' : '인기 게임';
+  $('#secTitle').textContent = filtering ? '찾은 게임' : ({ pop:'인기 게임', 'new':'최신 게임', rating:'별점 높은 게임', name:'이름순' }[state.sort] || '인기 게임');
   var rb = $('#resbar');
   if(filtering){
     rb.classList.add('show');
@@ -673,12 +783,25 @@ function applyFilter(){
   } else {
     rb.classList.remove('show');
   }
-  $('#noresult').hidden = shown > 0;
-  $$('#chips .chip').forEach(function(ch){
+  var nr = $('#noresult');
+  nr.hidden = shown > 0;
+  if(shown === 0){
+    var nb = nr.querySelector('b'), np = nr.querySelector('p');
+    if(state.favOnly && favIds().length === 0 && !state.q.trim() && state.cat === '전체'){
+      nb.textContent = '아직 즐겨찾기한 게임이 없어요';
+      np.textContent = '게임 카드의 ♥를 누르면 여기에 모여요.';
+    } else {
+      nb.textContent = '검색 결과가 없어요';
+      np.textContent = '다른 키워드로 찾아보거나 카테고리를 눌러 보세요.';
+    }
+  }
+  $$('#chips .chip[data-chip]').forEach(function(ch){
     var on = ch.dataset.chip === state.cat;
     ch.classList.toggle('on', on);
     ch.setAttribute('aria-selected', on ? 'true' : 'false');
   });
+  syncFavUI();
+  renderRecentStrip();
 }
 
 function resetFilters(){
@@ -701,6 +824,7 @@ function setTab(tab){
   if(tab === 'cat') renderCats();
   if(tab === 'fav') renderFavs();
   if(tab === 'my') renderMy();
+  renderRecentStrip();
   window.scrollTo(0, 0);
 }
 
@@ -786,6 +910,12 @@ document.addEventListener('click', function(e){
   var fb = el.closest('[data-fav]');
   if(fb){ e.preventDefault(); toggleFav(fb.getAttribute('data-fav')); return; }
 
+  var fc = el.closest('#favChip');
+  if(fc){ state.favOnly = !state.favOnly; applyFilter(); return; }
+
+  var rm = el.closest('#recentMore');
+  if(rm){ setTab('my'); return; }
+
   var pl = el.closest('a[data-play]');
   if(pl){ recordPlay(pl.getAttribute('data-play')); return; }
 
@@ -863,7 +993,13 @@ $('#moreBtn').addEventListener('click', function(){
 $('#bellBtn').addEventListener('click', openSheet);
 $('#sheetClose').addEventListener('click', closeSheet);
 $('#ov').addEventListener('click', function(e){ if(e.target === this) closeSheet(); });
-document.addEventListener('keydown', function(e){ if(e.key === 'Escape') closeSheet(); });
+document.addEventListener('keydown', function(e){
+  if(e.key === 'Escape') closeSheet();
+  if(e.key === '/' && state.tab === 'home'){
+    var tg = e.target && e.target.tagName;
+    if(tg !== 'INPUT' && tg !== 'TEXTAREA'){ e.preventDefault(); $('#q').focus(); }
+  }
+});
 
 /* clear recent (two-step confirm built into the button) */
 $('#clearRecent').addEventListener('click', function(){
@@ -882,6 +1018,7 @@ $('#clearRecent').addEventListener('click', function(){
   if(clearTimer){ clearTimeout(clearTimer); clearTimer = null; }
   clearRecent();
   renderMy();
+  renderRecentStrip();
   toast('최근 플레이 기록을 지웠어요');
 });
 
@@ -889,10 +1026,13 @@ $('#clearRecent').addEventListener('click', function(){
 function init(){
   if(lsGet('pp_bell_read') === '1') $('#bellDot').classList.add('off');
   GAMES.forEach(function(g){ syncFav(g.id); });
+  markNew();
   applyFilter();
   setTab('home');
 }
 init();
+window.addEventListener('pageshow', function(){ renderRecentStrip(); if(state.tab === 'my') renderMy(); });
+document.addEventListener('visibilitychange', function(){ if(!document.hidden){ renderRecentStrip(); if(state.tab === 'my') renderMy(); } });
 })();
 </script>
 </body>
