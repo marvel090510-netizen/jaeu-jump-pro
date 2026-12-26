@@ -408,6 +408,7 @@
     for (var wi = 0; wi < wallTiles.length; wi++) drawWallBlock(g, wallTiles[wi][0], wallTiles[wi][1]);
 
     bgCanvas = c;
+    try { for (var bp = 0; bp < bushPatches.length; bp++) if (!bushPatches[bp].cv) renderBushPatch(bushPatches[bp]); } catch (e) { }
     return c;
   }
 
@@ -494,39 +495,250 @@
     g.restore();
   }
 
-  // ---------- 동적 그리기: 부쉬 (바람에 흔들림) ----------
-  function drawBushTile(g, b, t) {
-    var x = b.x, y = b.y, sd = b.seed;
-    // 어두운 바닥
-    el(g, x, y + 6, 34, 26); g.fillStyle = '#1f5a27'; g.fill();
-    // 잎 다발 (부채꼴 잔디)
-    var blades = 15;
-    for (var i = 0; i < blades; i++) {
-      var h1 = (i * 97 + sd * 13) % 100 / 100, h2 = (i * 53 + sd * 7) % 100 / 100;
-      var bx = x + (h1 - 0.5) * 46, by = y + 10 + (h2 - 0.5) * 16;
-      var len = 30 + ((i * 31 + sd) % 16);
-      var sway = Math.sin(t * 2.4 + sd * 0.1 + i * 0.7) * 4.5;
-      var lean = (h1 - 0.5) * 18 + sway;
-      var wdt = 5.4 + (i % 3) * 1.4;
-      var tipX = bx + lean, tipY = by - len;
-      // 잎(둥근 삼각형)
+  // ---------- 동적 그리기: 부쉬 (이어 붙은 패치 단위로 한 덩어리 캐노피 + 바람 흔들림) ----------
+  var BUSH_PAD = 30, BUSH_SCALE = 2;
+  var bushPatches = [], bushPatchMap = {};
+
+  function rrSub(g, x, y, w, h, r) {
+    var rad = Math.min(r || 0, w / 2, h / 2);
+    g.moveTo(x + rad, y); g.lineTo(x + w - rad, y); g.quadraticCurveTo(x + w, y, x + w, y + rad);
+    g.lineTo(x + w, y + h - rad); g.quadraticCurveTo(x + w, y + h, x + w - rad, y + h);
+    g.lineTo(x + rad, y + h); g.quadraticCurveTo(x, y + h, x, y + h - rad);
+    g.lineTo(x, y + rad); g.quadraticCurveTo(x, y, x + rad, y); g.closePath();
+  }
+  function leafPath(g, x, y, len, wd, ang) {
+    g.save(); g.translate(x, y); g.rotate(ang);
+    g.beginPath(); g.moveTo(0, 0);
+    g.quadraticCurveTo(len * 0.42, -wd, len, 0);
+    g.quadraticCurveTo(len * 0.42, wd, 0, 0);
+    g.closePath(); g.restore();
+  }
+  function bushNeighbor(tx, ty) { return rawTile(tx, ty) === BUSH; }
+
+  (function buildBushPatches() {
+    var byKey = {}, seen = {};
+    for (var i = 0; i < bushList.length; i++) { var b = bushList[i]; byKey[b.tx + ',' + b.ty] = b; }
+    for (var k = 0; k < bushList.length; k++) {
+      var b0 = bushList[k], k0 = b0.tx + ',' + b0.ty;
+      if (seen[k0]) continue;
+      var tiles = [], stack = [b0]; seen[k0] = 1;
+      while (stack.length) {
+        var c = stack.pop(); tiles.push(c);
+        var nb = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+        for (var n = 0; n < 4; n++) {
+          var key = (c.tx + nb[n][0]) + ',' + (c.ty + nb[n][1]);
+          var t = byKey[key];
+          if (t && !seen[key]) { seen[key] = 1; stack.push(t); }
+        }
+      }
+      var minTx = 99, maxTx = -1, minTy = 99, maxTy = -1;
+      for (var q = 0; q < tiles.length; q++) {
+        var tt = tiles[q];
+        if (tt.tx < minTx) minTx = tt.tx; if (tt.tx > maxTx) maxTx = tt.tx;
+        if (tt.ty < minTy) minTy = tt.ty; if (tt.ty > maxTy) maxTy = tt.ty;
+      }
+      var p = {
+        id: bushPatches.length, tiles: tiles, minTx: minTx, maxTx: maxTx, minTy: minTy, maxTy: maxTy,
+        tx0: minTx * TILE, ty0: minTy * TILE, tw: (maxTx - minTx + 1) * TILE, th: (maxTy - minTy + 1) * TILE,
+        seed: (minTx * 131 + minTy * 57 + 11) | 0, cv: null, sway: []
+      };
+      for (var m = 0; m < tiles.length; m++) { tiles[m].patch = p; bushPatchMap[tiles[m].tx + ',' + tiles[m].ty] = p; }
+      bushPatches.push(p);
+    }
+  })();
+
+  function patchAt(x, y) {
+    var tx = Math.floor(x / TILE), ty = Math.floor(y / TILE);
+    return bushPatchMap[tx + ',' + ty] || null;
+  }
+
+  function renderBushPatch(p) {
+    var ww = p.tw + BUSH_PAD * 2, wh = p.th + BUSH_PAD * 2;
+    var c = document.createElement('canvas');
+    c.width = Math.round(ww * BUSH_SCALE); c.height = Math.round(wh * BUSH_SCALE);
+    var g = c.getContext('2d');
+    g.scale(BUSH_SCALE, BUSH_SCALE);
+    g.translate(BUSH_PAD - p.tx0, BUSH_PAD - p.ty0);
+    var r = rng(p.seed * 7919 + 101);
+    var inset = 5, join = 9;
+    // 이웃한 부쉬 타일은 서로 겹쳐 한 덩어리 실루엣으로 이어 붙인다 (타일 경계선 없음)
+    function sil(d) {
       g.beginPath();
-      g.moveTo(bx - wdt, by);
-      g.quadraticCurveTo(bx - wdt * 0.8 + lean * 0.4, by - len * 0.55, tipX, tipY);
-      g.quadraticCurveTo(bx + wdt * 0.8 + lean * 0.4, by - len * 0.55, bx + wdt, by);
-      g.closePath();
-      var cols = ['#3c9440', '#4faa47', '#68c257', '#7fd465'];
-      g.fillStyle = cols[(i + sd) % cols.length];
-      g.fill();
-      g.strokeStyle = 'rgba(24,70,30,.65)'; g.lineWidth = 1.6; g.lineJoin = 'round'; g.stroke();
+      for (var i = 0; i < p.tiles.length; i++) {
+        var t = p.tiles[i];
+        var L = bushNeighbor(t.tx - 1, t.ty), R = bushNeighbor(t.tx + 1, t.ty), U = bushNeighbor(t.tx, t.ty - 1), D = bushNeighbor(t.tx, t.ty + 1);
+        var x0 = t.tx * TILE + d - (L ? join : 0), x1 = (t.tx + 1) * TILE - d + (R ? join : 0);
+        var y0 = t.ty * TILE + d - (U ? join : 0), y1 = (t.ty + 1) * TILE - d + (D ? join : 0);
+        rrSub(g, x0, y0, x1 - x0, y1 - y0, 19);
+      }
     }
-    // 밝은 잎 포인트
-    for (var k = 0; k < 5; k++) {
-      var hx = x + ((k * 71 + sd) % 40) - 20, hy = y - 4 - ((k * 37) % 16);
-      el(g, hx, hy, 7, 4, -0.5 + k * 0.3); g.fillStyle = 'rgba(170,238,120,.55)'; g.fill();
+    // 1) 바닥 그림자
+    g.save(); g.shadowColor = 'rgba(10,34,16,.5)'; g.shadowBlur = 13; g.shadowOffsetY = 7;
+    sil(inset); g.fillStyle = '#1b5427'; g.fill(); g.restore();
+
+    // 2) 실루엣 밖으로 삐져나온 가장자리 잎 (부드러운 잎사귀 윤곽)
+    for (var i2 = 0; i2 < p.tiles.length; i2++) {
+      var t2 = p.tiles[i2], sd = t2.seed;
+      var upFree = !bushNeighbor(t2.tx, t2.ty - 1);
+      var lfFree = !bushNeighbor(t2.tx - 1, t2.ty);
+      var rtFree = !bushNeighbor(t2.tx + 1, t2.ty);
+      if (upFree) {
+        for (var f = 0; f < 4; f++) {
+          var h1 = ((f * 37 + sd * 13) % 100) / 100, h2 = ((f * 61 + sd * 7) % 100) / 100;
+          var fx = t2.x + (h1 - 0.5) * 46, fy = t2.y - 19 + h2 * 9;
+          var ang = -Math.PI / 2 + (h1 - 0.5) * 1.5;
+          leafPath(g, fx, fy, 12 + h2 * 9, 7 + h1 * 2.5, ang);
+          g.fillStyle = f % 2 ? '#2f7d37' : '#3a903f'; g.fill();
+          g.strokeStyle = '#123c1e'; g.lineWidth = 3.4; g.lineJoin = 'round'; g.stroke();
+        }
+      }
+      if (lfFree) {
+        for (var fl2 = 0; fl2 < 2; fl2++) {
+          var ly = t2.y - 14 + (((fl2 * 53 + sd * 11) % 100) / 100) * 30;
+          leafPath(g, t2.x - 25, ly, 10, 6.5, Math.PI - 0.3 + fl2 * 0.55);
+          g.fillStyle = '#2f7d37'; g.fill(); g.strokeStyle = '#123c1e'; g.lineWidth = 3.2; g.stroke();
+        }
+      }
+      if (rtFree) {
+        for (var fr = 0; fr < 2; fr++) {
+          var ry = t2.y - 14 + (((fr * 47 + sd * 17) % 100) / 100) * 30;
+          leafPath(g, t2.x + 25, ry, 10, 6.5, 0.3 - fr * 0.55);
+          g.fillStyle = '#2f7d37'; g.fill(); g.strokeStyle = '#123c1e'; g.lineWidth = 3.2; g.stroke();
+        }
+      }
     }
-    // 테두리 어두운 잎 실루엣
-    g.beginPath(); g.ellipse(x, y + 4, 33, 25, 0, 0, Math.PI * 2); g.strokeStyle = 'rgba(20,64,28,.45)'; g.lineWidth = 3; g.stroke();
+
+    // 3) 실루엣 외곽선 + 기본 채움
+    g.lineJoin = 'round';
+    sil(inset); g.strokeStyle = '#123c1e'; g.lineWidth = 13; g.stroke();
+    sil(inset); g.fillStyle = '#38903e'; g.fill();
+
+    // 4) 내부 캐노피 (실루엣 클립)
+    g.save(); sil(inset + 1.5); g.clip();
+    var baseG = g.createLinearGradient(p.tx0, p.ty0, p.tx0 + p.tw * 0.3, p.ty0 + p.th);
+    baseG.addColorStop(0, '#52ad4e'); baseG.addColorStop(0.5, '#3f9b43'); baseG.addColorStop(1, '#2b7a34');
+    g.fillStyle = baseG; g.fillRect(p.tx0 - 10, p.ty0 - 10, p.tw + 20, p.th + 20);
+    var areas = p.tiles.length * 9;
+    // 어두운 잎 덩어리 (뒤)
+    var darks = ['#2f7f36', '#35893b', '#3a9140'];
+    for (var d = 0; d < areas * 5; d++) {
+      var ax = p.tx0 - 6 + r() * (p.tw + 12), ay = p.ty0 + 4 + r() * (p.th + 2);
+      var ar = 12 + r() * 12;
+      g.beginPath(); g.ellipse(ax, ay, ar, ar * (0.7 + r() * 0.2), r() * 3.14, 0, Math.PI * 2);
+      g.fillStyle = darks[(r() * darks.length) | 0]; g.fill();
+      g.strokeStyle = 'rgba(16,60,26,.4)'; g.lineWidth = 1.8; g.stroke();
+    }
+    // 중간 톤 클러스터
+    var mids = ['#5ab554', '#66bf5c', '#73c966', '#80d171'];
+    for (var m2 = 0; m2 < areas * 7; m2++) {
+      var mx = p.tx0 - 4 + r() * (p.tw + 8), my = p.ty0 - 8 + Math.pow(r(), 0.85) * (p.th + 8);
+      var mr = 8 + r() * 10;
+      g.beginPath(); g.ellipse(mx, my, mr, mr * 0.8, r() * 3.14, 0, Math.PI * 2);
+      g.fillStyle = mids[(r() * mids.length) | 0]; g.fill();
+      g.beginPath(); g.ellipse(mx - mr * 0.26, my - mr * 0.3, mr * 0.52, mr * 0.34, -0.5 + r() * 0.4, 0, Math.PI * 2);
+      g.fillStyle = r() > 0.42 ? 'rgba(158,228,126,.75)' : 'rgba(200,248,160,.6)'; g.fill();
+    }
+    // 또렷한 잎사귀 포인트
+    var lp = ['#27702f', '#2f8337', '#55b850', '#86d873', '#a3e887'];
+    for (var lf = 0; lf < p.tiles.length * 6; lf++) {
+      var lx = p.tx0 + r() * p.tw, ly = p.ty0 - 6 + r() * (p.th + 8);
+      leafPath(g, lx, ly, 7 + r() * 7, 2.6 + r() * 2.0, r() * Math.PI * 2);
+      g.fillStyle = lp[(r() * lp.length) | 0]; g.fill();
+    }
+    // 작은 꽃 · 열매
+    for (var fq = 0; fq < p.tiles.length; fq++) {
+      var fxp = p.tx0 + 12 + r() * (p.tw - 24), fyp = p.ty0 + 10 + r() * (p.th - 18);
+      var pc = ['#ffffff', '#ffe98a', '#ffc0e0', '#cfe9ff'][(r() * 4) | 0];
+      for (var pt2 = 0; pt2 < 5; pt2++) {
+        var pa2 = pt2 * 1.2566 + r();
+        g.beginPath(); g.arc(fxp + Math.cos(pa2) * 3.4, fyp + Math.sin(pa2) * 3.4, 2.6, 0, Math.PI * 2); g.fillStyle = pc; g.fill();
+      }
+      g.beginPath(); g.arc(fxp, fyp, 2.1, 0, Math.PI * 2); g.fillStyle = '#ffd23a'; g.fill();
+    }
+    // 아래쪽 그늘
+    var shG = g.createLinearGradient(0, p.ty0 + p.th * 0.5, 0, p.ty0 + p.th);
+    shG.addColorStop(0, 'rgba(8,36,16,0)'); shG.addColorStop(1, 'rgba(8,36,16,.34)');
+    g.fillStyle = shG; g.fillRect(p.tx0 - 10, p.ty0, p.tw + 20, p.th + 12);
+    g.restore();
+
+    // 5) 안쪽 윗면 림 하이라이트
+    g.save(); sil(inset + 4.5); g.clip();
+    sil(inset + 4.5); g.strokeStyle = 'rgba(206,250,168,.34)'; g.lineWidth = 5; g.stroke();
+    g.restore();
+
+    // 6) 바람에 흔들릴 잔디 잎 다발 (타일마다 두 클러스터)
+    p.sway = [];
+    for (var sI = 0; sI < p.tiles.length; sI++) {
+      var tb = p.tiles[sI], rs = rng(tb.seed * 31 + 7), tufts = [];
+      for (var g2 = 0; g2 < 2; g2++) {
+        var bx = tb.x + (g2 ? 13 : -13) + (rs() - 0.5) * 8, by = tb.y + 4 + rs() * 6;
+        var np = 3 + ((rs() * 2) | 0);
+        for (var k2 = 0; k2 < np; k2++) {
+          var spread = (k2 - (np - 1) / 2) * (0.3 + rs() * 0.22) + (rs() - 0.5) * 0.28;
+          tufts.push({ x: bx + (rs() - 0.5) * 5, y: by, len: 12 + rs() * 9, w: 4.2 + rs() * 1.6, ang: spread, ph: rs() * 6.28, col: ['#49a54a', '#58b353', '#3d9641', '#68c15e'][(rs() * 4) | 0] });
+        }
+      }
+      p.sway.push({ tile: tb, blades: tufts });
+    }
+    p.cv = c;
+  }
+
+  function ensureBushCvs() {
+    for (var i = 0; i < bushPatches.length; i++) if (!bushPatches[i].cv) renderBushPatch(bushPatches[i]);
+  }
+  function drawPatchSway(g, p, t, view, alpha) {
+    var vx0 = view[0], vx1 = view[2];
+    g.save(); g.globalAlpha = alpha;
+    for (var s = 0; s < p.sway.length; s++) {
+      var sw = p.sway[s], bl = sw.blades;
+      if (sw.tile.x < vx0 - 50 || sw.tile.x > vx1 + 50) continue;
+      for (var k = 0; k < bl.length; k++) {
+        var b = bl[k];
+        var sway = Math.sin(t * 2.3 + b.ph) * 3.4;
+        var tipX = b.x + Math.sin(b.ang) * b.len + sway, tipY = b.y - Math.cos(b.ang) * b.len;
+        g.beginPath();
+        g.moveTo(b.x - b.w, b.y);
+        g.quadraticCurveTo(b.x + (tipX - b.x) * 0.3 - b.w * 0.4, b.y - b.len * 0.55, tipX, tipY);
+        g.quadraticCurveTo(b.x + (tipX - b.x) * 0.55 + b.w * 0.6, b.y - b.len * 0.45, b.x + b.w, b.y);
+        g.closePath();
+        g.fillStyle = b.col; g.fill();
+        g.strokeStyle = 'rgba(16,60,26,.38)'; g.lineWidth = 1.2; g.lineJoin = 'round'; g.stroke();
+      }
+    }
+    g.restore();
+  }
+  // 플레이어가 숨어 있는 부쉬 패치는 유닛(플레이어) 아래에 먼저 반투명으로 깔아, 플레이어가 또렷하게 보이게 한다
+  function drawBushesUnder(g, t, view, player) {
+    if (!bushPatches.length) return;
+    if (!bushPatches[0].cv) ensureBushCvs();
+    var pp = (player && player.alive) ? patchAt(player.x, player.y) : null;
+    if (!pp) return;
+    if (pp.tx0 + pp.tw < view[0] - 50 || pp.tx0 > view[2] + 50 || pp.ty0 + pp.th < view[1] - 70 || pp.ty0 > view[3] + 60) return;
+    g.save(); g.globalAlpha = 0.6;
+    g.drawImage(pp.cv, pp.tx0 - BUSH_PAD, pp.ty0 - BUSH_PAD, pp.tw + BUSH_PAD * 2, pp.th + BUSH_PAD * 2);
+    g.restore();
+  }
+  function drawBushes(g, t, view, player, units) {
+    if (!bushPatches.length) return;
+    if (!bushPatches[0].cv) ensureBushCvs();
+    var vx0 = view[0], vy0 = view[1], vx1 = view[2], vy1 = view[3];
+    var playerPatch = (player && player.alive) ? patchAt(player.x, player.y) : null;
+    for (var i = 0; i < bushPatches.length; i++) {
+      var p = bushPatches[i];
+      if (p.tx0 + p.tw < vx0 - 50 || p.tx0 > vx1 + 50 || p.ty0 + p.th < vy0 - 70 || p.ty0 > vy1 + 60) continue;
+      if (p === playerPatch) { drawPatchSway(g, p, t, view, 0.62); continue; } // 캐노피는 유닛 아래에서 이미 그림
+      var a = 1;
+      if (units) {
+        for (var u = 0; u < units.length; u++) {
+          var un = units[u];
+          if (un.alive && un.inBush && patchAt(un.x, un.y) === p) { a = Math.min(a, 0.84); }
+        }
+      }
+      g.save(); g.globalAlpha = a;
+      g.drawImage(p.cv, p.tx0 - BUSH_PAD, p.ty0 - BUSH_PAD, p.tw + BUSH_PAD * 2, p.th + BUSH_PAD * 2);
+      g.restore();
+      drawPatchSway(g, p, t, view, a);
+    }
   }
 
   // ---------- 보석 그리기 ----------
@@ -564,7 +776,8 @@
     tileTypeAt: tileTypeAt, isBushAt: isBushAt, collideCircle: collideCircle, losClear: losClear,
     bfsField: bfsField, pathDir: pathDir,
     buildBackground: buildBackground, getBackground: function () { return bgCanvas; },
-    drawMine: drawMine, drawCrate: drawCrate, drawBushTile: drawBushTile, drawGemShape: drawGemShape, drawCubeShape: drawCubeShape,
+    drawMine: drawMine, drawCrate: drawCrate, drawBushes: drawBushes, drawBushesUnder: drawBushesUnder, drawBushTile: function (g, b, t) { if (!b.patch) return; if (!b.patch.cv) renderBushPatch(b.patch); g.drawImage(b.patch.cv, b.patch.tx0 - BUSH_PAD, b.patch.ty0 - BUSH_PAD, b.patch.tw + BUSH_PAD * 2, b.patch.th + BUSH_PAD * 2); },
+    bushPatches: bushPatches, patchAt: patchAt, drawGemShape: drawGemShape, drawCubeShape: drawCubeShape,
     star: star
   };
 })();

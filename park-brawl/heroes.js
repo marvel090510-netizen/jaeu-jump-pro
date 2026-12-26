@@ -718,6 +718,65 @@
     return c;
   }
 
+  // ---------- 인게임 스프라이트 캐시 ----------
+  // 로비 WebP 아트(512)를 시작 시 한 번만 디코드해 캔버스(외곽선·흰 실루엣 포함)로 보관.
+  // 인게임에서는 캐시 캔버스를 drawImage 한 번으로 그려서 프레임 부담이 없다.
+  var SPR_RES = 384;
+  var SPR_K = SPR_RES / 512;
+  var SPR_ANCHOR_X = 256 * SPR_K;
+  var SPR_ANCHOR_Y = 504 * SPR_K;
+  var SPR_BBOX_H = 496 * SPR_K;
+  var spriteTints = {};
+
+  function makeSilhouette(srcCv, color) {
+    var c = document.createElement('canvas'); c.width = srcCv.width; c.height = srcCv.height;
+    var x = c.getContext('2d');
+    x.drawImage(srcCv, 0, 0);
+    x.globalCompositeOperation = 'source-in';
+    x.fillStyle = color; x.fillRect(0, 0, c.width, c.height);
+    x.globalCompositeOperation = 'source-over';
+    return c;
+  }
+  function buildHeroSprite(h, img) {
+    var c = document.createElement('canvas'); c.width = SPR_RES; c.height = SPR_RES;
+    var x = c.getContext('2d');
+    x.imageSmoothingEnabled = true; x.imageSmoothingQuality = 'high';
+    x.drawImage(img, 0, 0, SPR_RES, SPR_RES);
+    var sil = makeSilhouette(c, '#141b28');
+    var out = document.createElement('canvas'); out.width = SPR_RES; out.height = SPR_RES;
+    var o = out.getContext('2d');
+    var ow = 8;
+    for (var i = 0; i < 16; i++) {
+      var a = i * Math.PI / 8, dd = (i % 2 === 0) ? ow : ow * 0.72;
+      o.drawImage(sil, Math.cos(a) * dd, Math.sin(a) * dd);
+    }
+    o.drawImage(sil, 0, 0);
+    o.drawImage(c, 0, 0);
+    h._spr = {
+      cv: out, white: makeSilhouette(c, '#ffffff'), alpha: c,
+      anchorX: SPR_ANCHOR_X, anchorY: SPR_ANCHOR_Y, bboxH: SPR_BBOX_H, ready: true
+    };
+  }
+  function getSpriteTint(h, color) {
+    if (!h._spr || !h._spr.ready) return null;
+    var key = h.id + '|' + color;
+    if (!spriteTints[key]) spriteTints[key] = makeSilhouette(h._spr.alpha, color);
+    return spriteTints[key];
+  }
+  function preloadSprites() {
+    for (var i = 0; i < HEROES.length; i++) {
+      (function (h) {
+        var img = new Image();
+        img.decoding = 'async';
+        img.onload = function () {
+          try { buildHeroSprite(h, img); } catch (e) { }
+          if (window.PB && window.PB.Sprites && window.PB.Sprites.onReady) { try { window.PB.Sprites.onReady(h); } catch (e) { } }
+        };
+        img.src = h.imgFull;
+      })(HEROES[i]);
+    }
+  }
+
   window.PB = window.PB || {};
   window.PB.HEROES = HEROES;
   window.PB.HERO_BY_ID = {};
@@ -727,4 +786,6 @@
     ink: ink, fi: fi, circ: circ, ell: ell, rr: rr, poly: poly, line: line, shine: shine,
     eyeGlow: eyeGlow, flameShape: flameShape, drawPortrait: drawPortrait, getPortrait: getPortrait
   };
+  window.PB.Sprites = { preload: preloadSprites, tint: getSpriteTint, onReady: null };
+  preloadSprites();
 })();
