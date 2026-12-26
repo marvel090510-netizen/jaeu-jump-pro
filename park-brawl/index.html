@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="ko" data-wide>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0,maximum-scale=1.0,minimum-scale=1.0,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#1E2430">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="format-detection" content="telephone=no">
+<title>파크 브롤 ⚡</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <canvas id="lobbyCv" aria-hidden="true"></canvas>
+  <canvas id="cv" aria-label="파크 브롤 게임 화면"></canvas>
+
+  <!-- ================= 로비 / 타이틀 ================= -->
+  <div id="lobby" class="screen">
+    <div class="lobby-left">
+      <div class="logo" aria-label="파크 브롤">
+        <span class="lg-park">파크</span><span class="lg-brawl">브롤</span><span class="lg-bolt">⚡</span>
+      </div>
+      <div class="lobby-tag">공원 아레나 쌍스틱 배틀</div>
+
+      <div class="mode-toggle" id="modeToggle" role="tablist">
+        <button type="button" data-mode="gemgrab" class="on" role="tab">
+          <span class="mi">💎</span><span class="mt">젬 그랩<small>3 vs 3</small></span>
+        </button>
+        <button type="button" data-mode="showdown" role="tab">
+          <span class="mi">☠️</span><span class="mt">솔로 쇼다운<small>10인 생존</small></span>
+        </button>
+      </div>
+
+      <div class="hero-info" id="heroInfo">
+        <div class="hi-top">
+          <span class="hi-name" id="hiName">브릭</span>
+          <span class="hi-en" id="hiEn">BRICK</span>
+          <span class="hi-role" id="hiRole">탱커</span>
+        </div>
+        <div class="hi-tag" id="hiTag">정비공 로봇곰</div>
+        <div class="hi-stats">
+          <span id="hiHp">체력 4600</span><span id="hiSpd">속도 198</span><span id="hiRel">장전 1.55초</span>
+        </div>
+        <div class="hi-line"><b>평타</b><span id="hiAtk"></span></div>
+        <div class="hi-line ult"><b>궁극</b><span id="hiUlt"></span></div>
+      </div>
+
+      <button id="playBtn" type="button"><span class="pb-txt">PLAY</span><span class="pb-ico">▶</span></button>
+      <div class="hint" id="ctrlHint"></div>
+    </div>
+
+    <div id="heroSlot" aria-hidden="true"></div>
+
+    <div class="lobby-right">
+      <div class="right-title"><span>브롤러 선택</span><b>10</b></div>
+      <div class="hero-grid" id="heroGrid"></div>
+    </div>
+
+    <button id="btnMuteLobby" class="icon-btn lobby-mute" type="button" aria-label="소리 켜기/끄기"></button>
+  </div>
+
+  <!-- ================= 인게임 HUD ================= -->
+  <div id="hud" class="hidden">
+    <div id="hudTop">
+      <div class="tside blue">
+        <div class="tavs" id="blueAvs"></div>
+        <div class="tgem"><span class="gicon"></span><b id="blueCount">0</b></div>
+      </div>
+      <div class="tmid">
+        <div id="midMain">2:30</div>
+        <div id="midSub">젬 10개를 모아 유지!</div>
+      </div>
+      <div class="tside red">
+        <div class="tgem"><b id="redCount">0</b><span class="gicon"></span></div>
+        <div class="tavs" id="redAvs"></div>
+      </div>
+    </div>
+
+    <div id="cdBanner" class="hidden">
+      <div class="cd-top"><span id="cdLabel">젬 유지!</span></div>
+      <div id="cdNum">15</div>
+      <div id="cdBar"><i id="cdBarFill"></i></div>
+    </div>
+
+    <div id="killfeed"></div>
+
+    <div class="hud-btns">
+      <button id="btnMute" class="hud-btn" type="button" aria-label="소리"></button>
+      <button id="btnPause" class="hud-btn" type="button" aria-label="일시정지">
+        <svg viewBox="0 0 24 24"><rect x="5" y="4" width="5" height="16" rx="1.6" fill="currentColor"/><rect x="14" y="4" width="5" height="16" rx="1.6" fill="currentColor"/></svg>
+      </button>
+      <button id="btnFs" class="hud-btn" type="button" aria-label="전체화면">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
+      </button>
+    </div>
+
+    <div id="sticks">
+      <div id="stickL" class="stick" aria-label="이동 조이스틱">
+        <div class="sbase">
+          <svg class="sarrows" viewBox="0 0 100 100" aria-hidden="true">
+            <path d="M50 10 L58 22 L42 22 Z" fill="rgba(255,255,255,.75)"/>
+            <path d="M50 90 L58 78 L42 78 Z" fill="rgba(255,255,255,.75)"/>
+            <path d="M10 50 L22 42 L22 58 Z" fill="rgba(255,255,255,.75)"/>
+            <path d="M90 50 L78 42 L78 58 Z" fill="rgba(255,255,255,.75)"/>
+          </svg>
+          <div class="sknob" id="knobL"></div>
+        </div>
+      </div>
+      <div id="ultBtn" class="ult-btn" aria-label="궁극기 버튼">
+        <svg class="ult-ring" viewBox="0 0 100 100" aria-hidden="true">
+          <circle cx="50" cy="50" r="44" fill="none" stroke="rgba(20,24,36,.55)" stroke-width="10"/>
+          <circle id="ultProg" cx="50" cy="50" r="44" fill="none" stroke="#ffe14a" stroke-width="8" stroke-linecap="round" stroke-dasharray="276.46" stroke-dashoffset="276.46" transform="rotate(-90 50 50)"/>
+        </svg>
+        <div class="ult-inner"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 L4 14 h6 l-1 8 9-12 h-6 z" fill="#1E2430"/></svg></div>
+        <span class="ult-txt">궁극기</span>
+      </div>
+      <div id="stickR" class="stick" aria-label="조준 발사 조이스틱">
+        <div class="sbase aim">
+          <svg class="sarrows" viewBox="0 0 100 100" aria-hidden="true">
+            <circle cx="50" cy="50" r="22" fill="none" stroke="rgba(255,255,255,.8)" stroke-width="3.5"/>
+            <path d="M50 14 v14 M50 72 v14 M14 50 h14 M72 50 h14" stroke="rgba(255,255,255,.8)" stroke-width="3.5" stroke-linecap="round"/>
+            <circle cx="50" cy="50" r="4" fill="rgba(255,255,255,.9)"/>
+          </svg>
+          <div class="sknob" id="knobR"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= 일시정지 ================= -->
+  <div id="pauseOverlay" class="overlay hidden">
+    <div class="panel">
+      <div class="panel-title">일시정지</div>
+      <div class="panel-sub" id="pauseSub">잠깐 숨 고르는 중…</div>
+      <div class="panel-btns">
+        <button id="btnResume" class="big-btn primary" type="button">계속하기</button>
+        <button id="btnRestart" class="big-btn" type="button">다시 시작</button>
+        <button id="btnLeave" class="big-btn ghost" type="button">캐릭터 변경</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= 결과 ================= -->
+  <div id="resultOverlay" class="overlay hidden">
+    <div class="panel result-panel">
+      <div id="resBadge">승리</div>
+      <div id="resTitle">승리!</div>
+      <div id="resSub">젬 그랩 · 3 vs 3</div>
+      <div class="res-stats" id="resStats"></div>
+      <div class="panel-btns row">
+        <button id="btnAgain" class="big-btn primary" type="button">다시 하기</button>
+        <button id="btnChange" class="big-btn ghost" type="button">캐릭터 변경</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="heroes.js"></script>
+  <script src="audio.js"></script>
+  <script src="map.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>

@@ -1,0 +1,309 @@
+<!doctype html>
+<html lang="ko" data-wide>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0,maximum-scale=1.0,minimum-scale=1.0,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#f2c184">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="format-detection" content="telephone=no">
+<title>파크 브롤 3D ⚡</title>
+<style>
+@font-face{font-family:"Jua";src:url("fonts/jua.woff") format("woff");font-display:swap}
+@font-face{font-family:"BlackHan";src:url("fonts/black-han-sans.woff") format("woff");font-display:swap}
+
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:#f2c184;color:#fff;
+  font-family:"Jua","Pretendard","Apple SD Gothic Neo","Noto Sans KR",system-ui,sans-serif;
+  user-select:none;-webkit-user-select:none;touch-action:none;overscroll-behavior:none}
+#gl{position:fixed;inset:0;width:100%;height:100%;display:block;outline:none;touch-action:none}
+button{font-family:inherit}
+
+/* ================= 3D 위 오버레이 (체력바·데미지 숫자) ================= */
+#worldLayer{position:fixed;inset:0;z-index:14;pointer-events:none;overflow:hidden;display:none}
+body.playing #worldLayer{display:block}
+.hpbar{position:absolute;left:0;top:0;display:flex;flex-direction:column;align-items:center;gap:2px;will-change:transform}
+.hbName{font-family:"Jua";font-size:11px;line-height:1;color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.95),0 0 4px rgba(0,0,0,.75);white-space:nowrap;display:flex;gap:3px;align-items:center}
+.hbName .g{color:#8feaff}
+.hbTrack{width:62px;height:8.5px;border-radius:5px;background:rgba(10,10,22,.62);box-shadow:0 0 0 1.5px rgba(255,255,255,.78),0 2px 3px rgba(0,0,0,.35);overflow:hidden}
+.hbFill{display:block;height:100%;width:100%;border-radius:4px;background:linear-gradient(180deg,#9adaff,#2f8cff)}
+.hpbar.enemy .hbFill{background:linear-gradient(180deg,#ff9d8c,#ff4b48)}
+.hpbar.me .hbTrack{width:72px;height:9.5px}
+.hpbar.me .hbFill{background:linear-gradient(180deg,#a2f792,#2bc44b)}
+.hpbar.me .hbName{font-size:12px}
+.dmg{position:absolute;left:0;top:0;font-family:"Jua";font-size:21px;line-height:1;color:#ffe445;white-space:nowrap;will-change:transform,opacity;text-shadow:0 2px 0 #6b2c00,0 0 8px rgba(0,0,0,.55);letter-spacing:.01em;display:none}
+.dmg.ally{color:#fff;font-size:17px;text-shadow:0 2px 0 #333,0 0 6px rgba(0,0,0,.6)}
+.dmg.taken{color:#ff615a;font-size:20px;text-shadow:0 2px 0 #4a0000,0 0 8px rgba(0,0,0,.6)}
+.dmg.big{font-size:31px;color:#fff36b;text-shadow:0 3px 0 #a03a00,0 0 12px rgba(255,180,0,.85)}
+#crownEl{position:absolute;left:0;top:0;font-size:26px;line-height:1;will-change:transform;filter:drop-shadow(0 2px 2px rgba(0,0,0,.55));display:none}
+
+/* ================= HUD ================= */
+#hud{position:fixed;inset:0;z-index:20;pointer-events:none;opacity:0;visibility:hidden;transition:opacity .25s}
+#hud.show{opacity:1;visibility:visible}
+#hud button{pointer-events:auto}
+
+#topBar{position:absolute;top:calc(6px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:6px;
+  padding:4px 8px;border-radius:999px;background:rgba(26,22,40,.55);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);
+  box-shadow:0 4px 14px rgba(60,30,0,.25),inset 0 0 0 2px rgba(255,255,255,.22)}
+.score{display:flex;align-items:center;gap:5px}
+.score .scIcon{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-size:13px;color:#fff;font-family:"Jua";
+  text-shadow:0 1px 2px rgba(0,0,0,.45);box-shadow:inset 0 0 0 2px rgba(255,255,255,.55),0 2px 0 rgba(0,0,0,.25)}
+.score.blue .scIcon{background:radial-gradient(circle at 35% 30%,#9fe9ff,#2f8cff 70%)}
+.score.red .scIcon{background:radial-gradient(circle at 35% 30%,#ffb6ac,#ff4b48 70%)}
+.score .scNum{font-family:"BlackHan","Jua";font-size:24px;line-height:1;min-width:26px;text-align:center;text-shadow:0 2px 0 rgba(0,0,0,.4)}
+.score.blue .scNum{color:#8fd4ff}
+.score.red .scNum{color:#ff9b90}
+.scBar{width:70px;height:9px;border-radius:6px;background:rgba(0,0,0,.45);overflow:hidden;box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.35)}
+.scBar i{display:block;height:100%;width:0%;border-radius:6px;transition:width .25s}
+.score.blue .scBar i{background:linear-gradient(90deg,#3aa0ff,#7fe0ff)}
+.score.red .scBar{display:flex;justify-content:flex-end}
+.score.red .scBar i{background:linear-gradient(90deg,#ff8a6a,#ff4b48)}
+#clock{width:60px;height:60px;border-radius:50%;margin:0 4px;flex:0 0 auto;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  background:radial-gradient(circle at 35% 28%,#fff7e0,#ffd66b 70%,#f5a623);box-shadow:inset 0 0 0 3px rgba(255,255,255,.78),0 4px 0 rgba(160,90,10,.55),0 6px 14px rgba(80,40,0,.3);color:#4a2a0c}
+#clockTxt{font-family:"BlackHan","Jua";font-size:21px;line-height:1;font-variant-numeric:tabular-nums}
+#clockSub{font-size:9px;font-weight:700;letter-spacing:.02em;opacity:.85;margin-top:1px;white-space:nowrap}
+#clock.cd{background:radial-gradient(circle at 35% 28%,#fff1b0,#ffb02e 65%,#ff6a2a);animation:cdPulse .5s infinite alternate}
+#clock.cd #clockTxt{font-size:26px;color:#7a1400}
+#clock.cd #clockSub{font-size:8px;font-weight:800}
+@keyframes cdPulse{from{transform:scale(1)}to{transform:scale(1.12)}}
+
+#playerCard{position:absolute;top:calc(8px + env(safe-area-inset-top,0px));left:calc(8px + env(safe-area-inset-left,0px));display:flex;align-items:center;gap:7px;
+  padding:5px 12px 5px 5px;border-radius:40px;background:rgba(26,22,40,.55);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);
+  box-shadow:inset 0 0 0 2px rgba(255,255,255,.22),0 4px 12px rgba(60,30,0,.25)}
+.pcAvatar{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;font-size:24px;flex:0 0 auto;
+  background:radial-gradient(circle at 35% 30%,#ffffffaa,var(--c1,#3f8cff) 60%,#00000055);box-shadow:inset 0 0 0 2.5px rgba(255,255,255,.8),0 2px 0 rgba(0,0,0,.3)}
+.pcInfo{display:flex;flex-direction:column;gap:3px}
+.pcName{display:flex;align-items:baseline;gap:5px;line-height:1;text-shadow:0 1px 2px rgba(0,0,0,.5)}
+.pcName b{font-family:"Jua";font-size:16px;color:#fff;font-weight:400}
+.pcName span{font-size:10.5px;font-weight:700;color:#2a1a08;background:#ffd24a;padding:1px 6px;border-radius:8px}
+.pcHp{position:relative;width:132px;height:15px;border-radius:9px;background:rgba(0,0,0,.5);box-shadow:inset 0 0 0 1.6px rgba(255,255,255,.55);overflow:hidden}
+.pcHp i{position:absolute;left:0;top:0;bottom:0;width:100%;border-radius:8px;background:linear-gradient(180deg,#8ef28a,#2bc44b);transition:width .15s}
+.pcHp span{position:absolute;inset:0;display:grid;place-items:center;font-size:10.5px;font-weight:800;color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.9);font-variant-numeric:tabular-nums}
+
+#topRight{position:absolute;top:calc(8px + env(safe-area-inset-top,0px));right:calc(8px + env(safe-area-inset-right,0px));display:flex;gap:6px}
+.roundBtn{width:42px;height:42px;border-radius:50%;border:none;background:rgba(26,22,40,.6);color:#fff;font-size:18px;line-height:1;cursor:pointer;
+  box-shadow:inset 0 0 0 2px rgba(255,255,255,.3),0 3px 0 rgba(0,0,0,.25);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);display:grid;place-items:center}
+.roundBtn:active{transform:scale(.92)}
+
+#ammoBar{position:absolute;left:50%;bottom:calc(10px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);display:flex;gap:5px;padding:5px 7px;border-radius:12px;
+  background:rgba(26,22,40,.5);box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.22)}
+#ammoBar i{width:36px;height:12px;border-radius:7px;background:linear-gradient(90deg,#ffe14a calc(var(--f,0)*100%),rgba(255,255,255,.16) calc(var(--f,0)*100%));box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.45)}
+
+#ultBtn{position:absolute;right:calc(22px + env(safe-area-inset-right,0px));bottom:calc(22px + env(safe-area-inset-bottom,0px));width:78px;height:78px;border-radius:50%;border:none;cursor:pointer;padding:0;
+  background:conic-gradient(#ffe14a calc(var(--p,0)*1%),rgba(20,18,34,.62) 0);box-shadow:0 4px 0 rgba(120,70,0,.5),0 6px 16px rgba(0,0,0,.3)}
+#ultBtn .ultFace{position:absolute;inset:5px;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  background:radial-gradient(circle at 35% 28%,#ffe98a,#ffb62e 60%,#e2841a);box-shadow:inset 0 0 0 2px rgba(255,255,255,.55);color:#5a2a00}
+#ultBtn .ultStar{font-size:26px;line-height:1;filter:drop-shadow(0 1px 0 rgba(255,255,255,.6))}
+#ultBtn em{font-style:normal;font-family:"Jua";font-size:10px;line-height:1;margin-top:1px}
+#ultBtn:not(.ready) .ultFace{filter:grayscale(.6) brightness(.78)}
+#ultBtn.ready{animation:ultPulse .55s infinite alternate}
+#ultBtn.ready .ultFace{background:radial-gradient(circle at 35% 28%,#fffbd0,#ffe14a 55%,#ff9f1a)}
+@keyframes ultPulse{from{transform:scale(1)}to{transform:scale(1.08)}}
+
+.joy{position:absolute;width:118px;height:118px;border-radius:50%;display:none;touch-action:none;
+  background:radial-gradient(circle at 50% 45%,rgba(255,255,255,.18),rgba(255,255,255,.05) 60%,rgba(0,0,0,.14));box-shadow:inset 0 0 0 2.5px rgba(255,255,255,.45),0 4px 14px rgba(0,0,0,.22)}
+body.mobile .joy{display:block}
+#joyL{left:calc(16px + env(safe-area-inset-left,0px));bottom:calc(14px + env(safe-area-inset-bottom,0px))}
+#joyR{right:calc(16px + env(safe-area-inset-right,0px));bottom:calc(14px + env(safe-area-inset-bottom,0px))}
+.joy .knob{position:absolute;left:50%;top:50%;width:52px;height:52px;border-radius:50%;transform:translate(-50%,-50%);pointer-events:none;
+  background:radial-gradient(circle at 38% 30%,#d9f1ff,#6db9ff 55%,#2f7fe0);box-shadow:inset 0 0 0 2px rgba(255,255,255,.6),0 3px 0 rgba(10,50,110,.5),0 4px 10px rgba(0,0,0,.35)}
+#joyR .knob{background:radial-gradient(circle at 38% 30%,#fff0c9,#ffb84d 55%,#e2841a);box-shadow:inset 0 0 0 2px rgba(255,255,255,.6),0 3px 0 rgba(120,60,0,.5),0 4px 10px rgba(0,0,0,.35)}
+.joy .knob::after{content:"";position:absolute;inset:14px;border-radius:50%;border:2.5px solid rgba(255,255,255,.75)}
+
+#banner{position:absolute;left:50%;top:26%;transform:translate(-50%,-50%) scale(.7);font-family:"BlackHan","Jua";font-size:clamp(34px,9vh,64px);letter-spacing:.04em;color:#fff;
+  text-shadow:0 4px 0 #b8500f,0 8px 0 rgba(0,0,0,.25),0 0 26px rgba(255,180,60,.6);opacity:0;transition:opacity .18s,transform .18s;white-space:nowrap;pointer-events:none}
+#banner.show{opacity:1;transform:translate(-50%,-50%) scale(1)}
+#killToast{position:absolute;left:50%;bottom:calc(64px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);padding:6px 16px;border-radius:999px;background:rgba(20,16,32,.72);font-family:"Jua";font-size:15px;color:#ffe14a;opacity:0;transition:opacity .2s;white-space:nowrap;box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.25)}
+#killToast.show{opacity:1}
+#respawnTip{position:absolute;left:50%;top:42%;transform:translate(-50%,-50%);padding:8px 18px;border-radius:14px;background:rgba(20,16,32,.66);font-family:"Jua";font-size:18px;color:#fff;display:none;text-shadow:0 2px 0 rgba(0,0,0,.4);white-space:nowrap}
+#hint{position:absolute;left:14px;bottom:calc(12px + env(safe-area-inset-bottom,0px));font-size:11.5px;color:rgba(255,255,255,.92);text-shadow:0 1px 3px rgba(0,0,0,.85);font-family:"Pretendard","Jua",sans-serif;font-weight:600;letter-spacing:.01em;max-width:30vw;line-height:1.45}
+body.mobile #hint{display:none}
+
+/* 모바일 가로 컴팩트 */
+body.mobile #playerCard{padding:3px 10px 3px 3px;gap:5px}
+body.mobile .pcAvatar{width:36px;height:36px;font-size:20px}
+body.mobile .pcName b{font-size:14px}
+body.mobile .pcName span{font-size:9.5px}
+body.mobile .pcHp{width:104px;height:13px}
+body.mobile .pcHp span{font-size:9.5px}
+body.mobile #topBar{padding:3px 6px;gap:4px}
+body.mobile .score .scBar{width:46px;height:8px}
+body.mobile .score .scNum{font-size:20px;min-width:20px}
+body.mobile .score .scIcon{width:25px;height:25px;font-size:11px}
+body.mobile #clock{width:46px;height:46px;margin:0 2px}
+body.mobile #clockTxt{font-size:16px}
+body.mobile #clockSub{font-size:7.5px}
+body.mobile #clock.cd #clockTxt{font-size:20px}
+body.mobile .roundBtn{width:38px;height:38px;font-size:16px}
+body.mobile #ammoBar{bottom:calc(8px + env(safe-area-inset-bottom,0px));padding:4px 5px;gap:4px}
+body.mobile #ammoBar i{width:28px;height:10px}
+body.mobile #ultBtn{right:calc(146px + env(safe-area-inset-right,0px));bottom:calc(24px + env(safe-area-inset-bottom,0px));width:68px;height:68px}
+body.mobile #ultBtn .ultStar{font-size:22px}
+body.mobile #ultBtn em{font-size:9px}
+body.mobile #killToast{bottom:calc(42px + env(safe-area-inset-bottom,0px));font-size:13px;padding:4px 12px}
+body.mobile #banner{top:24%}
+body.mobile #respawnTip{top:38%;font-size:16px}
+
+/* ================= 타이틀 ================= */
+#title{position:fixed;inset:0;z-index:30;opacity:0;visibility:hidden;transition:opacity .35s;pointer-events:none;
+  background:linear-gradient(180deg,rgba(40,20,10,.34) 0%,rgba(40,20,10,0) 26%,rgba(40,20,10,0) 56%,rgba(34,16,8,.66) 100%)}
+#title.show{opacity:1;visibility:visible;pointer-events:auto}
+.tHead{position:absolute;top:calc(8px + env(safe-area-inset-top,0px));left:0;right:0;text-align:center;display:flex;flex-direction:column;align-items:center;gap:4px;padding:0 16px}
+.tKicker{display:inline-block;font-family:"Jua";font-size:clamp(11px,2.4vh,14px);letter-spacing:.05em;color:#fff;background:rgba(30,22,40,.62);padding:3px 14px;border-radius:999px;box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.42);text-shadow:0 1px 2px rgba(0,0,0,.4)}
+.tLogo{margin:0;font-family:"BlackHan","Jua";font-size:clamp(36px,10.5vh,84px);line-height:.95;color:#fff8e6;letter-spacing:.01em;font-weight:400;
+  text-shadow:0 4px 0 #e0761c,0 8px 0 #a84a0c,0 14px 24px rgba(40,10,0,.55);display:flex;align-items:baseline;justify-content:center;gap:.12em}
+.tLogo span{font-family:"BlackHan";color:#7fe4ff;text-shadow:0 4px 0 #2a6fc0,0 8px 0 #17437e,0 14px 24px rgba(0,20,50,.5)}
+.tLogo b{font-size:.7em;transform:rotate(-10deg);display:inline-block;filter:drop-shadow(0 4px 0 #a84a0c) drop-shadow(0 8px 10px rgba(40,10,0,.5))}
+#heroCards{position:absolute;left:0;right:0;bottom:calc(86px + env(safe-area-inset-bottom,0px));display:flex;gap:clamp(6px,1.4vw,14px);justify-content:center;align-items:stretch;flex-wrap:nowrap;padding:0 10px}
+.hcard{--c:#3f8cff;--a:#ffbf3a;position:relative;width:clamp(120px,15.5vw,170px);padding:8px 8px 9px;border-radius:18px;cursor:pointer;text-align:center;
+  background:linear-gradient(180deg,rgba(32,26,48,.84),rgba(22,18,34,.88));box-shadow:inset 0 0 0 2px rgba(255,255,255,.18),0 6px 14px rgba(30,10,0,.35);
+  transition:transform .15s,box-shadow .15s;user-select:none}
+.hcard:hover{transform:translateY(-3px)}
+.hcard.on{transform:translateY(-6px);box-shadow:inset 0 0 0 3px var(--a),0 0 0 3px rgba(255,255,255,.88),0 10px 22px rgba(30,10,0,.5),0 0 26px rgba(255,220,120,.45)}
+.hcard .hcAv{width:clamp(38px,5.8vh,54px);height:clamp(38px,5.8vh,54px);margin:0 auto 4px;border-radius:50%;display:grid;place-items:center;font-size:clamp(21px,3.4vh,30px);
+  background:radial-gradient(circle at 35% 30%,#ffffff99,var(--c) 58%,#00000066);box-shadow:inset 0 0 0 2.5px rgba(255,255,255,.72),0 3px 0 rgba(0,0,0,.35)}
+.hcHead{display:flex;align-items:baseline;justify-content:center;gap:5px;line-height:1.05}
+.hcHead b{font-family:"Jua";font-size:clamp(16px,2.5vh,21px);color:#fff;text-shadow:0 1.5px 0 rgba(0,0,0,.5);font-weight:400}
+.hcHead span{font-size:10.5px;font-weight:800;color:#2a1a08;background:var(--a);padding:1px 7px;border-radius:8px}
+.hcTag{font-family:"Pretendard","Jua",sans-serif;font-size:10.5px;font-weight:600;color:#d9d2e6;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hcSkill{display:flex;align-items:center;gap:4px;margin-top:4px;font-size:10.5px;color:#fff;text-align:left;line-height:1.2}
+.hcSkill i{font-style:normal;flex:0 0 auto;font-size:9px;font-weight:800;padding:1px 4px;border-radius:5px;background:var(--c);color:#fff}
+.hcSkill.u i{background:linear-gradient(90deg,#ffb300,#ff7a1a);color:#3a1a00}
+.hcSkill span{font-family:"Pretendard","Jua",sans-serif;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tFoot{position:absolute;left:0;right:0;bottom:calc(8px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;align-items:center;gap:6px}
+#startBtn{font-family:"Jua";font-size:clamp(19px,3.3vh,26px);padding:9px 44px;border-radius:999px;border:none;cursor:pointer;color:#3a1c00;
+  background:linear-gradient(180deg,#fff08a,#ffc62e 55%,#ff9a1a);box-shadow:inset 0 2px 0 rgba(255,255,255,.8),0 5px 0 #b05a0a,0 10px 20px rgba(40,10,0,.45);
+  transition:transform .1s,box-shadow .1s;display:flex;align-items:center;gap:8px}
+#startBtn:active{transform:translateY(4px);box-shadow:inset 0 2px 0 rgba(255,255,255,.8),0 1px 0 #b05a0a}
+.tHow{font-family:"Pretendard","Jua",sans-serif;font-size:11.5px;font-weight:600;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.8);text-align:center;line-height:1.35}
+
+/* ================= 결과 ================= */
+#result{position:fixed;inset:0;z-index:35;display:flex;align-items:center;justify-content:center;background:radial-gradient(circle,rgba(30,16,40,.42),rgba(20,10,24,.78));opacity:0;visibility:hidden;transition:opacity .3s;padding:14px}
+#result.show{opacity:1;visibility:visible}
+.rCard{width:min(430px,94vw);padding:16px 20px;border-radius:26px;text-align:center;background:linear-gradient(180deg,#332a52,#201a36);box-shadow:inset 0 0 0 3px rgba(255,255,255,.2),0 16px 40px rgba(0,0,0,.5);transform:scale(.85);transition:transform .3s cubic-bezier(.2,1.4,.4,1)}
+#result.show .rCard{transform:scale(1)}
+.rTitle{font-family:"BlackHan","Jua";font-weight:400;font-size:clamp(36px,9vh,58px);line-height:1;color:#ffe14a;text-shadow:0 4px 0 #a84a0c,0 8px 16px rgba(0,0,0,.5)}
+.rTitle.lose{color:#b9c3e6;text-shadow:0 4px 0 #3a4268,0 8px 16px rgba(0,0,0,.5)}
+.rSub{font-family:"Jua";font-size:15px;color:#fff;margin-top:6px;opacity:.92}
+.rStats{display:flex;justify-content:center;gap:10px;margin-top:12px}
+.rStat{flex:1;max-width:120px;padding:7px 4px;border-radius:14px;background:rgba(0,0,0,.28);box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.14)}
+.rStat b{display:block;font-family:"BlackHan","Jua";font-weight:400;font-size:22px;color:#fff;line-height:1.15}
+.rStat span{font-size:11px;color:#cfc8e2;font-weight:700}
+.rBtns{display:flex;gap:10px;justify-content:center;margin-top:14px}
+.rBtn{font-family:"Jua";font-size:17px;padding:9px 24px;border-radius:999px;border:none;cursor:pointer;color:#3a1c00;background:linear-gradient(180deg,#fff08a,#ffc62e 60%,#ff9a1a);box-shadow:0 4px 0 #b05a0a}
+.rBtn.alt{background:linear-gradient(180deg,#e9ecff,#aab5e6 60%,#8996d0);color:#1e2440;box-shadow:0 4px 0 #4a548a}
+.rBtn:active{transform:translateY(3px)}
+
+#rotateHint{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:60;display:none;padding:14px 22px;border-radius:18px;background:rgba(20,16,32,.9);color:#fff;font-family:"Jua";font-size:16px;text-align:center;box-shadow:inset 0 0 0 2px rgba(255,255,255,.25);pointer-events:none}
+@media (orientation:portrait){body.mobile.playing #rotateHint{display:block}}
+
+/* 낮은 화면(모바일 가로 390px) 타이틀 컴팩트 */
+@media (max-height:480px){
+  .tKicker{font-size:10px;padding:2px 10px}
+  .tLogo{font-size:clamp(30px,11vh,52px)}
+  .hcard{padding:5px 6px 6px;border-radius:14px;width:clamp(112px,15vw,150px)}
+  .hcard .hcAv{width:36px;height:36px;font-size:20px;margin-bottom:2px}
+  .hcHead b{font-size:15px}
+  .hcHead span{font-size:9px;padding:1px 5px}
+  .hcTag{display:none}
+  .hcSkill{font-size:9.5px;margin-top:3px;gap:3px}
+  .hcSkill i{font-size:8px;padding:1px 3px}
+  .hcSkill.u{margin-top:3px}
+  #heroCards{bottom:calc(68px + env(safe-area-inset-bottom,0px))}
+  .tFoot{bottom:calc(5px + env(safe-area-inset-bottom,0px))}
+  .tHead{top:calc(5px + env(safe-area-inset-top,0px));gap:2px}
+  #startBtn{padding:7px 36px;font-size:19px}
+  .tHow{font-size:10.5px}
+  .tFoot{gap:4px}
+}
+@media (max-height:390px){
+  #heroCards{gap:5px;bottom:calc(62px + env(safe-area-inset-bottom,0px))}
+  .hcard{width:clamp(108px,14vw,140px)}
+  .tLogo{font-size:clamp(28px,10.5vh,44px)}
+  #startBtn{padding:6px 32px;font-size:18px}
+}
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+
+<!-- 3D 위에 뜨는 체력바 · 데미지 숫자 -->
+<div id="worldLayer">
+  <div id="hpLayer"></div>
+  <div id="dmgLayer"></div>
+  <div id="crownEl">👑</div>
+</div>
+
+<!-- 인게임 HUD -->
+<div id="hud">
+  <div id="topBar">
+    <div class="score blue"><div class="scIcon">◆</div><div class="scNum" id="numBlue">0</div><div class="scBar"><i id="barBlue"></i></div></div>
+    <div id="clock"><span id="clockTxt">0:00</span><small id="clockSub">젬 10개</small></div>
+    <div class="score red"><div class="scBar"><i id="barRed"></i></div><div class="scNum" id="numRed">0</div><div class="scIcon">◆</div></div>
+  </div>
+
+  <div id="playerCard">
+    <div class="pcAvatar" id="pcAvatar">🤖</div>
+    <div class="pcInfo">
+      <div class="pcName"><b id="pcName">브릭</b><span id="pcRole">탱커</span></div>
+      <div class="pcHp"><i id="pcHpFill"></i><span id="pcHpTxt">1250</span></div>
+    </div>
+  </div>
+
+  <div id="topRight">
+    <button id="soundBtn" class="roundBtn" aria-label="소리 켜기/끄기">🔊</button>
+    <button id="exitBtn" class="roundBtn" aria-label="타이틀로 나가기">✕</button>
+  </div>
+
+  <div id="ammoBar"><i></i><i></i><i></i></div>
+  <button id="ultBtn" aria-label="궁극기"><span class="ultFace"><span class="ultStar">⚡</span><em>궁극기</em></span></button>
+
+  <div id="joyL" class="joy"><div class="knob"></div></div>
+  <div id="joyR" class="joy"><div class="knob"></div></div>
+
+  <div id="banner"></div>
+  <div id="killToast"></div>
+  <div id="respawnTip"></div>
+  <div id="hint">WASD 이동 · 마우스 조준 · 클릭 공격<br>우클릭 / Q / Space 궁극기</div>
+</div>
+
+<!-- 타이틀 -->
+<div id="title">
+  <div class="tHead">
+    <div class="tKicker">3v3 젬 그랩 · 3D 아레나 프로토타입</div>
+    <h1 class="tLogo">파크 브롤 <span>3D</span><b>⚡</b></h1>
+  </div>
+  <div id="heroCards"></div>
+  <div class="tFoot">
+    <button id="startBtn">⚡ 게임 시작</button>
+    <div class="tHow" id="tHow">WASD 이동 · 마우스 조준 · 클릭 공격 · 우클릭/Q 궁극기</div>
+  </div>
+</div>
+
+<!-- 결과 -->
+<div id="result">
+  <div class="rCard">
+    <div class="rTitle" id="rTitle">승리!</div>
+    <div class="rSub" id="rSub">블루팀 젬 그랩 성공!</div>
+    <div class="rStats">
+      <div class="rStat"><b id="stKills">0</b><span>처치</span></div>
+      <div class="rStat"><b id="stDmg">0</b><span>가한 피해</span></div>
+      <div class="rStat"><b id="stGems">0</b><span>모은 젬</span></div>
+      <div class="rStat"><b id="stTime">0:00</b><span>경기 시간</span></div>
+    </div>
+    <div class="rBtns">
+      <button class="rBtn" id="againBtn">다시 하기</button>
+      <button class="rBtn alt" id="changeBtn">캐릭터 변경</button>
+    </div>
+  </div>
+</div>
+
+<div id="rotateHint">📱 가로로 돌리면 아레나가 훨씬 잘 보여요!</div>
+
+<script src="three.min.js"></script>
+<script src="heroes.js"></script>
+<script src="audio.js"></script>
+<script src="game.js"></script>
+</body>
+</html>
