@@ -104,9 +104,50 @@
       tone({ type: 'square', f: 2600, f2: 900, d: 0.05, v: 0.08 });
       noise({ ft: 'highpass', f: 3000, d: 0.1, v: 0.12 });
     },
+    shoot_jet: function () {
+      tone({ type: 'sine', f: 980, f2: 1500, d: 0.07, v: 0.2 });
+      noise({ ft: 'highpass', f: 2600, d: 0.05, v: 0.1 });
+      tone({ type: 'triangle', f: 620, f2: 900, d: 0.05, v: 0.1, delay: 0.02 });
+    },
+    shoot_miso: function () {
+      tone({ type: 'triangle', f: 430, f2: 700, d: 0.14, v: 0.24 });
+      noise({ ft: 'bandpass', f: 760, f2: 320, d: 0.16, v: 0.2, q: 1.2 });
+      tone({ type: 'sine', f: 900, f2: 1200, d: 0.08, v: 0.1, delay: 0.05 });
+    },
+    shoot_volt: function () {
+      tone({ type: 'sawtooth', f: 1500, f2: 340, d: 0.12, v: 0.2 });
+      tone({ type: 'square', f: 700, f2: 2100, d: 0.06, v: 0.08, delay: 0.02 });
+      noise({ ft: 'highpass', f: 2800, d: 0.1, v: 0.14 });
+    },
+    shoot_imp: function () {
+      noise({ ft: 'bandpass', f: 950, f2: 300, d: 0.17, v: 0.28, q: 1.0 });
+      tone({ type: 'sine', f: 230, f2: 80, d: 0.14, v: 0.26 });
+    },
+    heal: function () {
+      tone({ type: 'sine', f: midi(76), d: 0.12, v: 0.16 });
+      tone({ type: 'triangle', f: midi(81), d: 0.2, v: 0.18, delay: 0.06 });
+    },
+    overdrive: function () {
+      tone({ type: 'sawtooth', f: 200, f2: 1400, d: 0.32, v: 0.2 });
+      [72, 76, 79, 84].forEach(function (n, i) { tone({ type: 'square', f: midi(n), d: 0.1, v: 0.1, delay: 0.08 + i * 0.06 }); });
+      noise({ ft: 'highpass', f: 1600, f2: 4600, d: 0.3, v: 0.16 });
+    },
+    vortex: function () {
+      tone({ type: 'sawtooth', f: 120, f2: 44, d: 0.5, v: 0.24 });
+      noise({ ft: 'bandpass', f: 300, f2: 1900, d: 0.46, v: 0.2, q: 2.2 });
+      tone({ type: 'sine', f: 640, f2: 120, d: 0.4, v: 0.12, delay: 0.05 });
+    },
+    doll_boom: function () {
+      noise({ ft: 'bandpass', f: 1500, f2: 240, d: 0.3, v: 0.36, q: 1.0 });
+      tone({ type: 'sine', f: 150, f2: 40, d: 0.3, v: 0.42 });
+    },
+    slash: function () {
+      noise({ ft: 'bandpass', f: 380, f2: 1900, d: 0.15, v: 0.22, q: 1.5 });
+    },
     hit: function () {
       tone({ type: 'square', f: 360, f2: 130, d: 0.08, v: 0.16 });
       noise({ ft: 'bandpass', f: 1600, f2: 500, d: 0.07, v: 0.16 });
+      tone({ type: 'triangle', f: 220, f2: 90, d: 0.05, v: 0.12 });
     },
     hit_heavy: function () {
       tone({ type: 'sine', f: 130, f2: 36, d: 0.3, v: 0.55 });

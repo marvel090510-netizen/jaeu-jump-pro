@@ -1,10 +1,10 @@
 /* ============================================================
-   인성맵 😈 v17 — 30 스테이지 · 5월드 · 다층 패럴랙스 배경
+   인성맵 😈 v18 — Day2 캐릭터·연출 대개편 (30 스테이지 · 5월드 · 다층 패럴랙스 배경)
    5월드 × 6스테이지(30개) 수작업 스테이지 · 월드별 4층 패럴랙스 일러스트 배경 + 환경 파티클
-   신규 기믹: 빙판·고드름·거울 분신·투명 발판·눈사태·손전등 암전·대소 변화·리모컨 배신·리듬 레이저·
-             시간 정지·장난꾸러기 구름·바람·도망치는 열쇠·데자뷰·올스타 러시·3연속 가짜 클리어
-   + 1번 동글순둥 노란 후드 고양이 실제 투명 스프라이트 6포즈(assets/cat_*.webp)
-   + 스테이지별 황금 별 수집 · 월드 탭 스테이지 선택 · 진행률 바
+   + 노란 후드 고양이를 절차적 벡터 캐릭터로 전면 재구축: 깜빡임·패닉·클리어 눈웃음·죽음 별눈,
+     꼬리·후드끈·귀 반동 세컨더리 모션, 점프/공중/착지 스쿼시&스트레치
+   + 스키드 스파크 · 착지/점프 먼지+링 · 만화식 사망 버스트 · 0.18초 초고속 부활 팝인
+   + 스테이지별 황금 별 수집 · 월드 탭 스테이지 선택 · 진행률 바 · 터치 HUD 44px/0겹침
    ============================================================ */
 (() => {
 'use strict';
@@ -31,8 +31,8 @@ const COYOTE_T = 0.11, BUFFER_T = 0.12;
 const MAX_FALL = 1150;
 const SPRING_V = 1180;
 const DOOR_W = 74, DOOR_H = 104;
-const RESPAWN_T = 0.25;
-const HITSTOP_T = 0.045;
+const RESPAWN_T = 0.18;               // ultra-fast zero-friction respawn (hitstop 0.035 + 0.145)
+const HITSTOP_T = 0.035;
 const TAU = Math.PI * 2;
 
 // ---------- helpers ----------
@@ -449,6 +449,7 @@ function sfx(name, volMul) {
   const v = (volMul == null ? 1 : volMul) * (SFX_VOL[name] == null ? 1 : SFX_VOL[name]);
   switch (name) {
     case 'step': tone(170, 130, 0.035, 'square', 0.05 * v); noiseBurst(0.02, 0.05 * v, 0, 900); break;
+    case 'skid': noiseBurst(0.07, 0.10 * v, 0, 2400, 2.0, 'bandpass'); tone(360, 190, 0.06, 'sawtooth', 0.05 * v); break;
     case 'jump': tone(330, 690, 0.13, 'sine', 0.22 * v); tone(660, 990, 0.06, 'triangle', 0.08 * v); break;
     case 'land': tone(150, 75, 0.08, 'sine', 0.2 * v); noiseBurst(0.05, 0.1 * v, 0, 420, 0.7, 'lowpass'); break;
     case 'spike': tone(1500, 900, 0.05, 'square', 0.09 * v); noiseBurst(0.04, 0.14 * v, 0, 3200, 1.2, 'highpass'); break;
@@ -484,8 +485,8 @@ function sfx(name, volMul) {
     case 'mirror': noiseBurst(0.2, 0.16 * v, 0, 2600, 1.4, 'highpass'); tone(900, 300, 0.16, 'sine', 0.12 * v); break;
   }
 }
-const SFX_VOL = { step: 0.8, jump: 1, land: 1, spike: 1, rise: 1, slide: 1, pressWarn: 0.9, slam: 1, retract: 0.8, spring: 1, doorClose: 1, doorHop: 1, flee: 1, fake: 1, death: 1, respawn: 1, clear: 1, ui: 1, flip: 1, crack: 1, crumble: 1, flag: 0.9, tick: 0.9, thud: 1, boing: 1, gotcha: 1, cp: 1, tilt: 1, star: 1, laser: 0.9, unlock: 1, size: 1, shrink: 1, mirror: 0.9 };
-const SFX_GAP = { step: 110, jump: 50, land: 60, spike: 60, rise: 120, slide: 240, pressWarn: 200, slam: 120, retract: 120, spring: 120, doorClose: 120, doorHop: 120, flee: 300, fake: 300, death: 30, respawn: 100, clear: 400, ui: 40, flip: 200, crack: 90, crumble: 80, flag: 200, tick: 60, thud: 120, boing: 150, gotcha: 200, cp: 150, tilt: 150, star: 200, laser: 90, unlock: 140, size: 180, shrink: 180, mirror: 200 };
+const SFX_VOL = { step: 0.8, skid: 1, jump: 1, land: 1, spike: 1, rise: 1, slide: 1, pressWarn: 0.9, slam: 1, retract: 0.8, spring: 1, doorClose: 1, doorHop: 1, flee: 1, fake: 1, death: 1, respawn: 1, clear: 1, ui: 1, flip: 1, crack: 1, crumble: 1, flag: 0.9, tick: 0.9, thud: 1, boing: 1, gotcha: 1, cp: 1, tilt: 1, star: 1, laser: 0.9, unlock: 1, size: 1, shrink: 1, mirror: 0.9 };
+const SFX_GAP = { step: 110, skid: 140, jump: 50, land: 60, spike: 60, rise: 120, slide: 240, pressWarn: 200, slam: 120, retract: 120, spring: 120, doorClose: 120, doorHop: 120, flee: 300, fake: 300, death: 30, respawn: 100, clear: 400, ui: 40, flip: 200, crack: 90, crumble: 80, flag: 200, tick: 60, thud: 120, boing: 150, gotcha: 200, cp: 150, tilt: 150, star: 200, laser: 90, unlock: 140, size: 180, shrink: 180, mirror: 200 };
 
 // ---------- stage builder helpers ----------
 function ns(id, name, pal, width) {
@@ -1185,7 +1186,7 @@ function S27() {
   KEY(s, 2280, 2720, 2440, 'k3'); GATE(s, 2760, 'k3');
   PSPIKE(s, 1280, 64, 1200); PSPIKE(s, 2900, 64, 2820);
   PSPIKE(s, 3380, 64, 3300); PSPIKE(s, 3620, 64, 3540); PSPIKE(s, 3840, 64, 3760);
-  CP(s, 980); CP(s, 1120); CP(s, 2180); CP(s, 3220); CP(s, 3720);
+  CP(s, 925); CP(s, 1120); CP(s, 2180); CP(s, 3220); CP(s, 3720);
   DOOR(s, 4120, 'real');
   SIGN(s, 290, '열쇠가 도망쳤다');
   SIGN(s, 1540, '이번 열쇠');
@@ -1315,7 +1316,7 @@ function makePlayer(st) {
     x: st.spawnX, y: FY - PH, w: PW, h: PH, vx: 0, vy: 0,
     onGround: false, onSeesaw: false, coyote: 0, buffer: 0, jumping: false,
     facing: 1, grav: 1, dead: false, deadT: 0,
-    sx: 1, sy: 1, landT: 0, runPhase: 0,
+    sq: 0, sqv: 0, landT: 0, runPhase: 0, popT: 0, skidCd: 0,
     blink: 0, blinkT: 1.6 + Math.random() * 2.4,
     exprT: 0, invuln: 0, sz: 1, szT: 1, onIce: false,
     fly: null, spin: 0, groundEnt: null, prevGround: false, airT: 0, idleT: 0,
@@ -1407,6 +1408,7 @@ function respawn() {
   IN.jumpLatch = false;
   sfx('respawn');
   addRing(p.x + p.w / 2, p.y + p.h, G.pal.accent, 10, 46, 0.3);
+  p.popT = 0.17; p.sq = 0.16; p.sqv = 0;
 }
 function clearStage(e, isFinal) {
   if (G.mode !== 'play') return;
@@ -1433,11 +1435,11 @@ function advanceAfterClear() {
 
 // ---------- fx / particles ----------
 function addDust(x, y, n, power) {
-  const c = G.pal ? G.pal.terrHi : '#fff';
+  const c = '#FFF7E8';   // bright cream puff: reads on both light floors and dark worlds
   for (let i = 0; i < n; i++) {
     const a = Math.random() * Math.PI;
-    const sp = (20 + Math.random() * 70) * (power || 1);
-    G.fx.push({ k: 'dust', x: x + (Math.random() - 0.5) * 16, y: y - 2, vx: Math.cos(a) * sp, vy: -Math.abs(Math.sin(a)) * sp * 0.7 - 6, r: 4 + Math.random() * 6, life: 0.32 + Math.random() * 0.2, max: 0.5, color: c });
+    const sp = (22 + Math.random() * 78) * (power || 1);
+    G.fx.push({ k: 'dust', x: x + (Math.random() - 0.5) * 16, y: y - 3, vx: Math.cos(a) * sp, vy: -Math.abs(Math.sin(a)) * sp * 0.7 - 6, r: 6 + Math.random() * 7, life: 0.36 + Math.random() * 0.2, max: 0.56, color: c });
   }
   if (G.fx.length > 420) G.fx.splice(0, G.fx.length - 420);
 }
@@ -1466,6 +1468,19 @@ function spawnDeathFx(p, cause) {
   }
   G.fx.push({ k: 'ring', x: cx, y: cy, r0: 10, r1: 74, life: 0.28, max: 0.28, color: '#ffffff' });
   G.fx.push({ k: 'ring', x: cx, y: cy, r0: 4, r1: 44, life: 0.22, max: 0.22, color: pal.danger });
+  // cartoon comic burst (two jagged stars popping around the dizzy cat)
+  G.fx.push({ k: 'burst', x: cx, y: cy, r0: 14, r1: 56, life: 0.26, max: 0.26, rot: Math.random() * 1.2, color: '#FFF2C4', color2: '#35210F', n: 11 });
+  G.fx.push({ k: 'burst', x: cx, y: cy, r0: 8, r1: 36, life: 0.2, max: 0.2, rot: Math.random() * 1.2, color: '#FFD447', color2: '#35210F', n: 8 });
+}
+function spawnSkidSparks(x, y, dir) {
+  for (let i = 0; i < 9; i++) {
+    const sp = 150 + Math.random() * 240;
+    G.fx.push({ k: 'spark', x: x + dir * 4 + (Math.random() - 0.5) * 8, y: y - 2 - Math.random() * 6,
+      vx: dir * sp * (0.6 + Math.random() * 0.9), vy: -35 - Math.random() * 170,
+      life: 0.16 + Math.random() * 0.16, max: 0.32, color: i % 3 === 0 ? '#FFFFFF' : '#FFC533' });
+  }
+  addRing(x + dir * 4, y - 2, '#FFE08A', 4, 24, 0.17);
+  if (G.fx.length > 420) G.fx.splice(0, G.fx.length - 420);
 }
 function spawnTileHalves(x, y, w, h, e) {
   const pal = G.pal;
@@ -1497,6 +1512,7 @@ function updateFx(dt) {
     if (f.k === 'dust' || f.k === 'smoke') { f.x += f.vx * dt; f.y += f.vy * dt; f.vx *= Math.pow(0.12, dt); f.vy *= Math.pow(0.2, dt); f.r += dt * 9; }
     else if (f.k === 'conf') { f.vy += 620 * dt; f.vx *= Math.pow(0.5, dt); f.x += f.vx * dt; f.y += f.vy * dt; f.rot += f.vr * dt; }
     else if (f.k === 'piece') { f.vy += 1500 * dt; f.x += f.vx * dt; f.y += f.vy * dt; f.rot += f.vr * dt; }
+    else if (f.k === 'spark') { f.vy += 1050 * dt; f.x += f.vx * dt; f.y += f.vy * dt; f.vx *= Math.pow(0.08, dt); }
     else if (f.k === 'tile') { f.vy += 1700 * dt; f.x += f.vx * dt; f.y += f.vy * dt; f.rot += f.vr * dt; }
   }
 }
@@ -1651,7 +1667,7 @@ function updateEnt(e, st, p, dt) {
       if (!p.dead && p.grav > 0 && p.vy >= 0 && cx > e.x - 4 && cx < e.x + e.w + 4) {
         const f0 = (p.py0 != null ? p.py0 : p.y) + p.h, f1 = p.y + p.h;
         if (f0 <= e.y + 0.6 && f1 >= e.y - 0.6) {
-          p.y = e.y - p.h; p.vy = -e.power; p.jumping = true; p.onGround = false; p.coyote = 0; p.sx = 0.8; p.sy = 1.25;
+          p.y = e.y - p.h; p.vy = -e.power; p.jumping = true; p.onGround = false; p.coyote = 0; p.sq = 0.3; p.sqv = 0;
           e.compress = 1; sfx('spring'); addDust(cx, e.y, 4, 0.8); p.exprT = 0.45; G.shake = Math.max(G.shake, 2.5);
         }
       }
@@ -1867,7 +1883,7 @@ function updateEnt(e, st, p, dt) {
           e.flash = 1; sfx(e.scale > 1 ? 'size' : 'shrink');
           addRing(cx, e.y, pal.accentHi, 8, 72, 0.4); G.shake = Math.max(G.shake, 3);
           setToast(e.scale > 1 ? '거대화!' : '축소!');
-          p.sx = 0.8; p.sy = 1.25;
+          p.sq = 0.28; p.sqv = 0;
         }
       }
       break;
@@ -2149,8 +2165,8 @@ function updatePlay(dt) {
     for (const e of st.ents) updateEnt(e, st, p, dt);
     if (k >= 1) {
       p.fly = null; p.spin = 0; p.y = f.y1; p.onGround = true; p.prevGround = true;
-      p.sx = 1.22; p.sy = 0.78; p.landT = 0.14; p.exprT = 0.6; G.shake = Math.max(G.shake, 5);
-      sfx('land'); addDust(p.x + p.w / 2, FY, 10, 1);
+      p.sq = -0.3; p.sqv = 0; p.landT = 0.14; p.exprT = 0.6; G.shake = Math.max(G.shake, 5);
+      sfx('land'); addDust(p.x + p.w / 2, FY, 10, 1); addRing(p.x + p.w / 2, FY, G.pal.accentHi, 6, 46, 0.24);
     }
     return;
   }
@@ -2180,6 +2196,8 @@ function updatePlay(dt) {
   p.sz = approach(p.sz, p.szT, dt * 6);
   p.blinkT -= dt; if (p.blinkT <= 0) { p.blink = 0.12; p.blinkT = 2 + Math.random() * 3; } p.blink = Math.max(0, p.blink - dt);
   p.landT = Math.max(0, p.landT - dt);
+  p.popT = Math.max(0, (p.popT || 0) - dt);
+  p.skidCd = Math.max(0, (p.skidCd || 0) - dt);
   if (st.fc) { /* handled in stageLogic */ }
 
   // input (frozen while fake ending credits roll)
@@ -2223,8 +2241,18 @@ function updatePlay(dt) {
   let acc;
   if (onIce) acc = dir !== 0 ? ACC * 0.22 : DEC * 0.05;
   else acc = p.onGround ? (dir !== 0 ? ACC : DEC) : (dir !== 0 ? AIR_ACC : AIR_ACC * 0.35);
+  const preVx = p.vx;
   p.vx = approach(p.vx, target, acc * dt);
   p.onIce = onIce;
+
+  // crisp skid sparks + micro shake on a sudden direction flip (first frame of reversal)
+  if (p.onGround && dir !== 0 && !onIce && preVx * dir < -0.5 && Math.abs(preVx) > 130 && p.skidCd <= 0) {
+    p.skidCd = 0.17;
+    spawnSkidSparks(cx, p.y + p.h, Math.sign(preVx));
+    addDust(cx + Math.sign(preVx) * 5, p.y + p.h, 2, 0.45);
+    G.shake = Math.max(G.shake, 1.3);
+    sfx('skid', 0.9);
+  }
 
   // belt carry
   let carry = 0;
@@ -2239,9 +2267,10 @@ function updatePlay(dt) {
     const jmul = p.szT > 1.3 ? 1.06 : (p.szT < 0.75 ? 0.82 : 1);
     p.vy = -JUMP_V * jmul * p.grav;
     p.jumping = true; p.onGround = false; p.coyote = 0; p.buffer = 0;
-    p.sx = 0.86; p.sy = 1.2;
+    p.sq = 0.27; p.sqv = 0;
     sfx('jump');
-    addDust(cx, p.grav > 0 ? p.y + p.h : p.y, 4, 0.6);
+    addDust(cx - p.facing * 5, p.grav > 0 ? p.y + p.h : p.y, 5, 0.85);
+    addRing(cx, p.grav > 0 ? p.y + p.h : p.y, G.pal.accentHi, 4, 22, 0.2);
     onPlayerJump(st, p, cx);
   }
   // variable jump height (cut once, on release while rising)
@@ -2319,9 +2348,13 @@ function updatePlay(dt) {
     if (!p.prevGround) {
       const impact = Math.abs(preVy);
       if (impact > 100) {
-        p.sy = clamp(1 - impact / 3600, 0.74, 0.94); p.sx = 2 - p.sy; p.landT = 0.12;
-        addDust(cx, p.grav > 0 ? p.y + p.h : p.y, Math.min(8, 2 + (impact / 180) | 0), 0.8);
+        p.sq = -clamp(impact / 1250, 0.08, 0.34); p.sqv = 0; p.landT = 0.14;
+        const fy = p.grav > 0 ? p.y + p.h : p.y;
+        addDust(cx - 8, fy, Math.min(5, 2 + (impact / 220) | 0), 0.7);
+        addDust(cx + 8, fy, Math.min(5, 2 + (impact / 220) | 0), 0.7);
+        if (impact > 420) addRing(cx, fy, G.pal.accentHi, 5, 26 + clamp(impact / 40, 0, 30), 0.22);
         sfx('land', clamp(impact / 900, 0.4, 1));
+        if (impact > 480) G.shake = Math.max(G.shake, 1.1 + clamp((impact - 480) / 500, 0, 1) * 1.5);
         if (impact > 900) G.shake = Math.max(G.shake, 3.5);
       }
     }
@@ -2332,8 +2365,20 @@ function updatePlay(dt) {
   }
   p.prevGround = p.onGround;
 
-  // squash & stretch relax
-  p.sx = approach(p.sx, 1, dt * 3.4); p.sy = approach(p.sy, 1, dt * 3.4);
+  // squash & stretch: damped spring (jump stretch, landing squash, apex float in drawCat)
+  p.sqv += (-p.sq * 300 - p.sqv * 24) * dt;
+  p.sq = clamp(p.sq + p.sqv * dt, -0.45, 0.42);
+
+  // wide-eyed panic when dropping toward spikes or taking a long fall
+  if (p.exprT < 0.12 && !p.onGround) {
+    if (p.vy > 860) p.exprT = 0.14;
+    else if (p.vy > 120) {
+      const pfy = p.y + p.h;
+      for (const sp of st.spikes) {
+        if (cx > sp.x - 34 && cx < sp.x + sp.w + 34 && sp.y - pfy > -6 && sp.y - pfy < 125) { p.exprT = 0.16; break; }
+      }
+    }
+  }
 
   // running animation / step sfx
   if (p.onGround && Math.abs(p.vx) > 40) {
@@ -4786,100 +4831,526 @@ function drawEnt(c, e, st, pal, t) {
   }
 }
 
-// ---------- cat (1번 동글순둥 고양이 — 실제 투명 스프라이트 6포즈) ----------
-const CAT_SPRITES = {
-  idle: 'assets/cat_idle.webp',
-  run1: 'assets/cat_run1.webp',
-  run2: 'assets/cat_run2.webp',
-  jump: 'assets/cat_jump.webp',
-  shock: 'assets/cat_shock.webp',
-  dead: 'assets/cat_dead.webp',
-};
-const CAT_IMG = {};
-let catImgLeft = 0;
-function loadCatSprites() {
-  const keys = Object.keys(CAT_SPRITES);
-  catImgLeft = keys.length;
-  for (const k of keys) {
-    const im = new Image();
-    im.onload = () => { catImgLeft = Math.max(0, catImgLeft - 1); };
-    im.onerror = () => { catImgLeft = Math.max(0, catImgLeft - 1); };
-    im.src = CAT_SPRITES[k];
-    CAT_IMG[k] = im;
-  }
+// ---------- cat (노란 후드 고양이 — 절차적 벡터 캐릭터: 표정·꼬리·후드끈·귀 반동·스쿼시&스트레치) ----------
+// 프로토타입(cat_fig.js)에서 이식. 로컬 좌표: 원점=발밑 중앙, 오른쪽(+x)이 정면, 위(-y). 키 ~72유닛.
+const CAT_INK = '#35210F', CAT_YEL = '#F6C13A', CAT_LO = '#D8961C', CAT_HI = '#FFDD7C', CAT_FACE = '#FFF2D2', CAT_EAR = '#FFE3A6';
+const CAT_MOUTH = '#7A3226', CAT_TONGUE = '#FF8FA3', CAT_BLUSH = 'rgba(255,128,104,0.42)';
+
+function catFS(c, fill, stroke, lw) {
+  if (fill) { c.fillStyle = fill; c.fill(); }
+  if (stroke) { c.strokeStyle = stroke; c.lineWidth = lw || 2.6; c.lineJoin = 'round'; c.lineCap = 'round'; c.stroke(); }
 }
-function catSpritesReady() {
-  if (catImgLeft > 0) return false;
-  for (const k in CAT_IMG) if (!CAT_IMG[k].complete || !CAT_IMG[k].naturalWidth) return false;
-  return true;
-}
-const CAT_SPR_SIZE = 80;               // world units: full 256px sprite canvas edge
-const CAT_SPR_FOOT = 251 / 256;        // foot baseline inside the sprite canvas
-function drawCatSprite(c, key, cx, feetY, size) {
-  const im = CAT_IMG[key];
-  if (!im || !im.complete || !im.naturalWidth) return false;
-  c.drawImage(im, cx - size / 2, feetY - size * CAT_SPR_FOOT, size, size);
-  return true;
-}
-// compact vector stand-in, used only if a sprite file failed to load
-function drawCatFallback(c, key) {
-  const pal = G.pal || PAL.cream, ink = pal.catInk;
-  c.lineJoin = 'round'; c.lineCap = 'round';
-  c.fillStyle = pal.cat; c.strokeStyle = ink; c.lineWidth = 3;
-  rr(c, -17, -60, 34, 38, 15); c.fill(); c.stroke();
-  bgPoly(c, [[-15, -54], [-19, -70], [-4, -58]], pal.cat, ink, 3);
-  bgPoly(c, [[15, -54], [19, -70], [4, -58]], pal.cat, ink, 3);
-  rr(c, -14, -34, 28, 30, 11); c.fillStyle = pal.cat; c.fill(); c.stroke();
-  c.beginPath(); c.ellipse(0, -46, 11, 9.4, 0, 0, TAU); c.fillStyle = pal.catFace; c.fill(); c.stroke();
-  c.fillStyle = ink;
-  if (key === 'dead') {
-    c.lineWidth = 2.2; for (const ex of [-4.5, 4.5]) { c.beginPath(); c.moveTo(ex - 2.4, -48.4); c.lineTo(ex + 2.4, -43.6); c.moveTo(ex + 2.4, -48.4); c.lineTo(ex - 2.4, -43.6); c.stroke(); }
-  } else if (key === 'shock') {
-    for (const ex of [-4.5, 4.5]) { c.fillStyle = '#ffffff'; c.beginPath(); c.arc(ex, -46, 3.6, 0, TAU); c.fill(); c.stroke(); c.fillStyle = ink; c.beginPath(); c.arc(ex, -46, 1.2, 0, TAU); c.fill(); }
-    c.beginPath(); c.ellipse(0, -39.6, 2.6, 3, 0, 0, TAU); c.fill();
-  } else {
-    c.beginPath(); c.arc(-4.5, -46.5, 1.7, 0, TAU); c.arc(4.5, -46.5, 1.7, 0, TAU); c.fill();
-    c.lineWidth = 1.6; c.beginPath(); c.moveTo(-2.8, -42.4); c.quadraticCurveTo(-1.4, -40.8, 0, -42.3); c.quadraticCurveTo(1.4, -40.8, 2.8, -42.4); c.stroke();
+function catSmoothPath(c, pts) {
+  c.beginPath();
+  c.moveTo(pts[0].x, pts[0].y);
+  for (let i = 1; i < pts.length - 1; i++) {
+    const mx = (pts[i].x + pts[i + 1].x) / 2, my = (pts[i].y + pts[i + 1].y) / 2;
+    c.quadraticCurveTo(pts[i].x, pts[i].y, mx, my);
   }
-  for (const lx of [-7.5, 7.5]) { rr(c, lx - 4, -10, 8, 10, 3.5); c.fillStyle = pal.catFace; c.fill(); c.stroke(); }
+  const last = pts[pts.length - 1];
+  c.lineTo(last.x, last.y);
 }
-function drawCat(c, p, t, deadFlag) {
-  const cx = p.x + p.w / 2, cy = p.y + p.h / 2;
-  const vsz = p.sz || 1;
-  // ground shadow ellipse (thins when airborne)
-  if (p.grav > 0 && !p.spin) {
-    const hAbove = clamp((FY - (p.y + p.h)) / 240, 0, 1);
-    const sw = 1 - hAbove * 0.55;
-    c.fillStyle = 'rgba(40,22,10,0.20)';
-    c.beginPath(); c.ellipse(cx, FY + 3, 17 * sw * vsz, 3.8 * sw * vsz, 0, 0, TAU); c.fill();
+function catStar4(c, x, y, r, col, rot) {
+  c.save(); c.translate(x, y); c.rotate(rot || 0);
+  c.beginPath();
+  for (let i = 0; i < 8; i++) {
+    const rr2 = i % 2 === 0 ? r : r * 0.36;
+    const a = i / 8 * TAU - Math.PI / 2;
+    if (i === 0) c.moveTo(Math.cos(a) * rr2, Math.sin(a) * rr2); else c.lineTo(Math.cos(a) * rr2, Math.sin(a) * rr2);
   }
-  const runPhase = p.runPhase || 0;
-  const running = !deadFlag && p.onGround && Math.abs(p.vx) > 40;
-  const air = !deadFlag && !p.onGround && !p.fly;
-  const scared = !deadFlag && p.exprT > 0.05;
-  // pose: dead > air(jump) > startled(shock) > run cycle 2 frames > idle
-  let key = 'idle';
-  if (deadFlag) key = 'dead';
-  else if (air) key = 'jump';
-  else if (scared) key = 'shock';
-  else if (running) key = Math.sin(runPhase) >= 0 ? 'run1' : 'run2';
-  c.save();
-  if (p.spin) {
-    c.translate(cx, cy); c.rotate(p.spin); c.translate(0, p.h * 0.5); c.scale(p.facing * p.sx * 1.12 * vsz, p.sy * 1.12 * vsz);
-  } else if (p.grav < 0) {
-    c.translate(cx, p.y); c.scale(p.facing * p.sx * 1.12 * vsz, -p.sy * 1.12 * vsz);
-  } else {
-    c.translate(cx, p.y + p.h); c.scale(p.facing * p.sx * 1.12 * vsz, p.sy * 1.12 * vsz);
-  }
-  if (deadFlag) { c.globalAlpha = 0.95; c.scale(1.18, 0.82); }
-  if (running) c.rotate(0.09);
-  // lively motion: soft breathing at idle, light hop while running
-  if (running) c.translate(0, -Math.abs(Math.sin(runPhase)) * 1.8);
-  else if (key === 'idle') { const br = Math.sin(t * 3.1) * 0.012; c.scale(1 + br * 0.7, 1 - br); }
-  if (!drawCatSprite(c, key, 0, 0, CAT_SPR_SIZE)) drawCatFallback(c, key);
+  c.closePath(); c.fillStyle = col; c.fill();
   c.restore();
 }
 
+// s: { t, vxL, vy, onGround, air, runAmt, runPhase, expr, dead, clear, landK, blink (0..1), sq, apexK }
+function drawCatFigure(c, s) {
+  const t = s.t || 0;
+  const dead = !!s.dead, clear = !!s.clear;
+  const runAmt = s.runAmt || 0, rp = s.runPhase || 0;
+  const air = !!s.air && !dead;
+  const vy = s.vy || 0, vxL = s.vxL || 0;
+  const landK = s.landK || 0;
+  const expr = dead ? 'dead' : (clear ? 'clear' : (s.expr || 'normal'));
+  const panic = expr === 'panic';
+  const blinkK = s.blink || 0; // 1 => closed
+
+  c.lineJoin = 'round'; c.lineCap = 'round';
+
+  // ---------- dynamic secondary motion ----------
+  const vxN = Math.max(-1, Math.min(1, vxL / 268));
+  const vyN = Math.max(-1.3, Math.min(1.3, vy / 800));
+  const rising = !s.onGround && vy < -60, falling = !s.onGround && vy > 60;
+  const apexK = air && Math.abs(vy) < 140 ? 1 : 0;
+  const earOut = Math.max(-0.16, Math.min(0.62,
+    landK * 0.75 + Math.max(0, -vy) * 0.00032 + runAmt * Math.sin(rp * 2) * 0.055 + (s.sq != null && s.sq > 0 ? s.sq * 1.1 : 0)
+  ));
+
+  // ============================================================
+  // 1) TAIL (behind everything)
+  // ============================================================
+  {
+    const sw = vxN * 0.52 + Math.max(-0.5, Math.min(0.5, vy * 0.0005)) * 0.66 + Math.sin(t * 2.5) * 0.10 + runAmt * Math.sin(rp + 0.9) * 0.12;
+    let a0 = 2.32 + sw * 0.62;
+    let a1 = a0 + 0.72 + sw * 0.34;
+    let a2 = a1 + 0.80 + sw * 0.26;
+    const L = 9.6;
+    const p0 = { x: -13.0, y: -15.5 };
+    const p1 = { x: p0.x + Math.cos(a0) * L, y: p0.y + Math.sin(a0) * L };
+    const p2 = { x: p1.x + Math.cos(a1) * L, y: p1.y + Math.sin(a1) * L };
+    const p3 = { x: p2.x + Math.cos(a2) * L * 0.92, y: p2.y + Math.sin(a2) * L * 0.92 };
+    const pts = [p0, p1, p2, p3];
+    c.save();
+    c.lineCap = 'round'; c.lineJoin = 'round';
+    catSmoothPath(c, pts); c.strokeStyle = CAT_INK; c.lineWidth = 9.6; c.stroke();
+    catSmoothPath(c, pts); c.strokeStyle = CAT_FACE; c.lineWidth = 5.4; c.stroke();
+    // warm tail tip shade + highlight
+    c.beginPath(); c.arc(p3.x, p3.y, 2.0, 0, TAU); c.fillStyle = '#FFFFFF'; c.globalAlpha = 0.55; c.fill(); c.globalAlpha = 1;
+    c.restore();
+  }
+
+  // ============================================================
+  // 2) LEGS (cream stubs)
+  // ============================================================
+  {
+    const sw = runAmt ? Math.sin(rp) : 0;
+    let flx = 6.6, blx = -7.6, flift = 0, blift = 0;
+    if (dead) { flx = 8.5; blx = -9.5; flift = 0; blift = 0; }
+    else if (air) {
+      if (rising) { flift = 3.4; flx = 8.0; blx = -9.0; blift = 1.2; }
+      else if (falling) { flift = 1.6; blift = 2.6; flx = 6.8; blx = -8.4; }
+      else { flift = 2.2; blift = 1.4; }
+    } else if (s.onGround) {
+      flx = 6.6 + sw * 6.2; blx = -7.6 - sw * 6.2;
+      flift = Math.max(0, sw) * 3.0; blift = Math.max(0, -sw) * 3.0;
+    }
+    // back leg
+    rr(c, blx - 4.8, -13.4 - blift, 9.6, 13.4, 4.7); catFS(c, CAT_FACE, CAT_INK, 2.5);
+    // front leg
+    rr(c, flx - 4.8, -13.4 - flift, 9.6, 13.4, 4.7); catFS(c, CAT_FACE, CAT_INK, 2.5);
+  }
+
+  // ============================================================
+  // 3) HIPS / lower white belly (under hoodie hem)
+  // ============================================================
+  c.beginPath(); c.ellipse(0, -13.5, 14.6, 9.4, 0, 0, TAU); catFS(c, CAT_FACE, CAT_INK, 2.5);
+
+  // ============================================================
+  // 4) ARMS (behind torso? -> drawn after torso so they sit on the sides)
+  // ============================================================
+  // computed here, drawn later after torso
+  function armTargets() {
+    const sw = runAmt ? Math.sin(rp) : 0;
+    let hL = { x: -17.4, y: -21.5 }, hR = { x: 17.0, y: -21.5 };
+    if (dead) { hL = { x: -23.5, y: -27 }; hR = { x: 24.5, y: -27 }; }
+    else if (clear) { hL = { x: -21, y: -25 }; hR = { x: 22, y: -52 }; }
+    else if (panic) {
+      hL = { x: -23, y: -42 + Math.sin(t * 30) * 1.4 };
+      hR = { x: 24.5, y: -44 + Math.cos(t * 27) * 1.4 };
+    } else if (air) {
+      if (rising) { hL = { x: -21, y: -44 }; hR = { x: 22.5, y: -46 }; }
+      else if (falling) { hL = { x: -23, y: -41 + Math.sin(t * 24) * 1.5 }; hR = { x: 24, y: -43 + Math.cos(t * 22) * 1.5 }; }
+      else { hL = { x: -22.5, y: -35 + Math.sin(t * 9) * 1.0 }; hR = { x: 24, y: -36 + Math.cos(t * 9) * 1.0 }; }
+    } else if (runAmt > 0.2) {
+      hL = { x: -15.5 - sw * 6.0, y: -23.5 - Math.abs(sw) * 1.5 };
+      hR = { x: 15.5 + sw * 6.0, y: -25.0 - Math.abs(sw) * 1.5 };
+    } else {
+      const br = Math.sin(t * 2.2) * 0.6;
+      hL = { x: -17.4, y: -21.5 + br }; hR = { x: 17.0, y: -21.5 + br };
+    }
+    return [hL, hR];
+  }
+  const [hL, hR] = armTargets();
+
+  // ============================================================
+  // 5) HOODIE TORSO
+  // ============================================================
+  {
+    const lean = runAmt * 0.06 + (rising ? -0.03 : 0);
+    c.save();
+    c.translate(0, -25); c.rotate(lean); c.translate(0, 25);
+    rr(c, -17.2, -38, 34.4, 27.5, 12.5);
+    c.fillStyle = CAT_YEL; c.fill();
+    // inner shading clipped
+    c.save(); c.clip();
+    c.fillStyle = CAT_LO; c.globalAlpha = 0.42;
+    c.beginPath(); c.ellipse(-8, -12.5, 26, 9, 0, 0, TAU); c.fill();
+    c.globalAlpha = 0.35; c.fillStyle = '#FFFFFF';
+    c.beginPath(); c.ellipse(-9.5, -32.5, 7, 3.0, -0.35, 0, TAU); c.fill();
+    c.globalAlpha = 1;
+    // hem line
+    c.strokeStyle = CAT_INK; c.globalAlpha = 0.24; c.lineWidth = 1.6;
+    c.beginPath(); c.moveTo(-17, -13.5); c.quadraticCurveTo(0, -10.6, 17, -13.5); c.stroke();
+    c.globalAlpha = 1;
+    c.restore();
+    rr(c, -17.2, -38, 34.4, 27.5, 12.5); c.strokeStyle = CAT_INK; c.lineWidth = 3.0; c.stroke();
+    // kangaroo pocket
+    c.save(); c.globalAlpha = 0.9;
+    c.beginPath(); c.moveTo(-3.5, -21.5); c.lineTo(10.0, -21.5); c.quadraticCurveTo(8.6, -14.8, 5.6, -14.8); c.lineTo(0.9, -14.8); c.quadraticCurveTo(-2.1, -14.8, -3.5, -21.5); c.closePath();
+    c.fillStyle = CAT_HI; c.globalAlpha = 0.55; c.fill();
+    c.globalAlpha = 0.85; c.strokeStyle = CAT_INK; c.lineWidth = 1.35; c.stroke();
+    c.restore();
+    c.restore();
+  }
+
+  // ============================================================
+  // 6) ARMS (drawn over torso sides)
+  // ============================================================
+  function drawArm(sx, sy, h, side) {
+    // sleeve capsule: shoulder -> hand
+    c.save();
+    c.lineCap = 'round';
+    c.beginPath(); c.moveTo(sx, sy); c.lineTo(h.x, h.y);
+    c.strokeStyle = CAT_INK; c.lineWidth = 11.2; c.stroke();
+    c.beginPath(); c.moveTo(sx, sy); c.lineTo(h.x, h.y);
+    c.strokeStyle = CAT_YEL; c.lineWidth = 6.2; c.stroke();
+    c.restore();
+    // paw
+    c.beginPath(); c.arc(h.x, h.y, 4.6, 0, TAU); catFS(c, CAT_FACE, CAT_INK, 2.5);
+  }
+  // ============================================================
+  // 7) EARS (behind hood, with bounce)
+  // ============================================================
+  function drawEar(bx, by, rot, flip) {
+    c.save(); c.translate(bx, by); c.rotate(rot); c.scale(flip, 1);
+    // outer ear (rounded triangle)
+    c.beginPath();
+    c.moveTo(-6.2, 4.0); c.lineTo(-3.6, -9.6); c.quadraticCurveTo(-1.4, -13.6, 1.0, -10.2); c.lineTo(6.0, 3.4); c.closePath();
+    catFS(c, CAT_YEL, CAT_INK, 3.1);
+    // inner ear
+    c.beginPath();
+    c.moveTo(-2.9, 1.8); c.lineTo(-1.4, -6.6); c.quadraticCurveTo(-0.4, -8.8, 0.7, -6.6); c.lineTo(2.8, 1.4); c.closePath();
+    c.fillStyle = CAT_EAR; c.fill();
+    c.restore();
+  }
+  {
+    const twitch = (Math.sin(t * 1.7) > 0.985 ? Math.sin(t * 70) * 0.09 : 0);
+    drawEar(-10.4, -57.5, -earOut * 0.95 + twitch, 1);
+    drawEar(13.2, -59.2, earOut * 0.95 - twitch * 0.6, -1);
+  }
+
+  // ============================================================
+  // 8) HOOD / HEAD
+  // ============================================================
+  const HX = 2.6, HY = -43.8, HRX = 21.6, HRY = 19.6;
+  {
+    c.save();
+    c.beginPath(); c.ellipse(HX, HY, HRX, HRY, 0, 0, TAU);
+    c.fillStyle = CAT_YEL; c.fill();
+    c.save(); c.clip();
+    // bottom shading
+    c.fillStyle = CAT_LO; c.globalAlpha = 0.45;
+    c.beginPath(); c.ellipse(HX - 2, HY + 21.5, 30, 11, 0, 0, TAU); c.fill();
+    // top-left gloss
+    c.globalAlpha = 0.34; c.fillStyle = '#FFFFFF';
+    c.beginPath(); c.ellipse(HX - 8.5, HY - 11.5, 8.2, 3.4, -0.55, 0, TAU); c.fill();
+    // soft side shade on right edge
+    c.globalAlpha = 0.18; c.fillStyle = CAT_LO;
+    c.beginPath(); c.ellipse(HX + 19, HY + 2, 8, 17, 0.15, 0, TAU); c.fill();
+    c.restore();
+    c.beginPath(); c.ellipse(HX, HY, HRX, HRY, 0, 0, TAU);
+    c.strokeStyle = CAT_INK; c.lineWidth = 3.2; c.stroke();
+    // hood seam stitch arc on top-left
+    c.globalAlpha = 0.55; c.strokeStyle = CAT_LO; c.lineWidth = 1.5;
+    c.beginPath(); c.ellipse(HX, HY, HRX - 3.4, HRY - 3.4, 0, Math.PI * 1.05, Math.PI * 1.45); c.stroke();
+    c.restore();
+  }
+
+  // ============================================================
+  // 9) CAT_FACE
+  // ============================================================
+  const FX = 5.8, FY = -42.6, FRX = 14.5, FRY = 13.5;
+  {
+    c.save();
+    c.beginPath(); c.ellipse(FX, FY, FRX, FRY, 0, 0, TAU);
+    c.fillStyle = CAT_FACE; c.fill(); c.strokeStyle = CAT_INK; c.lineWidth = 2.6; c.stroke();
+    c.save(); c.clip();
+    // inner top shade for depth
+    c.fillStyle = CAT_LO; c.globalAlpha = 0.16;
+    c.beginPath(); c.ellipse(FX, FY - 17, 20, 8.5, 0, 0, TAU); c.fill();
+    c.globalAlpha = 1;
+    // cheeks blush
+    c.fillStyle = CAT_BLUSH;
+    c.beginPath(); c.ellipse(FX - 9.7, FY + 3.6, 2.8, 1.7, 0, 0, TAU); c.fill();
+    c.beginPath(); c.ellipse(FX + 9.7, FY + 3.6, 2.8, 1.7, 0, 0, TAU); c.fill();
+    c.restore();
+    c.restore();
+  }
+
+  const eyeY = FY - 2.1, eyeLx = FX - 5.2, eyeRx = FX + 5.2, my = FY + 4.6, mx = FX;
+  const ink = CAT_INK;
+  // gaze for idle
+  const gaze = (s.onGround && runAmt < 0.2 && !dead && !clear && !panic) ? Math.sin(t * 0.9) * 0.42 : 0;
+  const jit = panic ? Math.sin(t * 46) * 0.32 : 0;
+
+  // whiskers
+  c.save(); c.strokeStyle = CAT_INK; c.lineWidth = 1.0; c.globalAlpha = 0.82; c.lineCap = 'round';
+  c.beginPath();
+  c.moveTo(FX - 10.6, eyeY - 1.6); c.lineTo(FX - 7.4, eyeY - 1.2);
+  c.moveTo(FX - 11.0, eyeY + 2.6); c.lineTo(FX - 7.8, eyeY + 2.3);
+  c.moveTo(FX + 10.6, eyeY - 1.6); c.lineTo(FX + 7.4, eyeY - 1.2);
+  c.moveTo(FX + 11.0, eyeY + 2.6); c.lineTo(FX + 7.8, eyeY + 2.3);
+  c.stroke(); c.restore();
+
+  function eye(x, side) {
+    if (dead) {
+      c.save(); c.strokeStyle = ink; c.lineWidth = 1.75; c.lineCap = 'round';
+      c.beginPath(); c.moveTo(x - 2.5, eyeY - 2.6); c.lineTo(x + 2.5, eyeY + 2.6); c.moveTo(x + 2.5, eyeY - 2.6); c.lineTo(x - 2.5, eyeY + 2.6); c.stroke(); c.restore();
+      return;
+    }
+    if (clear) {
+      c.save(); c.strokeStyle = ink; c.lineWidth = 1.85; c.lineCap = 'round';
+      c.beginPath(); c.moveTo(x - 3.0, eyeY + 1.0); c.quadraticCurveTo(x, eyeY - 2.6, x + 3.0, eyeY + 1.0); c.stroke(); c.restore();
+      return;
+    }
+    if (panic) {
+      c.beginPath(); c.ellipse(x, eyeY, 3.1, 3.6, 0, 0, TAU); catFS(c, '#FFFFFF', ink, 1.35);
+      c.beginPath(); c.arc(x + (side < 0 ? jit : -jit) * 0.8, eyeY + 0.35, 1.05, 0, TAU); c.fillStyle = ink; c.fill();
+      c.fillStyle = '#FFFFFF'; c.beginPath(); c.arc(x + 0.35, eyeY - 0.55, 0.38, 0, TAU); c.fill();
+      // raised brow
+      c.save(); c.strokeStyle = ink; c.lineWidth = 1.25; c.lineCap = 'round';
+      c.beginPath(); c.moveTo(x - 2.1, eyeY - 5.2); c.lineTo(x + 2.1, eyeY - 5.5); c.stroke(); c.restore();
+      return;
+    }
+    if (blinkK > 0.5) {
+      c.save(); c.strokeStyle = ink; c.lineWidth = 1.55; c.lineCap = 'round';
+      c.beginPath(); c.moveTo(x - 2.35, eyeY + 0.1); c.quadraticCurveTo(x, eyeY + 1.45, x + 2.35, eyeY + 0.1); c.stroke(); c.restore();
+      return;
+    }
+    // dot eyes (normal / run / jump / fall / apex)
+    let rx = 2.15, ry = 2.5;
+    if (expr === 'jump') { rx = 2.5; ry = 2.95; }
+    else if (expr === 'fall') { rx = 2.35; ry = 2.75; }
+    c.beginPath(); c.ellipse(x + gaze, eyeY, rx, ry, 0, 0, TAU); c.fillStyle = ink; c.fill();
+    if (expr === 'apex') {
+      catStar4(c, x + gaze + 0.8, eyeY - 0.9, 1.25, '#FFFFFF', t * 2.2);
+    } else {
+      c.fillStyle = '#FFFFFF'; c.beginPath(); c.arc(x + gaze + 0.75, eyeY - 0.95, expr === 'jump' ? 0.95 : 0.78, 0, TAU); c.fill();
+    }
+    if (expr === 'run') {
+      // determined brows
+      c.save(); c.strokeStyle = ink; c.lineWidth = 1.25; c.lineCap = 'round';
+      c.beginPath();
+      if (side < 0) { c.moveTo(x - 2.4, eyeY - 3.8); c.lineTo(x + 1.8, eyeY - 3.35); }
+      else { c.moveTo(x + 2.4, eyeY - 3.8); c.lineTo(x - 1.8, eyeY - 3.35); }
+      c.stroke(); c.restore();
+    }
+    if (expr === 'fall') {
+      c.save(); c.strokeStyle = ink; c.lineWidth = 1.2; c.lineCap = 'round';
+      c.beginPath(); c.moveTo(x - 2.1, eyeY - 4.7); c.lineTo(x + 2.1, eyeY - 4.9); c.stroke(); c.restore();
+    }
+  }
+  eye(eyeLx, -1);
+  eye(eyeRx, 1);
+
+  // nose
+  c.beginPath(); c.ellipse(mx, eyeY + 3.4, 1.95, 1.4, 0, 0, TAU); c.fillStyle = '#DA6E52'; c.fill();
+  c.strokeStyle = CAT_INK; c.lineWidth = 0.8; c.stroke();
+
+  // mouth
+  c.save();
+  c.lineCap = 'round'; c.lineJoin = 'round';
+  if (dead) {
+    c.beginPath(); c.ellipse(mx, my - 0.2, 2.3, 2.0, 0, 0, TAU); catFS(c, CAT_MOUTH, CAT_INK, 1.15);
+    // tongue out
+    c.beginPath(); c.moveTo(mx - 1.5, my + 0.4); c.quadraticCurveTo(mx - 1.70, my + 4.3, mx, my + 4.5); c.quadraticCurveTo(mx + 1.7, my + 4.3, mx + 1.5, my + 0.4); c.closePath();
+    catFS(c, CAT_TONGUE, CAT_INK, 1.0);
+    c.strokeStyle = CAT_INK; c.globalAlpha = 0.5; c.lineWidth = 0.8;
+    c.beginPath(); c.moveTo(mx, my + 1.1); c.lineTo(mx, my + 3.2); c.stroke(); c.globalAlpha = 1;
+  } else if (clear) {
+    c.beginPath();
+    c.moveTo(mx - 4.6, my - 1.4); c.quadraticCurveTo(mx, my + 0.4, mx + 4.6, my - 1.4);
+    c.quadraticCurveTo(mx + 4.0, my + 5.6, mx, my + 5.6); c.quadraticCurveTo(mx - 4.0, my + 5.6, mx - 4.6, my - 1.4); c.closePath();
+    c.fillStyle = CAT_MOUTH; c.fill();
+    c.save(); c.clip();
+    c.beginPath(); c.ellipse(mx, my + 4.4, 2.7, 1.8, 0, 0, TAU); c.fillStyle = CAT_TONGUE; c.fill();
+    c.restore();
+    c.strokeStyle = CAT_INK; c.lineWidth = 1.25; c.stroke();
+  } else if (panic) {
+    c.beginPath(); c.ellipse(mx, my + 1.2, 3.7, 4.1, 0, 0, TAU); catFS(c, '#6E2A22', CAT_INK, 1.25);
+    c.save(); c.clip(); c.beginPath(); c.ellipse(mx, my + 4.2, 2.2, 1.4, 0, 0, TAU); c.fillStyle = CAT_TONGUE; c.fill(); c.restore();
+    c.beginPath(); c.ellipse(mx, my + 1.2, 3.7, 4.1, 0, 0, TAU); c.strokeStyle = CAT_INK; c.lineWidth = 1.25; c.stroke();
+  } else if (expr === 'jump') {
+    c.beginPath(); c.ellipse(mx, my + 0.6, 3.0, 3.3, 0, 0, TAU); catFS(c, CAT_MOUTH, CAT_INK, 1.15);
+    c.save(); c.clip(); c.beginPath(); c.ellipse(mx, my + 2.9, 1.9, 1.2, 0, 0, TAU); c.fillStyle = CAT_TONGUE; c.fill(); c.restore();
+    c.beginPath(); c.ellipse(mx, my + 0.6, 3.0, 3.3, 0, 0, TAU); c.strokeStyle = CAT_INK; c.lineWidth = 1.15; c.stroke();
+  } else if (expr === 'apex') {
+    c.fillStyle = '#8B3A2C'; c.beginPath(); c.ellipse(mx, my + 0.8, 1.85, 2.1, 0, 0, TAU); c.fill();
+    c.strokeStyle = CAT_INK; c.lineWidth = 1.0; c.stroke();
+  } else if (expr === 'fall') {
+    c.beginPath(); c.ellipse(mx, my + 0.8, 2.05, 2.4, 0, 0, TAU); catFS(c, CAT_MOUTH, CAT_INK, 1.05);
+  } else if (expr === 'run') {
+    // open small smile
+    c.beginPath(); c.moveTo(mx - 2.8, my - 0.2); c.quadraticCurveTo(mx, my + 0.5, mx + 2.8, my - 0.2);
+    c.quadraticCurveTo(mx + 2.2, my + 3.0, mx, my + 3.0); c.quadraticCurveTo(mx - 2.2, my + 3.0, mx - 2.8, my - 0.2); c.closePath();
+    c.fillStyle = CAT_MOUTH; c.fill(); c.strokeStyle = CAT_INK; c.lineWidth = 1.05; c.stroke();
+  } else {
+    // gentle w smile
+    c.strokeStyle = CAT_INK; c.lineWidth = 1.15;
+    c.beginPath(); c.moveTo(mx - 2.6, my - 0.1); c.quadraticCurveTo(mx - 1.3, my + 1.55, mx, my); c.quadraticCurveTo(mx + 1.3, my + 1.55, mx + 2.6, my - 0.1); c.stroke();
+  }
+  c.restore();
+
+  // ============================================================
+  // 9.5) ARMS (in front of hood so raised paws read clearly)
+  // ============================================================
+  drawArm(-15.2, -31.0, hL, -1);
+  drawArm(15.6, -31.0, hR, 1);
+
+  // ============================================================
+  // 10) HOOD STRINGS (front, flutter with velocity)
+  // ============================================================
+  {
+    const lift = Math.max(-5.5, Math.min(5.0, vy * 0.0075));
+    const trail = Math.max(-6.8, Math.min(6.8, -vxL * 0.032));
+    const bases = [{ x: 0.6, y: -27.6 }, { x: 8.0, y: -27.2 }];
+    for (let i = 0; i < 2; i++) {
+      const b = bases[i], len = 12.5 + i * 0.8;
+      const sway = Math.sin(t * 6.5 + i * 1.7) * 0.9 + Math.sin(t * 2.3 + i) * 0.5;
+      const tx = b.x + trail * (0.8 + i * 0.28) + sway + (panic ? Math.sin(t * 28 + i) * 1.6 : 0);
+      const ty = b.y + len - Math.max(-3.5, lift) * (0.85 + i * 0.15);
+      const cx1 = b.x + trail * 0.28, cy1 = b.y + len * 0.55;
+      c.save();
+      c.beginPath(); c.moveTo(b.x, b.y); c.quadraticCurveTo(cx1, cy1, tx, ty);
+      c.strokeStyle = CAT_INK; c.lineWidth = 3.0; c.lineCap = 'round'; c.stroke();
+      c.beginPath(); c.moveTo(b.x, b.y); c.quadraticCurveTo(cx1, cy1, tx, ty);
+      c.strokeStyle = CAT_FACE; c.lineWidth = 1.45; c.lineCap = 'round'; c.stroke();
+      // bead
+      c.beginPath(); c.arc(tx, ty + 0.6, 2.05, 0, TAU); catFS(c, CAT_FACE, CAT_INK, 1.35);
+      c.restore();
+    }
+  }
+
+  // ============================================================
+  // 11) EMOTE EXTRAS
+  // ============================================================
+  if (panic && !dead) {
+    // sweat drops flying off the hood
+    for (let i = 0; i < 2; i++) {
+      const ph = (t * 2.6 + i * 0.5) % 1;
+      const dx = HX + 22 + ph * 12 - i * 4, dy = HY - 12 - ph * 9 + i * 5 + Math.sin(t * 22 + i) * 1.2;
+      const sc = 0.7 + (i ? 0.35 : 0);
+      c.save(); c.translate(dx, dy); c.scale(sc, sc); c.rotate(0.5 + i * 0.5);
+      c.beginPath(); c.moveTo(0, -4.6); c.quadraticCurveTo(2.9, 0.3, 0, 3.1); c.quadraticCurveTo(-2.9, 0.3, 0, -4.6); c.closePath();
+      c.fillStyle = '#9BE7FF'; c.fill(); c.strokeStyle = '#2C7FA3'; c.lineWidth = 1.15; c.stroke();
+      c.fillStyle = '#FFFFFF'; c.globalAlpha = 0.8; c.beginPath(); c.arc(-0.8, 0.2, 0.75, 0, TAU); c.fill();
+      c.restore();
+    }
+  }
+  if (clear) {
+    const sp = [[-18, -63, 4.2, 0.2], [24.5, -65, 3.4, 1.1], [23, -30, 3.0, 2.0], [-14, -30, 2.6, 0.7]];
+    for (const [sx, sy, sr, ph] of sp) {
+      const k = 0.8 + 0.35 * Math.sin(t * 9 + ph);
+      catStar4(c, sx, sy, sr * k, '#FFE066', Math.sin(t * 2 + ph) * 0.4);
+      catStar4(c, sx, sy, sr * k * 0.45, '#FFFFFF', Math.sin(t * 2 + ph) * 0.4);
+    }
+  }
+  if (dead) {
+    // dizzy orbiting stars
+    for (let i = 0; i < 3; i++) {
+      const a = t * 6.5 + i * TAU / 3;
+      const sx = HX + Math.cos(a) * 13, sy = HY - HRY - 5 + Math.sin(a) * 3.4;
+      catStar4(c, sx, sy, 2.9, '#FFE066', a);
+      c.strokeStyle = CAT_INK; c.lineWidth = 0.9; c.stroke();
+    }
+  }
+}
+
+
+// surface directly below the cat (platform-aware shadow; null if far above ground / pit)
+function catSurfaceY(p) {
+  const st = G.st;
+  if (!st) return FY;
+  const cx = p.x + p.w / 2, feet = p.y + p.h;
+  let best = null;
+  for (const so of st.solids) {
+    if (cx < so.x - 2 || cx > so.x + so.w + 2) continue;
+    if (so.y < feet - 2) continue;
+    if (best == null || so.y < best) best = so.y;
+  }
+  for (const e of st.ents) {
+    let ex, ey, ew;
+    if (e.type === 'cloudPlat' || e.type === 'ghostPlat') { ex = e.x; ey = e.y; ew = e.w || 100; }
+    else if (e.type === 'crumble' || e.type === 'trapdoor' || e.type === 'dropTile') {
+      if (e.type === 'trapdoor' && e.state !== 'idle' && e.state !== 'crack') continue;
+      if (e.type === 'dropTile' && e.state !== 'solid' && e.state !== 'crack') continue;
+      if (e.type === 'crumble' && e.state !== 'idle' && e.state !== 'shake') continue;
+      ex = e.x; ey = e.y; ew = e.w;
+    } else if (e.type === 'seesaw') { ex = e.px - e.half; ey = e.py; ew = e.half * 2; }
+    else continue;
+    if (cx < ex - 2 || cx > ex + ew + 2) continue;
+    if (ey < feet - 2) continue;
+    if (best == null || ey < best) best = ey;
+  }
+  return best;
+}
+function drawCat(c, p, t, deadFlag) {
+  const cx = p.x + p.w / 2;
+  const vsz = p.sz || 1;
+  // ground shadow: sits on the surface actually below the cat, thins with height
+  if (p.grav > 0 && !p.spin && !deadFlag) {
+    const surf = catSurfaceY(p);
+    if (surf != null) {
+      const gap = surf - (p.y + p.h);
+      if (gap < 300) {
+        const k = clamp(gap / 260, 0, 1);
+        c.save();
+        c.fillStyle = 'rgba(26,15,8,' + (0.26 * (1 - k * 0.72)).toFixed(3) + ')';
+        c.beginPath(); c.ellipse(cx, surf + 3, 19 * (1 - k * 0.5) * vsz, 4.5 * (1 - k * 0.35) * vsz, 0, 0, TAU); c.fill();
+        c.restore();
+      }
+    }
+  }
+  const runAmt = (!deadFlag && p.onGround && Math.abs(p.vx) > 40) ? clamp(Math.abs(p.vx) / 210, 0.3, 1) : 0;
+  const air = !deadFlag && !p.onGround && !p.fly;
+  const isClear = G.mode === 'clear' || G.mode === 'ending';
+  let expr = 'normal';
+  if (isClear) expr = 'clear';
+  else if (p.exprT > 0.05) expr = 'panic';
+  else if (air) expr = p.vy < -120 ? 'jump' : (p.vy > 120 ? 'fall' : 'apex');
+  else if (runAmt > 0.2) expr = 'run';
+  // squash & stretch: spring value + air stretch + apex float
+  let sq = p.sq || 0;
+  if (air) {
+    if (p.vy < -80) sq += clamp(-p.vy / 775, 0, 1.15) * 0.10;
+    else if (p.vy > 260) sq += clamp((p.vy - 260) / 800, 0, 1) * 0.065;
+    else sq -= 0.045; // apex float: slightly wide & soft
+  }
+  sq = clamp(sq, -0.44, 0.4);
+  let sxK = 1 - sq * 0.68, syK = 1 + sq;
+  // ultra-fast respawn pop-in
+  if (p.popT > 0) {
+    const k = 1 - clamp(p.popT / 0.17, 0, 1);
+    const sc = 0.72 + 0.28 * easeOutBack(k);
+    sxK *= sc; syK *= sc;
+  }
+  if (deadFlag) { sxK *= 1.12; syK *= 0.9; }
+  const landK = p.landT > 0 ? clamp(p.landT / 0.14, 0, 1) : 0;
+  const blinkK = (!deadFlag && p.blink > 0.05) ? 1 : 0;
+  const st = {
+    t: t, vy: p.vy || 0, vxL: (p.vx || 0) * (p.facing || 1), onGround: !!p.onGround, air: air,
+    runAmt: runAmt, runPhase: p.runPhase || 0, expr: expr, dead: !!deadFlag, clear: isClear,
+    landK: landK, blink: blinkK, sq: sq,
+  };
+  c.save();
+  if (p.spin) {
+    c.translate(cx, p.y + p.h / 2); c.rotate(p.spin); c.translate(0, p.h * 0.5);
+    c.scale((p.facing || 1) * sxK * 1.12 * vsz, syK * 1.12 * vsz);
+  } else if (p.grav < 0) {
+    c.translate(cx, p.y); c.scale((p.facing || 1) * sxK * 1.12 * vsz, -syK * 1.12 * vsz);
+  } else {
+    c.translate(cx, p.y + p.h); c.scale((p.facing || 1) * sxK * 1.12 * vsz, syK * 1.12 * vsz);
+  }
+  if (runAmt > 0.4 && !deadFlag) c.rotate(0.05 * runAmt);
+  if (deadFlag) c.rotate(Math.sin((p.deadT || 0) * 70) * 0.12);
+  if (isClear && !deadFlag && G.mode === 'clear') {
+    const ck = clamp((G.clearT || 0) / 0.72, 0, 1);
+    c.translate(0, -Math.abs(Math.sin(ck * Math.PI * 2.0)) * 7);
+    c.rotate(Math.sin(ck * Math.PI * 4.0) * 0.05);
+  }
+  if (expr === 'normal' || expr === 'blink') { const br = Math.sin(t * 3.1) * 0.012; c.scale(1 + br * 0.7, 1 - br); }
+  drawCatFigure(c, st);
+  c.restore();
+}
 
 // ---------- fx draw ----------
 function drawFx(c, front) {
@@ -4888,15 +5359,42 @@ function drawFx(c, front) {
     const f = fx[i];
     const k = clamp(f.life / f.max, 0, 1);
     if (front) {
+      if (f.k === 'spark') {
+        const spd = Math.hypot(f.vx, f.vy) || 1;
+        const len = clamp(spd * 0.075, 7, 24);
+        const ex = f.x - f.vx / spd * len, ey = f.y - f.vy / spd * len;
+        c.globalAlpha = clamp(k * 1.9, 0, 1); c.lineCap = 'round';
+        c.strokeStyle = '#8A4A08'; c.lineWidth = 2.3 * k + 1.8;
+        c.beginPath(); c.moveTo(f.x, f.y); c.lineTo(ex, ey); c.stroke();
+        c.strokeStyle = f.color; c.lineWidth = 1.5 * k + 0.7;
+        c.beginPath(); c.moveTo(f.x, f.y); c.lineTo(ex, ey); c.stroke();
+        c.globalAlpha = 1;
+        continue;
+      }
       if (f.k !== 'conf') continue;
       c.save(); c.translate(f.x, f.y); c.rotate(f.rot);
       c.globalAlpha = clamp(f.life * 3, 0, 1);
       c.fillStyle = f.color; c.fillRect(-f.w / 2, -f.h / 2, f.w, f.h);
       c.restore();
     } else {
-      if (f.k === 'conf') continue;
+      if (f.k === 'conf' || f.k === 'spark') continue;
+      if (f.k === 'burst') {
+        const rr2 = lerp(f.r0, f.r1, easeOutCubic(1 - k));
+        const n = f.n || 10;
+        c.save(); c.translate(f.x, f.y); c.rotate(f.rot + (1 - k) * 0.5);
+        c.globalAlpha = clamp(k * 1.5, 0, 1);
+        c.beginPath();
+        for (let j = 0; j < n * 2; j++) {
+          const rad = j % 2 === 0 ? rr2 : rr2 * 0.56, a = j / (n * 2) * TAU;
+          if (j === 0) c.moveTo(Math.cos(a) * rad, Math.sin(a) * rad); else c.lineTo(Math.cos(a) * rad, Math.sin(a) * rad);
+        }
+        c.closePath(); c.fillStyle = f.color; c.fill();
+        c.strokeStyle = f.color2 || '#35210F'; c.lineWidth = 2.6; c.lineJoin = 'round'; c.stroke();
+        c.restore();
+        continue;
+      }
       if (f.k === 'dust' || f.k === 'smoke') {
-        c.globalAlpha = k * (f.k === 'smoke' ? 0.75 : 0.7);
+        c.globalAlpha = k * (f.k === 'smoke' ? 0.75 : 0.88);
         c.fillStyle = f.color; c.beginPath(); c.arc(f.x, f.y, f.r, 0, TAU); c.fill();
       } else if (f.k === 'ring') {
         c.globalAlpha = k * 0.9; c.strokeStyle = f.color; c.lineWidth = 3.2 * k + 1;
@@ -5049,7 +5547,7 @@ function drawWorld() {
   drawFx(c, false);
   // player
   if (G.p && !G.p.dead) drawCat(c, G.p, G.time);
-  else if (G.p && G.p.dead && G.p.deadT < 0.15) drawCat(c, G.p, G.time, true);
+  else if (G.p && G.p.dead && G.p.deadT < 0.16) drawCat(c, G.p, G.time, true);
   // front (chaser & uiBlock & confetti)
   for (const e of st.ents) {
     if (e.type === 'chaser' || e.type === 'uiBlock') drawEnt(c, e, st, pal, G.time);
@@ -5158,8 +5656,8 @@ function drawHUD() {
   const bs = 30, by = 10;
   const bx = W - pad - bs;
   drawIconBtn(c, bx, by, bs, 'pause', ink, false, halo);
-  drawIconBtn(c, bx - 38, by, bs, 'restart', ink, false, halo);
-  drawIconBtn(c, bx - 76, by, bs, 'sound', ink, muted, halo);
+  drawIconBtn(c, bx - 46, by, bs, 'restart', ink, false, halo);
+  drawIconBtn(c, bx - 92, by, bs, 'sound', ink, muted, halo);
   // ---- stage progress bar + golden star indicator
   const pbw = Math.min(W * 0.30, 250), pbh = 7, pbx = (W - pbw) / 2, pby = 14;
   c.save();
@@ -5244,7 +5742,7 @@ function drawTitle() {
   // real door must sit slightly lower than the decorative block? draw on floor
   // cat mascot
   const mx = viewW * 0.29;
-  const fake = { x: mx - PW / 2, y: FY - PH, w: PW, h: PH, sz: 1, vx: 0, vy: 0, facing: 1, grav: 1, onGround: true, prevGround: true, sx: 1, sy: 1, exprT: 0, blink: Math.sin(t * 1.7) > 0.97 ? 0.1 : 0, blinkT: 2, runPhase: 0, spin: 0, fly: null };
+  const fake = { x: mx - PW / 2, y: FY - PH, w: PW, h: PH, sz: 1, vx: 0, vy: 0, facing: 1, grav: 1, onGround: true, prevGround: true, sq: 0, sqv: 0, landT: 0, popT: 0, exprT: 0, dead: false, deadT: 0, blink: Math.sin(t * 1.7) > 0.97 ? 0.1 : 0, blinkT: 2, runPhase: 0, spin: 0, fly: null };
   // scale up the cat mascot by wrapping in transform
   c.save(); c.translate(mx, FY); c.scale(1.72, 1.72); c.translate(-mx, -FY);
   drawCat(c, fake, t);
@@ -5340,7 +5838,7 @@ function drawSelect() {
 
   // world tabs (5)
   const side = Math.max(12, W * 0.032);
-  const tabY = hdrY + clamp(H * 0.055, 16, 26);
+  const tabY = hdrY + clamp(H * 0.055, 16, 26) + 4;
   const tabH = clamp(H * 0.10, 28, 40), tgap = Math.max(5, W * 0.008);
   const tabW = (W - side * 2 - tgap * 4) / 5;
   for (let w = 0; w < 5; w++) {
@@ -5360,7 +5858,7 @@ function drawSelect() {
     c.fillText(wc + '/6  ★' + ws, x + 9, tabY + tabH * 0.76);
     c.globalAlpha = 1;
     if (active) { c.fillStyle = wp.accent; c.beginPath(); c.arc(x + tabW - 13, tabY + tabH * 0.38, 4.6, 0, TAU); c.fill(); }
-    UI.hits.push({ id: 'worldTab', wi: w, x, y: tabY, w: tabW, h: tabH });
+    UI.hits.push({ id: 'worldTab', wi: w, x, y: tabY - 2.5, w: tabW, h: Math.max(44, tabH) });
   }
   // overall progress bar
   const barY = tabY + tabH + 6, barH = 5;
@@ -5398,8 +5896,10 @@ function drawSelect() {
     c.fillStyle = p2.doorHole; c.beginPath(); c.arc(dx + dw / 2, dy + dh * 0.56, dw * 0.1, 0, TAU); c.fill();
     // cat sprite on strip
     const cx2 = x + tw * 0.60, cy2 = y + th - stripH + 1;
-    const cmin = Math.max(22, th * 0.26);
-    if (!drawCatSprite(c, 'idle', cx2, cy2, cmin)) { c.save(); c.translate(cx2, cy2); c.scale(cmin / 80, cmin / 80); drawCatFallback(c, 'idle'); c.restore(); }
+    const cmin = Math.max(24, th * 0.30);
+    c.save(); c.translate(cx2, cy2); c.scale(cmin / 74, cmin / 74);
+    drawCatFigure(c, { t: G.time + k * 0.6, onGround: true, runAmt: 0, expr: 'normal', blink: Math.sin((G.time + k * 0.9) * 1.4) > 0.985 ? 1 : 0, landK: 0, sq: 0 });
+    c.restore();
     c.restore();
     rr(c, x, y, tw, th, 12); c.strokeStyle = pal.ink; c.lineWidth = 2.6; c.stroke();
     // number + name
@@ -5557,7 +6057,7 @@ function updateIN() {
 function hitTest(x, y) {
   for (let i = UI.hits.length - 1; i >= 0; i--) {
     const h = UI.hits[i];
-    if (x >= h.x && x <= h.x + h.w && y >= h.y && y <= h.y + h.h) return h;
+    if (x >= h.x && x < h.x + h.w && y >= h.y && y < h.y + h.h) return h;
   }
   return null;
 }
@@ -5713,19 +6213,10 @@ function frame(now) {
 // ---------- boot ----------
 function initGame() {
   resize();
-  loadCatSprites();
-  const waitCat = new Promise((res) => {
-    const t0 = performance.now();
-    (function poll() {
-      if (catSpritesReady() || performance.now() - t0 > 4000) res();
-      else setTimeout(poll, 16);
-    })();
-  });
   try {
     const loads = [
       document.fonts.load('400 20px InsungTitle', '인성맵 안전함 테스트 0123456789'),
       document.fonts.load('400 20px InsungUI', '인성맵 시작 스테이지'),
-      waitCat,
     ];
     Promise.all(loads).then(() => { fontsReady = true; resize(); }).catch(() => { fontsReady = true; resize(); });
   } catch (e) { fontsReady = true; resize(); }
@@ -5816,6 +6307,7 @@ window.__IM = {
   },
   audit(i) { return auditStage(i == null ? G.stageIdx : i); },
   auditAll() { const r = []; for (let i = 0; i < STAGES.length; i++) r.push(auditStage(i)); return r; },
+  uiHits() { return UI.hits.map(h => ({ id: h.id, x: h.x, y: h.y, w: h.w, h: h.h })); },
   rawStage(i) {
     const st = STAGES[i]();
     return { id: st.id, name: st.name, width: st.width, spawnX: st.spawnX, lowG: st.lowG, dark: st.dark, slowTime: st.slowTime, ice: st.ice, zooms: st.zooms,
