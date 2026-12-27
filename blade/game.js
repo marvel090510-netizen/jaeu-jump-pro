@@ -155,6 +155,7 @@ function webAudioFallback(){
   if(audioMode !== 'webaudio') return;
   wDead = true;
   activeSrc = 0; activeEnds.length = 0;
+  bgmGain = null; bgmNoise = null; bgmLastLvl = -1;
   try{ if(actx && actx.close) actx.close(); }catch(e){}
   actx = null;
   initElementAudio();
@@ -190,6 +191,7 @@ function initAudio(){
       actx = new AC_CTOR();
       audioMode = 'webaudio'; audioReady = true;
       for(const n of SFX_NAMES) loadBuf(n).catch(webAudioFallback);
+      bgmInit();
       return;
     }catch(e){ actx = null; wDead = true; }
   }
@@ -211,7 +213,6 @@ function sfx(name, vol){
   const now = audioClock;
   const gap = Math.max(SFX_MIN_GAP, SFX_GAP[name] || 0);
   if(now - (SFX_LAST[name] || -1e9) < gap) return;
-  SFX_LAST[name] = now;
   const v = clamp((SFX_VOL[name] || 0.5) * (vol == null ? 1 : vol), 0, 1);
   if(audioMode === 'webaudio'){
     // While the context is suspended (backgrounded, interrupted, paused) a new source would queue up
@@ -221,6 +222,7 @@ function sfx(name, vol){
     if(activeSrc >= MAX_CONCURRENT_SFX) return;
     const buf = wbuf[name];
     if(!buf){ if(!wload[name]) loadBuf(name).catch(webAudioFallback); return; }
+    SFX_LAST[name] = now;
     let src = null, g = null;
     try{
       src = actx.createBufferSource(); src.buffer = buf;
@@ -235,12 +237,152 @@ function sfx(name, vol){
   }
   const a = s.list[0];
   if(!a || (!a.paused && !a.ended)) return;
+  SFX_LAST[name] = now;
   try{
     a.volume = v;
     // only rewind when the element has actually moved on; assigning currentTime on every tap is a main-thread stall on iOS
     if(!a.ended && a.currentTime > 0) a.currentTime = 0;
     const pr = a.play();
     if(pr && pr.catch) pr.catch(()=>{});
+  }catch(e){}
+}
+/* ── procedural BGM + synth accents (WebAudio only, zero external requests) ──
+   A tiny lookahead sequencer: D yo-scale (D E G A B) koto plucks + taiko + bass + shaker.
+   Scheduled from frame() with a 140ms lookahead, so all timing comes from the audio clock. */
+const BGM_LEV = { title: 0.075, play: 0.105, fever: 0.135, over: 0.05 };
+const BGM_ROOTS = [73.42, 98.00, 110.00, 73.42];          // D2 · G2 · A2 · D2
+const BGM_SCALE = [293.66, 329.63, 392.00, 440.00, 493.88, 587.33, 659.25, 783.99];
+const BGM_MEL = [
+  [0,-1,-1,2,-1,3,4,-1,2,-1,-1,5,-1,4,3,-1],
+  [1,-1,-1,3,-1,4,5,-1,3,-1,-1,6,-1,5,4,-1],
+  [2,-1,-1,4,-1,5,6,-1,4,-1,-1,7,-1,6,5,-1],
+  [3,-1,-1,2,-1,4,3,-1,1,-1,-1,0,-1,2,-1,-1]
+];
+let bgmGain = null, bgmNoise = null, bgmNext = 0, bgmStep = 0, bgmLastLvl = -1;
+function bgmInit(){
+  if(bgmGain || !actx || wDead) return;
+  try{
+    bgmGain = actx.createGain(); bgmGain.gain.value = 0; bgmGain.connect(actx.destination);
+    const len = Math.max(1024, Math.floor(actx.sampleRate * 0.6));
+    bgmNoise = actx.createBuffer(1, len, actx.sampleRate);
+    const d = bgmNoise.getChannelData(0);
+    for(let i=0;i<len;i++) d[i] = Math.random() * 2 - 1;
+  }catch(e){ bgmGain = null; bgmNoise = null; }
+}
+function bgmLevel(){
+  if(muted || !unlocked || !actx || wDead || !bgmGain) return 0;
+  if(state === 'playing') return (G && G.feverT > 0) ? BGM_LEV.fever : BGM_LEV.play;
+  if(state === 'title') return BGM_LEV.title;
+  if(state === 'over') return BGM_LEV.over;
+  return 0;
+}
+function bgmBpm(){
+  if(state === 'playing') return (G && G.feverT > 0) ? 140 : 112;
+  if(state === 'over') return 76;
+  return 84;
+}
+function bgmSetLevel(force){
+  if(!bgmGain || !actx) return;
+  const lvl = bgmLevel();
+  if(!force && Math.abs(lvl - bgmLastLvl) < 0.0005) return;
+  bgmLastLvl = lvl;
+  try{ bgmGain.gain.setTargetAtTime(lvl, actx.currentTime, 0.09); }catch(e){}
+}
+function bgmTone(t, freq, type, vol, dur, dropTo, dest){
+  try{
+    const o = actx.createOscillator(), g = actx.createGain();
+    o.type = type || 'sine';
+    o.frequency.setValueAtTime(freq, t);
+    if(dropTo) o.frequency.exponentialRampToValueAtTime(Math.max(20, dropTo), t + dur * 0.82);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(Math.max(0.0003, vol), t + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(dest || bgmGain);
+    o.start(t); o.stop(t + dur + 0.03);
+    o.onended = function(){ try{ o.disconnect(); g.disconnect(); }catch(e){} };
+  }catch(e){}
+}
+function bgmNoiseHit(t, vol, dur, freq, q, dest){
+  if(!bgmNoise) return;
+  try{
+    const s = actx.createBufferSource(); s.buffer = bgmNoise;
+    const f = actx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = freq || 2400; f.Q.value = q || 0.9;
+    const g = actx.createGain();
+    g.gain.setValueAtTime(vol, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    s.connect(f); f.connect(g); g.connect(dest || bgmGain);
+    s.start(t); s.stop(t + dur + 0.03);
+    s.onended = function(){ try{ s.disconnect(); f.disconnect(); g.disconnect(); }catch(e){} };
+  }catch(e){}
+}
+function bgmPlayStep(t, step){
+  const bar = Math.floor(step / 16) % 4;
+  const s = step % 16;
+  const title = state === 'title';
+  const over = state === 'over';
+  const fever = state === 'playing' && G && G.feverT > 0;
+  if(over){
+    if(s === 0) bgmTone(t, BGM_ROOTS[bar], 'sine', 0.2, 0.7);
+    const n = BGM_MEL[bar][s * 1 > 15 ? 15 : s];
+    if(s % 4 === 0 && n >= 0) bgmTone(t, BGM_SCALE[n] * 0.5, 'triangle', 0.12, 0.5);
+    return;
+  }
+  if(title){
+    if(s === 0) bgmTone(t, BGM_ROOTS[bar], 'sine', 0.18, 0.8);
+    if(s === 8) bgmTone(t, BGM_ROOTS[bar] * 1.5, 'sine', 0.1, 0.5);
+    const n = BGM_MEL[bar][s];
+    if(s % 2 === 0 && n >= 0){ bgmTone(t, BGM_SCALE[n], 'triangle', 0.15, 0.4); bgmTone(t + 0.008, BGM_SCALE[n] * 2, 'sine', 0.04, 0.2); }
+    if(step % 32 === 0) bgmTone(t, 880, 'sine', 0.07, 0.9);
+    return;
+  }
+  // gameplay: taiko downbeats + bass + koto 16th melody + offbeat shaker
+  if(s === 0 || s === 8 || (s === 4 && bar % 2 === 0)) bgmTone(t, 96, 'sine', 0.5, 0.17, 42);
+  if(s === 12) bgmNoiseHit(t, 0.05, 0.035, 900, 0.7);
+  if(fever && (s === 2 || s === 6 || s === 10 || s === 14)) bgmTone(t, 124, 'sine', 0.3, 0.1, 56);
+  if(s === 0) bgmTone(t, BGM_ROOTS[bar], 'triangle', 0.22, 0.55, BGM_ROOTS[bar]);
+  if(s === 8) bgmTone(t, BGM_ROOTS[bar] * 1.5, 'triangle', 0.15, 0.36);
+  const n = BGM_MEL[bar][s];
+  if(n >= 0){ bgmTone(t, BGM_SCALE[n], 'triangle', 0.16, 0.22); bgmTone(t + 0.006, BGM_SCALE[n] * 2, 'sine', 0.045, 0.11); }
+  if(s % 2 === 1) bgmNoiseHit(t, 0.03, 0.036, 5200, 0.8);
+  if(step % 32 === 0) bgmTone(t, 880, 'sine', 0.08, 0.7);
+}
+function bgmTick(){
+  if(!bgmGain || !actx || wDead) return;
+  if(bgmLastLvlCheck()) bgmSetLevel(false);
+  if(actx.state !== 'running' || !unlocked) return;
+  const lvl = bgmLevel();
+  if(lvl <= 0){ bgmNext = 0; return; }
+  const now = actx.currentTime;
+  if(bgmNext <= 0 || bgmNext < now - 0.25) bgmNext = now + 0.05;
+  const stepDur = 60 / bgmBpm() / 4;
+  let guard = 0;
+  while(bgmNext < now + 0.14 && guard++ < 8){
+    bgmPlayStep(bgmNext, bgmStep);
+    bgmStep++;
+    bgmNext += stepDur;
+  }
+}
+function bgmLastLvlCheck(){
+  return bgmGain && Math.abs(bgmLevel() - bgmLastLvl) >= 0.0005;
+}
+// tiny procedural accents layered on top of the m4a SFX (crit / combo tier up / parry clang)
+function synthSfx(kind){
+  if(muted || !unlocked || audioMode !== 'webaudio' || !actx || wDead) return;
+  if(actx.state !== 'running') return;
+  const t = actx.currentTime + 0.003;
+  try{
+    if(kind === 'crit'){
+      bgmTone(t, 987.77, 'sine', 0.2, 0.16, 1975.5, actx.destination);
+      bgmTone(t + 0.03, 1318.5, 'triangle', 0.11, 0.14, 2637, actx.destination);
+    } else if(kind === 'comboUp'){
+      bgmTone(t, 587.33, 'triangle', 0.15, 0.12, 587.33, actx.destination);
+      bgmTone(t + 0.07, 739.99, 'triangle', 0.15, 0.12, 739.99, actx.destination);
+      bgmTone(t + 0.14, 987.77, 'triangle', 0.17, 0.2, 987.77, actx.destination);
+    } else if(kind === 'parry'){
+      bgmTone(t, 1568, 'square', 0.07, 0.2, 784, actx.destination);
+      bgmTone(t + 0.02, 2093, 'sine', 0.12, 0.26, 1046.5, actx.destination);
+      bgmNoiseHit(t, 0.1, 0.08, 3200, 1.2, actx.destination);
+    }
   }catch(e){}
 }
 function unlockAudio(){
@@ -253,6 +395,7 @@ function unlockAudio(){
         lastResumeAt = audioClock;
         try{ const pr = actx.resume(); if(pr && pr.catch) pr.catch(()=>{}); }catch(e){}
       }
+      bgmInit(); bgmSetLevel(true);
       try{ const b = actx.createBuffer(1, 1, 22050); const s = actx.createBufferSource(); s.buffer = b; s.connect(actx.destination); s.start(0); }catch(e){}
       return;
     }
@@ -273,12 +416,13 @@ function unlockAudio(){
 function toggleMute(){
   muted = !muted;
   writeStr('blade_muted', muted ? '1' : '0');
+  bgmSetLevel(true);
 }
 function pauseAudioForHide(){
   if(audioMode === 'webaudio'){ try{ if(actx && actx.state === 'running' && actx.suspend) actx.suspend(); }catch(e){} activeSrc = 0; activeEnds.length = 0; }
 }
 function resumeAudioFromHide(){
-  if(audioMode === 'webaudio'){ try{ if(actx && unlocked && !muted && actx.state === 'suspended'){ lastResumeAt = audioClock; const pr = actx.resume(); if(pr && pr.catch) pr.catch(()=>{}); } }catch(e){} }
+  if(audioMode === 'webaudio'){ try{ if(actx && unlocked && !muted && actx.state === 'suspended'){ lastResumeAt = audioClock; const pr = actx.resume(); if(pr && pr.catch) pr.catch(()=>{}); } }catch(e){} bgmNext = 0; }
 }
 
 /* ───────────────────────────── state & layout globals ───────────────────────────── */
@@ -289,25 +433,29 @@ let timeNow = 0, lastNow = 0, rafId = 0, fps = 60, _fpsFrames = 0, _fpsAcc = 0;
 let best = 0, newBest = false;
 let G = null;
 let hitstop = 0, flash = 0, shake = 0, feverFade = 0;
+let kickX = 0, kickY = 0, zoomPunch = 0;          // directional shake kick + camera zoom punch (impact feel)
+let edgeFlash = 0, edgeKind = 'gold';             // screen-edge vignette flash ('gold' crit/fever | 'red' danger)
 let banner = null;
 let swipe = null;
 let trails = [];
-let halves = [], drops = [], sparks = [], rings = [], popups = [], petals = [], hotPetals = [], attract = [];
+let halves = [], drops = [], sparks = [], rings = [], popups = [], petals = [], hotPetals = [], attract = [], slashes = [];
 // free lists for the fx objects above — a slice reuses these instead of allocating ~30 short-lived objects
-const _poolHalves = [], _poolDrops = [], _poolSparks = [], _poolRings = [], _poolPopups = [];
+const _poolHalves = [], _poolDrops = [], _poolSparks = [], _poolRings = [], _poolPopups = [], _poolSlashes = [];
 let attractT = 0;
-let ui = { muteTitle:null, fullTitle:null, muteGame:null, pause:null, full:null };
+let ui = { muteTitle:null, fullTitle:null, muteGame:null, pause:null, full:null, centerW:90, centerY:0, scoreMaxW:130 };
 let toast = null, fsToastShown = false, lastComboBannerMs = -1e9;
-const OVERSCAN = 24;
+const OVERSCAN = 34;
 const FEVER_MAX = 12;
 const FEVER_DUR = 8.5;
 const SPARK_CAP = 45;
 const DROP_CAP = 45;
 const HALVES_CAP = 10;
 const RING_CAP = 12;
-const POPUP_CAP = 10;
+const POPUP_CAP = 14;
+const SLASH_CAP = 12;
 const HOTPETAL_CAP = 18;
-const TRAIL_PTS = 14;
+const TRAIL_PTS = 16;
+const COMBO_TIME = 2.5;
 const MISS_LIMIT = 3;
 let _renderMsAvg = 0, _renderMsN = 0, _renderTotal = 0, _renderPeak = 0;
 
@@ -327,10 +475,52 @@ function bakeOne(img, w, h){
   x.drawImage(img, (w - dw) / 2, (h - dh) / 2 - dh * 0.02, dw, dh);
   return c;
 }
+function decorateBg(c, w, h, fever){
+  const x = c.getContext('2d');
+  x.save();
+  x.setTransform(DPR, 0, 0, DPR, 0, 0);
+  const cx = w / 2, cy = h / 2;
+  // warm window light shafts (baked once — zero per-frame cost)
+  if(!fever){
+    x.globalCompositeOperation = 'screen';
+    for(let i=0;i<3;i++){
+      const ox = cx - w * 0.34 + i * w * 0.22;
+      const g = x.createLinearGradient(ox, 0, ox + w * 0.30, h * 0.92);
+      g.addColorStop(0, 'rgba(255,238,190,' + (0.10 - i * 0.018) + ')');
+      g.addColorStop(0.55, 'rgba(255,232,180,0.045)');
+      g.addColorStop(1, 'rgba(255,232,180,0)');
+      x.fillStyle = g;
+      x.beginPath();
+      x.moveTo(ox, 0); x.lineTo(ox + w * 0.085, 0); x.lineTo(ox + w * 0.36, h * 0.92); x.lineTo(ox + w * 0.22, h * 0.92);
+      x.closePath(); x.fill();
+    }
+    x.globalCompositeOperation = 'source-over';
+  }
+  // soft vignette pulls focus to the play field
+  const R0 = Math.min(w, h) * 0.34, R1 = Math.hypot(w, h) * 0.60;
+  const rg = x.createRadialGradient(cx, cy * 0.98, R0, cx, cy, R1);
+  if(fever){
+    rg.addColorStop(0, 'rgba(40,8,20,0)'); rg.addColorStop(0.72, 'rgba(60,10,30,0.05)'); rg.addColorStop(1, 'rgba(30,6,24,0.36)');
+  } else {
+    rg.addColorStop(0, 'rgba(30,16,40,0)'); rg.addColorStop(0.72, 'rgba(34,18,44,0.05)'); rg.addColorStop(1, 'rgba(22,10,34,0.34)');
+  }
+  x.fillStyle = rg; x.fillRect(0, 0, w, h);
+  x.restore();
+}
 function bakeBg(){
   const bw = W + OVERSCAN * 2, bh = H + OVERSCAN * 2;
   bgCanvas = (bgLoaded && W > 0) ? bakeOne(bgImg, bw, bh) : null;
+  if(bgCanvas) decorateBg(bgCanvas, bw, bh, false);
   feverCanvas = (feverLoaded && W > 0) ? bakeOne(feverImg, bw, bh) : null;
+  if(feverCanvas) decorateBg(feverCanvas, bw, bh, true);
+}
+// white silhouette mask from a baked sprite (boss hit flash)
+function makeWhiteMask(src){
+  const c = makeCanvas(src.width, src.height); const x = c.getContext('2d');
+  x.drawImage(src, 0, 0);
+  x.globalCompositeOperation = 'source-in';
+  x.fillStyle = '#ffffff'; x.fillRect(0, 0, c.width, c.height);
+  return c;
 }
 bgImg.onload = function(){ bgLoaded = true; bakeBg(); };
 feverImg.onload = function(){ feverLoaded = true; bakeBg(); };
@@ -345,12 +535,21 @@ function isTouchDevice(){
 }
 function computeHudUI(){
   const top = safeT + 8;
-  const r = 16;
-  ui.muteTitle = { x: W - 14 - 17, y: safeT + 26, r: 17, hit: 28 };
-  ui.fullTitle = { x: ui.muteTitle.x - 44, y: ui.muteTitle.y, r: 17, hit: 28 };
-  ui.muteGame  = { x: W - 14 - r, y: top + 52, r: r, hit: 27 };
-  ui.pause     = { x: ui.muteGame.x - 42, y: top + 52, r: r, hit: 27 };
-  ui.full      = { x: ui.pause.x - 42, y: top + 52, r: r, hit: 27 };
+  // 44px minimum touch targets with a 2px gap between neighbours (0px overlap)
+  const r = 17, hit = 22;
+  const gap = W < 380 ? 45 : 47;
+  ui.muteTitle = { x: W - 14 - r, y: safeT + 28, r, hit };
+  ui.fullTitle = { x: ui.muteTitle.x - gap, y: safeT + 28, r, hit };
+  ui.muteGame  = { x: W - 14 - r, y: top + 60, r, hit };
+  ui.pause     = { x: ui.muteGame.x - gap, y: top + 60, r, hit };
+  ui.full      = { x: ui.pause.x - gap, y: top + 60, r, hit };
+  // centre column (wave pill + fever gauge + miss pips) sits between the score block and the right buttons
+  const rightLeft = ui.full.x - hit;
+  const avail = (rightLeft - 4 - W / 2) * 2;
+  ui.centerW = Math.floor(clamp(avail, 64, 190));
+  ui.gaugeW = ui.centerW;
+  ui.centerY = (W < 356) ? top + 96 : top;
+  ui.scoreMaxW = Math.max(64, Math.floor(W / 2 - ui.centerW / 2 - 18));
 }
 // Visual viewport is the area the user actually sees (no Safari toolbars / address bar).
 // Fall back to innerWidth/innerHeight where visualViewport is missing or zoomed.
@@ -549,7 +748,7 @@ function blitText(text, x, y, o){
    Score popups and the score/combo HUD change on every slice. Baking a fresh text canvas for each
    new number during gameplay caused a visible hitch, so digits (+ , X !) are pre-baked per text
    style into one strip and blitted 1:1; any text outside the strip falls back to blitText. */
-const GLYPH_CHARS = '0123456789+,X!';
+const GLYPH_CHARS = '0123456789+,X!CRITPAY ';
 const GLYPH_ATLAS = new Map();
 const STYLE_CACHE = new Map();
 function glyphStyleKey(o){
@@ -607,31 +806,43 @@ function drawGlyphRun(text, x, y, o, align){
   }
   return w;
 }
+function glyphRunWidth(text, o){
+  const a = getGlyphAtlas(o);
+  let w = 0;
+  for(let i=0;i<text.length;i++){ const k = a.map[text[i]]; if(k == null) return -1; w += a.adv[k]; }
+  return w;
+}
 // cached text styles for the gameplay HUD / popups (rebuilt per layout in bakeSprites)
 const POPUP_COLORS = ['#ffffff', '#ffe27a', '#bfeaff', '#ffb0b0', '#a8e2ff', '#ffc4de', '#d6c8ff', '#ffeaa6'];
 function popupStyle(color, big){
   const key = 'popup|' + color + '|' + (big ? 'b' : 's');
   let o = STYLE_CACHE.get(key);
   if(!o){
-    const size = big ? clamp(U * 0.075, 22, 32) : clamp(U * 0.054, 16, 23);
-    o = { size, font: F_TITLE, fill: color, stroke: 'rgba(40,30,30,0.55)', strokeW: size * 0.2 };
+    const size = big ? clamp(U * 0.078, 23, 32) : clamp(U * 0.056, 17, 23.5);
+    o = { size, font: F_TITLE, fill: color, stroke: 'rgba(34,22,28,0.72)', strokeW: size * 0.24, shadow: 'rgba(20,12,24,0.42)', shy: size * 0.07 };
     STYLE_CACHE.set(key, o);
   }
   return o;
 }
+function comboTier(c){ return c >= 20 ? 3 : c >= 12 ? 2 : c >= 6 ? 1 : 0; }
+const COMBO_TIER_COL = ['#ff9d1e', '#ff5d8a', '#ffd24d', '#8ff4ff'];
 function hudStyles(){
   let s = STYLE_CACHE.get('hud');
   if(s) return s;
   const sSize = clamp(U * 0.102, 30, 46);
   const sz = clamp(U * 0.068, 20, 30);
   const score = { size: sSize, font: F_TITLE, fill: '#ffffff', stroke: '#1d3457', strokeW: sSize * 0.15, shadow: 'rgba(20,24,40,0.28)', shy: 2.5 };
-  const comboHot = { size: sz, font: F_TITLE, fill: '#ff6aa8', stroke: '#ffffff', strokeW: sz * 0.22, shadow: 'rgba(70,34,10,0.4)', shy: 2 };
-  const comboCool = { size: sz, font: F_TITLE, fill: '#ff9d1e', stroke: '#ffffff', strokeW: sz * 0.22, shadow: 'rgba(70,34,10,0.4)', shy: 2 };
+  const mkCombo = (fill) => ({ size: sz, font: F_TITLE, fill, stroke: '#ffffff', strokeW: sz * 0.22, shadow: 'rgba(70,34,10,0.4)', shy: 2 });
+  const comboHot = mkCombo('#ff6aa8');
+  const comboCool = mkCombo(COMBO_TIER_COL[0]);
+  const comboT1 = mkCombo(COMBO_TIER_COL[1]);
+  const comboT2 = mkCombo(COMBO_TIER_COL[2]);
+  const comboT3 = mkCombo(COMBO_TIER_COL[3]);
+  const tail = (o) => Object.assign({ align: 'left', fill: o.fill }, o);
   s = {
     score, scoreTail: Object.assign({ align: 'left' }, score),
-    comboHot, comboCool,
-    comboHotTail: Object.assign({ align: 'left', fill: comboHot.fill }, comboHot),
-    comboCoolTail: Object.assign({ align: 'left', fill: comboCool.fill }, comboCool)
+    comboHot, comboCool, comboT1, comboT2, comboT3,
+    comboHotTail: tail(comboHot), comboCoolTail: tail(comboCool), comboT1Tail: tail(comboT1), comboT2Tail: tail(comboT2), comboT3Tail: tail(comboT3)
   };
   STYLE_CACHE.set('hud', s);
   return s;
@@ -1002,13 +1213,14 @@ function drawHalf(h){
 
 /* ───────────────────────────── boss art ───────────────────────────── */
 function drawBoss(b){
-  const cx = b.x, cy = b.y + Math.sin(timeNow * 2.6) * b.r * 0.03;
+  const cx = b.x + (b.kx || 0), cy = b.y + (b.ky || 0) + Math.sin(timeNow * 2.6) * b.r * 0.03;
   const sc = b.entering > 0 ? Math.max(0.02, 1 - easeOutCubic(1 - b.entering / 0.55)) : 1;
   const wob = 1 + Math.sin(timeNow * 22) * 0.022 * b.wob;
+  const sq = b.squash || 0;
   const S = Math.max(0.02, sc) * wob;
   ctx.save();
   ctx.translate(cx, cy);
-  ctx.scale(S, S);
+  ctx.scale(S * (1 + sq * 0.085), S * (1 - sq * 0.07));
   // timer ring
   const frac = clamp(b.t / b.maxT, 0, 1);
   ctx.beginPath(); ctx.arc(0, 0, b.r * 1.32, 0, TAU); ctx.strokeStyle = 'rgba(255,255,255,0.38)'; ctx.lineWidth = 8; ctx.stroke();
@@ -1020,9 +1232,14 @@ function drawBoss(b){
   const dmg = 1 - b.hp / b.maxHp;
   if(dmg > 0.12) drawCracks(b.r, dmg, b.bi);
   if(b.hitFlash > 0){
-    ctx.beginPath();
-    if(b.variant === 'daruma') ctx.ellipse(0, 0, b.r*0.88, b.r, 0, 0, TAU); else ctx.arc(0, 0, b.r, 0, TAU);
-    ctx.fillStyle = 'rgba(255,255,255,' + (b.hitFlash * 0.55) + ')'; ctx.fill();
+    // white silhouette flash (pre-baked mask) — reads as a real hit-spark frame
+    const wm = b.variant === 'daruma' ? SPR.bossWhiteDaruma : SPR.bossWhiteDrum;
+    if(wm){ ctx.globalAlpha = clamp(b.hitFlash, 0, 1) * 0.88; ctx.drawImage(wm, -half, -half); ctx.globalAlpha = 1; }
+    else {
+      ctx.beginPath();
+      if(b.variant === 'daruma') ctx.ellipse(0, 0, b.r*0.88, b.r, 0, 0, TAU); else ctx.arc(0, 0, b.r, 0, TAU);
+      ctx.fillStyle = 'rgba(255,255,255,' + (b.hitFlash * 0.55) + ')'; ctx.fill();
+    }
   }
   ctx.restore();
   // HP bar below the boss (screen space, stable)
@@ -1168,6 +1385,7 @@ function bakeSprites(){
       return c;
     };
     S.bossDaruma = mk('daruma'); S.bossDrum = mk('drum'); S.bossHalf = half;
+    S.bossWhiteDaruma = makeWhiteMask(S.bossDaruma); S.bossWhiteDrum = makeWhiteMask(S.bossDrum);
   }
   // petals (4 flat tints, 32px sprite drawn scaled)
   {
@@ -1204,7 +1422,7 @@ function bakeSprites(){
       S.buttons[r + '|sound'] = mkB(r, 'sound');
       S.buttons[r + '|mute'] = mkB(r, 'mute');
       S.buttons[r + '|full'] = mkB(r, 'full');
-      if(r === 16) S.buttons[r + '|pause'] = mkB(r, 'pause');
+      S.buttons[r + '|pause'] = mkB(r, 'pause');
     }
   }
   // ribbon tip glow (radial gradient baked once, 64px)
@@ -1219,9 +1437,17 @@ function bakeSprites(){
     };
     S.glows.cool = mkG('#8ceeff'); S.glows.hot = mkG('#ffdc78'); S.glows.slow = mkG('#d6c8ff');
   }
+  // white radial impact flash (hit sparks / slash core)
+  {
+    const c = makeCanvas(64, 64); const x = c.getContext('2d');
+    const g = x.createRadialGradient(32, 32, 0, 32, 32, 31);
+    g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.32, 'rgba(255,252,240,0.72)'); g.addColorStop(1, 'rgba(255,250,230,0)');
+    x.fillStyle = g; x.fillRect(0, 0, 64, 64);
+    S.flash = c;
+  }
   // fever gauge fill strips (horizontal gradient baked once)
   {
-    const bw = Math.round(clamp(W * 0.3, 108, 190)), bh = 9;
+    const bw = Math.round(ui.gaugeW || clamp(W * 0.3, 108, 190)), bh = 9;
     const mkStrip = (fever) => {
       const c = makeCanvas(bw, bh); const x = c.getContext('2d');
       swapCtx(x, () => {
@@ -1245,11 +1471,15 @@ function bakeSprites(){
   for(const col of POPUP_COLORS){ getGlyphAtlas(popupStyle(col, false)); getGlyphAtlas(popupStyle(col, true)); }
   const hs = hudStyles();
   getGlyphAtlas(hs.score); getGlyphAtlas(hs.comboHot); getGlyphAtlas(hs.comboCool);
-  // pre-warm the juice drop sprites and the two fixed Korean popups ('놓침!', '안전!')
+  getGlyphAtlas(hs.comboT1); getGlyphAtlas(hs.comboT2); getGlyphAtlas(hs.comboT3);
+  // pre-warm the juice drop sprites and the fixed Korean popups ('놓침!', '안전!', '아슬!')
   for(const col of DROP_COLORS) getDropSprite(col);
   getTextSprite('놓침!', Object.assign({ align: 'center' }, popupStyle('#ffb0b0', true)));
   getTextSprite('안전!', Object.assign({ align: 'center' }, popupStyle('#bfeaff', false)));
+  getTextSprite('아슬!', Object.assign({ align: 'center' }, popupStyle('#bfeaff', false)));
+  getTextSprite('아슬!', Object.assign({ align: 'center' }, popupStyle('#bfeaff', true)));
   getTextSprite(' COMBO', hs.comboHotTail); getTextSprite(' COMBO', hs.comboCoolTail);
+  getTextSprite(' COMBO', hs.comboT1Tail); getTextSprite(' COMBO', hs.comboT2Tail); getTextSprite(' COMBO', hs.comboT3Tail);
   titleHeroCanvas = null; titleStartSpr = null; titleBest = -1;
 }
 
@@ -1276,6 +1506,17 @@ function bakeFeverFx(){
     rx.closePath(); rx.fill();
   }
   SPR.feverRays = rc;
+  // screen-edge flash vignettes (crit = gold, danger = red) — baked full-screen, drawn only while active
+  const mkEdge = (col, a) => {
+    const c = makeCanvas(W, H); const x = c.getContext('2d');
+    const R0 = Math.min(W, H) * 0.30, R1 = Math.hypot(W, H) * 0.58;
+    const rg = x.createRadialGradient(W / 2, H / 2, R0, W / 2, H / 2, R1);
+    rg.addColorStop(0, hexA(col, 0)); rg.addColorStop(0.62, hexA(col, a * 0.42)); rg.addColorStop(1, hexA(col, a));
+    x.fillStyle = rg; x.fillRect(0, 0, W, H);
+    return c;
+  };
+  SPR.edgeGold = mkEdge('#ffd24d', 0.80);
+  SPR.edgeRed = mkEdge('#ff3b4e', 0.85);
 }
 
 // drop droplet sprite cache (flat circles — no gradient, baked lazily per juice color)
@@ -1371,7 +1612,18 @@ function bakeOverlay(kind){
 /* ───────────────────────────── particles / fx ───────────────────────────── */
 function addScore(v){ if(G) G.score += Math.max(0, Math.round(v)); }
 function scoreMult(){ return ((G && G.feverT > 0) ? 2 : 1) * ((G && G.doubleT > 0) ? 2 : 1); }
-function addShake(v){ shake = Math.min(22, Math.max(shake, v)); }
+// camera / impact helpers: directional kick + trauma shake + zoom punch + edge vignette flash
+function addShake(v, kx, ky){
+  shake = Math.min(22, Math.max(shake, v));
+  if(kx != null){
+    kickX = clamp(kickX + kx, -14, 14);
+    kickY = clamp(kickY + ky, -14, 14);
+  }
+}
+function addZoom(v){ zoomPunch = Math.min(1.5, Math.max(zoomPunch, v)); }
+function addEdge(kind, v){
+  if(v >= edgeFlash){ edgeFlash = Math.min(1, v); edgeKind = kind; }
+}
 // ── fx object pools: take a recycled object (or allocate once to fill the cap) and push it back when done
 function fxObj(pool){ return pool.length ? pool.pop() : {}; }
 function recycleAt(arr, pool, i){
@@ -1387,10 +1639,26 @@ function addRing(x, y, r0, rMax, dur, color, lw){
   r.x = x; r.y = y; r.r0 = r0; r.rMax = rMax; r.dur = dur; r.t = 0; r.color = color; r.lw = lw || 4;
   rings.push(r);
 }
-function addPopup(text, x, y, color, size){
+function addSlash(x, y, ang, r, crit, col){
+  if(!(r > 0)) return;
+  const s = slashes.length >= SLASH_CAP ? slashes.shift() : fxObj(_poolSlashes);
+  s.x = x; s.y = y; s.ang = ang; s.r = r; s.crit = !!crit; s.t = 0; s.dur = crit ? 0.40 : 0.30;
+  s.col = col || null;
+  slashes.push(s);
+}
+function addPopup(text, x, y, color, size, crit){
   const p = popups.length >= POPUP_CAP ? popups.shift() : fxObj(_poolPopups);
-  p.text = text; p.x = x; p.y = y; p.vy = -46; p.t = 0; p.dur = 0.75; p.color = color || '#fff'; p.size = size || 0;
+  let px = clamp(x, 48, W - 48);
+  let py = y;
+  // nudge up when a freshly spawned popup would sit right on top of an older one (readability)
+  for(let k=0;k<popups.length;k++){
+    const q = popups[k];
+    if(q.t < q.dur * 0.55 && Math.abs(q.x - px) < 62 && Math.abs(q.y - py) < 30) py = q.y - 27;
+  }
+  py = clamp(py, safeT + 86, H - 26);
+  p.text = text; p.x = px; p.y = py; p.vy = crit ? -58 : -48; p.t = 0; p.dur = crit ? 0.9 : 0.78; p.color = color || '#fff'; p.size = size || 0; p.crit = !!crit;
   popups.push(p);
+  return p;
 }
 function sparkBurst(x, y, n, color, spread){
   const cap = SPARK_CAP;
@@ -1622,7 +1890,8 @@ function drawBanner(){
   if(b.t < 0.16) sc = 0.55 + 0.45 * easeOutBack(b.t / 0.16);
   if(k > 0.78){ const o = clamp((k - 0.78) / 0.22, 0, 1); al = 1 - o; dy = -o * 16; sc = 1 + o * 0.05; }
   const cx = W / 2;
-  const cy = safeT + (H - safeT) * (W > H ? 0.34 : 0.30) + dy;
+  const byF = W > H ? (W >= 1000 ? 0.27 : 0.34) : 0.30;
+  const cy = safeT + (H - safeT) * byF + dy;
   const fsc = sc * sp.fit;
   ctx.save();
   ctx.translate(cx, cy); ctx.scale(fsc, fsc); ctx.globalAlpha = al;
@@ -1638,17 +1907,20 @@ function newRun(){
     doubleT: 0, slowT: 0, shieldT: 0,
     wavePhase: 'idle', waveT: 0, spawnT: 0, spawnGap: 0.9, waveTotal: 0, waveSpawned: 0, itemAt: 2,
     boss: null, bossCount: 0, dying: 0, novaT: 0, elapsed: 0, missCount: 0, bossBombT: 0,
+    crits: 0, parries: 0, dodges: 0,
     targets: []
   };
-  clearFx(halves, _poolHalves); clearFx(drops, _poolDrops); clearFx(sparks, _poolSparks); clearFx(rings, _poolRings); clearFx(popups, _poolPopups);
+  clearFx(halves, _poolHalves); clearFx(drops, _poolDrops); clearFx(sparks, _poolSparks); clearFx(rings, _poolRings); clearFx(popups, _poolPopups); clearFx(slashes, _poolSlashes);
   hotPetals.length = 0; trails.length = 0; attract.length = 0;
   banner = null; swipe = null; hitstop = 0; flash = 0; shake = 0; feverFade = 0; newBest = false; lastComboBannerMs = -1e9;
+  kickX = 0; kickY = 0; zoomPunch = 0; edgeFlash = 0;
 }
 function startGame(){
   newRun();
   state = 'playing';
   lastNow = performance.now();
   resetDtSmooth();
+  bgmNext = 0; bgmSetLevel(true);
   sfx('wave', 0.9);
   beginWave(1);
 }
@@ -1656,12 +1928,14 @@ function goTitle(){
   state = 'title';
   resetDtSmooth();
   G = null;
-  clearFx(halves, _poolHalves); clearFx(drops, _poolDrops); clearFx(sparks, _poolSparks); clearFx(rings, _poolRings); clearFx(popups, _poolPopups);
+  clearFx(halves, _poolHalves); clearFx(drops, _poolDrops); clearFx(sparks, _poolSparks); clearFx(rings, _poolRings); clearFx(popups, _poolPopups); clearFx(slashes, _poolSlashes);
   hotPetals.length = 0; trails.length = 0; banner = null; swipe = null; lastComboBannerMs = -1e9;
   hitstop = 0; flash = 0; shake = 0; feverFade = 0; attract.length = 0; attractT = 0.3;
+  kickX = 0; kickY = 0; zoomPunch = 0; edgeFlash = 0;
   overlayCanvas = null; overlayKind = null;
   bakeTitle();
   resumeAudioFromHide();
+  bgmNext = 0; bgmSetLevel(true);
 }
 function togglePause(){
   if(state === 'playing'){
@@ -1670,12 +1944,14 @@ function togglePause(){
     swipe = null;
     bakeOverlay('paused');
     pauseAudioForHide();
+    bgmSetLevel(true);
   } else if(state === 'paused'){
     state = 'playing';
     overlayCanvas = null; overlayKind = null;
     lastNow = performance.now();
     resetDtSmooth();
     resumeAudioFromHide();
+    bgmNext = 0; bgmSetLevel(true);
   }
 }
 function showOver(){
@@ -1689,6 +1965,7 @@ function showOver(){
   bakeOverlay('over');
   bakeTitle();
   sfx('over');
+  bgmNext = 0; bgmSetLevel(true);
 }
 function countLiveWave(){ let n = 0; for(const t of G.targets) if(!t.dead && t.wave) n++; return n; }
 
@@ -1712,7 +1989,8 @@ function startBossWave(n){
   const timeLimit = 13 + Math.min(4, bi);
   G.boss = {
     variant, bi, x: W / 2, y: safeT + (H - safeT) * 0.44, r: U * 0.215,
-    hp: maxHp, maxHp, t: timeLimit, maxT: timeLimit, hitFlash: 0, wob: 0, entering: 0.55
+    hp: maxHp, maxHp, t: timeLimit, maxT: timeLimit, hitFlash: 0, wob: 0, entering: 0.55,
+    kx: 0, ky: 0, squash: 0
   };
   G.bossBombT = 1.4;
   G.wavePhase = 'boss';
@@ -1727,20 +2005,40 @@ function bossTimeout(){
   setBanner('시간 초과!', '보스가 도망갔다…', 'gray', 1.1);
   sfx('whoosh');
 }
-function hitBoss(dmg, px, py){
+function hitBoss(dmg, px, py, crit, ang, upgrade){
   if(!G || !G.boss) return;
   const b = G.boss;
   if(b.entering > 0) return;
-  b.hp -= dmg; b.hitFlash = 1; b.wob = 1;
-  hitstop = Math.max(hitstop, 0.045);
-  addShake(4);
-  const m = scoreMult();
-  addScore(50 * m);
+  let d = dmg || 1;
+  if(crit && !upgrade) d *= 2;
+  b.hp -= d; b.hitFlash = 1; b.wob = 1;
   const x = (px != null) ? px : b.x, y = (py != null) ? py : b.y;
-  sparkBurst(x, y, lowFx ? 8 : 13, b.variant === 'daruma' ? '#ffe27a' : '#ffd2a0');
-  addRing(x, y, b.r * 0.3, b.r * 1.1, 0.28, '#ffe27a', 5);
-  addPopup('+' + fmt(50 * m), x, y - b.r * 0.2, '#ffe27a', 0);
-  sfx('slice', 0.95);
+  const m = scoreMult();
+  const pts = (crit ? 100 : 50) * m;
+  addScore(pts);
+  // knockback recoil along the cut direction (springs back in updateGame)
+  let kx = 0, ky = 0;
+  if(ang != null){ kx = Math.cos(ang); ky = Math.sin(ang); }
+  else { const dx = x - b.x, dy = y - b.y; const l = Math.hypot(dx, dy) || 1; kx = dx / l; ky = dy / l; }
+  b.kx = clamp((b.kx || 0) + kx * (crit ? 27 : 17), -b.r * 0.36, b.r * 0.36);
+  b.ky = clamp((b.ky || 0) + ky * (crit ? 27 : 17), -b.r * 0.36, b.r * 0.36);
+  b.squash = 1;
+  hitstop = Math.max(hitstop, crit ? 0.08 : 0.05);
+  addShake(crit ? 8 : 5, kx * (crit ? 7 : 4), ky * (crit ? 7 : 4));
+  addZoom(crit ? 1.1 : 0.65);
+  sparkBurst(x, y, lowFx ? 8 : (crit ? 18 : 13), b.variant === 'daruma' ? '#ffe27a' : '#ffd2a0', crit ? 1.35 : 1);
+  addRing(x, y, b.r * 0.3, b.r * (crit ? 1.5 : 1.1), 0.28, crit ? '#fff0a8' : '#ffe27a', crit ? 7 : 5);
+  addSlash(x, y, ang == null ? 0 : ang, b.r * (crit ? 0.95 : 0.75), crit);
+  if(crit){
+    if(G.crits == null) G.crits = 0;
+    G.crits++;
+    addPopup('CRIT +' + fmt(pts), x, y - b.r * 0.2, '#ffe27a', 1, true);
+    addEdge('gold', 0.45);
+    sfx('daruma', 0.9); synthSfx('crit');
+  } else {
+    addPopup('+' + fmt(pts), x, y - b.r * 0.2, '#ffe27a', 0);
+    sfx('slice', 0.95);
+  }
   if(b.hp <= 0) breakBoss();
 }
 function breakBoss(){
@@ -1748,7 +2046,10 @@ function breakBoss(){
   const bonus = Math.round((1000 + 250 * Math.max(0, b.bi)) * scoreMult());
   addScore(bonus);
   setBanner('BOSS BREAK!!', '+' + fmt(bonus) + ' 보너스!', 'gold', 1.4, true);
-  flash = Math.max(flash, 0.5); addShake(16); hitstop = Math.max(hitstop, 0.09);
+  flash = Math.max(flash, 0.55); addShake(18); hitstop = Math.max(hitstop, 0.12);
+  addZoom(1.4); addEdge('gold', 0.75);
+  addSlash(b.x, b.y, -0.6, b.r * 1.35, true);
+  addSlash(b.x, b.y, 0.7, b.r * 1.2, true);
   sfx('boom', 0.85); sfx('taiko'); sfx('daruma');
   addRing(b.x, b.y, b.r * 0.4, b.r * 3.2, 0.55, '#fff0a8', 10);
   addRing(b.x, b.y, b.r * 0.2, b.r * 2.2, 0.4, '#ff8fb1', 6);
@@ -1883,8 +2184,8 @@ function triggerFever(){
   G.feverSpawnT = 0.12;
   G.feverBeatT = 0.05;
   setBanner('FEVER!!', '점수 2배 · 벚꽃 러시!', 'pink', 1.25, true);
-  flash = Math.max(flash, 0.3);
-  addShake(7);
+  flash = Math.max(flash, 0.34);
+  addShake(9); addZoom(1.1); addEdge('gold', 0.6);
   sfx('fever');
   addRing(W / 2, H * 0.5, U * 0.2, Math.max(W, H) * 0.7, 0.55, '#ffe27a', 10);
   addRing(W / 2, H * 0.5, U * 0.1, Math.max(W, H) * 0.5, 0.45, '#ff8fb1', 8);
@@ -1898,23 +2199,52 @@ function spawnDefuse(t){
   sparkBurst(t.x, t.y, lowFx ? 6 : 10, '#bfeaff');
   addPopup('안전!', t.x, t.y - t.r * 0.5, '#bfeaff', 0);
 }
-function sliceTarget(t, ang, mx, my, fromNova){
+function targetBasePts(type){ return type === 'daruma' ? 150 : type === 'bamboo' ? 40 : type === 'dummy' ? 60 : type === 'watermelon' ? 30 : 25; }
+function sliceTarget(t, ang, mx, my, fromNova, crit){
   if(t.dead) return;
   t.dead = true;
   const m = scoreMult();
-  const basePts = t.type === 'daruma' ? 150 : t.type === 'bamboo' ? 40 : t.type === 'dummy' ? 60 : t.type === 'watermelon' ? 30 : 25;
-  addScore(basePts * m);
+  const basePts = targetBasePts(t.type);
+  const pts = basePts * (crit ? 2 : 1);
+  addScore(pts * m);
   createHalves(t, ang);
   burstJuice(t, ang);
   const scols = t.type === 'daruma' ? '#ffe27a' : juiceColors(t.type)[1];
-  sparkBurst(mx, my, lowFx ? 5 : 9, scols);
-  addRing(mx, my, t.r * 0.3, t.r * 1.5, 0.26, t.type === 'daruma' ? '#fff0a8' : '#ffffff', 4);
-  addPopup('+' + fmt(basePts * m), t.x, t.y - t.r * 0.5, t.type === 'daruma' ? '#ffe27a' : '#ffffff', t.type === 'daruma' ? 1 : 0);
-  if(t.type === 'daruma') sfx('daruma', 0.95);
+  sparkBurst(mx, my, lowFx ? 5 : (crit ? 14 : 9), crit ? '#ffe27a' : scols, crit ? 1.3 : 1);
+  addRing(t.x, t.y, t.r * 0.3, t.r * (crit ? 2.2 : 1.5), crit ? 0.34 : 0.26, crit ? '#fff0a8' : (t.type === 'daruma' ? '#fff0a8' : '#ffffff'), crit ? 6 : 4);
+  addSlash(t.x, t.y, ang, t.r * (crit ? 1.25 : 0.95), crit);
+  // micro impact on every cut: brief freeze + small zoom punch + directional kick
+  const kx = Math.cos(ang), ky = Math.sin(ang);
+  hitstop = Math.max(hitstop, crit ? 0.05 : (t.type === 'daruma' ? 0.03 : 0.018));
+  addZoom(crit ? 0.85 : 0.4);
+  addShake(crit ? 6.5 : (t.type === 'daruma' ? 4.5 : 3), kx * (crit ? 5 : 2.5), ky * (crit ? 5 : 2.5));
+  if(crit){
+    if(G.crits == null) G.crits = 0;
+    G.crits++;
+    addPopup('CRIT +' + fmt(pts * m), t.x, t.y - t.r * 0.55, '#ffe27a', 1, true);
+    addEdge('gold', 0.28);
+    sfx('slice', 1); synthSfx('crit');
+  } else {
+    t._pop = addPopup('+' + fmt(pts * m), t.x, t.y - t.r * 0.5, t.type === 'daruma' ? '#ffe27a' : '#ffffff', t.type === 'daruma' ? 1 : 0);
+    if(t.type === 'daruma') sfx('daruma', 0.95);
+  }
   if(G.feverT <= 0){ G.feverGauge += 1; }
   // chain combo
-  G.combo += 1; G.comboT = 2.5; G.comboPop = 1;
+  G.combo += 1; G.comboT = COMBO_TIME; G.comboPop = 1;
   if(G.combo > G.maxCombo) G.maxCombo = G.combo;
+  // combo tier milestones (6 / 12 / 20 · every 10 after)
+  const tier = comboTier(G.combo);
+  const milestone = (G.combo === 6 || G.combo === 12 || G.combo === 20 || (G.combo > 20 && G.combo % 10 === 0));
+  if(milestone){
+    const bonus = Math.round(G.combo * 40 * m);
+    addScore(bonus);
+    const th = tier === 3 ? 'cyan' : tier === 2 ? 'gold' : tier === 1 ? 'pink' : 'orange';
+    setBanner(G.combo + ' COMBO 달성!', '+' + fmt(bonus) + ' 보너스 · 콤보 강화!', th, 1.05, true);
+    flash = Math.max(flash, 0.22);
+    hitstop = Math.max(hitstop, 0.075);
+    addShake(8); addZoom(1.0); addEdge('gold', 0.35);
+    sfx('combo', 1); synthSfx('comboUp');
+  }
   if(fromNova){
     return;
   }
@@ -1922,7 +2252,7 @@ function sliceTarget(t, ang, mx, my, fromNova){
     swipe.sliceCount += 1;
     const n = swipe.sliceCount;
     if(n < 3){
-      sfx('slice', 0.85 + Math.random() * 0.12);
+      if(!crit) sfx('slice', 0.85 + Math.random() * 0.12);
     } else {
       const bonus = 50 * n * m;
       addScore(bonus);
@@ -1930,13 +2260,14 @@ function sliceTarget(t, ang, mx, my, fromNova){
       // combo banner bakes a new text sprite — at most one every 50ms so a fast chain never bakes in a burst
       if(audioClock - lastComboBannerMs >= 50){
         lastComboBannerMs = audioClock;
-        setBanner(n + ' COMBO!', '+' + fmt(bonus) + ' 보너스', 'gold', 0.85);
+        if(!milestone) setBanner(n + ' COMBO!', '+' + fmt(bonus) + ' 보너스', 'gold', 0.85);
       }
-      hitstop = Math.max(hitstop, 0.055);
+      hitstop = Math.max(hitstop, 0.06);
+      addZoom(0.9);
       sfx('combo', Math.min(1, 0.78 + n * 0.05));
       addRing(mx, my, t.r * 0.5, t.r * 2.6, 0.34, '#ffe27a', 5);
     }
-  } else {
+  } else if(!crit){
     sfx('slice', 0.85);
   }
   if(G.feverGauge >= FEVER_MAX && G.feverT <= 0) triggerFever();
@@ -1944,7 +2275,8 @@ function sliceTarget(t, ang, mx, my, fromNova){
 function doNova(){
   if(!G) return;
   setBanner('NOVA 일섬!!', '화면을 한 번에 베어버린다!', 'orange', 1.05);
-  flash = Math.max(flash, 0.4); addShake(10);
+  flash = Math.max(flash, 0.45); addShake(12); addZoom(1.2); addEdge('gold', 0.55);
+  hitstop = Math.max(hitstop, 0.06);
   sfx('nova');
   G.novaT = 0.55;
   addRing(W / 2, H * 0.5, U * 0.2, Math.hypot(W, H) * 0.75, 0.5, '#fff3b0', 12);
@@ -1959,10 +2291,10 @@ function doNova(){
       collectItem(t, 0, t.x, t.y);
     } else {
       const a = Math.atan2(t.y - H / 2, t.x - W / 2) + Math.PI / 2;
-      sliceTarget(t, a, t.x, t.y, true);
+      sliceTarget(t, a, t.x, t.y, true, false);
     }
   }
-  if(G.boss && G.boss.entering <= 0) hitBoss(2, G.boss.x, G.boss.y);
+  if(G.boss && G.boss.entering <= 0) hitBoss(2, G.boss.x, G.boss.y, false, null);
 }
 function collectItem(t, ang, mx, my){
   if(t.dead) return;
@@ -2001,11 +2333,24 @@ function hitBomb(t, ang, px, py){
     addDrop(x, y, Math.cos(a) * sp, Math.sin(a) * sp - 80, rnd(3, 7), i % 2 ? '#ffb347' : '#5c6370', rnd(0.4, 0.8));
   }
   if(G.shieldT > 0){
+    // 패링: the shield turns an accidental bomb slice into a parry — clears every bomb on screen
     G.shieldT = 0;
-    flash = Math.max(flash, 0.22); addShake(7);
-    sfx('block');
-    addScore(20);
-    setBanner('SHIELD BREAK!', '폭탄을 막아냈다!', 'blue', 0.9);
+    if(G.parries == null) G.parries = 0;
+    G.parries++;
+    const pa = ang || 0, pkx = Math.cos(pa), pky = Math.sin(pa);
+    flash = Math.max(flash, 0.36); addShake(12, pkx * 6, pky * 6); hitstop = Math.max(hitstop, 0.11); addZoom(1.15); addEdge('gold', 0.5);
+    sfx('block', 1); synthSfx('parry');
+    const pbonus = 120 * scoreMult();
+    addScore(pbonus);
+    setBanner('패링!!', '폭탄을 튕겨내고 주변 폭탄까지 정리!', 'blue', 1.05, true);
+    addRing(x, y, t.r * 0.4, t.r * 5.5, 0.5, '#bfeaff', 9);
+    addRing(x, y, t.r * 0.2, t.r * 3.4, 0.4, '#fff6c2', 6);
+    addSlash(x, y, pa, t.r * 1.5, true, '#bfeaff');
+    addPopup('PARRY +' + fmt(pbonus), x, y - t.r, '#bfeaff', 1, true);
+    for(let i=0;i<G.targets.length;i++){
+      const o = G.targets[i];
+      if(o !== t && !o.dead && o.kind === 'bomb'){ o.dead = true; spawnDefuse(o); addScore(30 * scoreMult()); }
+    }
     return;
   }
   const rem = G.lives - 1;
@@ -2015,7 +2360,8 @@ function loseLife(title, sub){
   if(!G) return;
   G.lives -= 1;
   G.missCount = 0;
-  flash = Math.max(flash, 0.55); addShake(18); hitstop = Math.max(hitstop, 0.08);
+  flash = Math.max(flash, 0.55); addShake(18); hitstop = Math.max(hitstop, 0.09);
+  addZoom(1.25); addEdge('red', 0.75);
   sfx('boom'); sfx('taiko', 0.6);
   resetCombo();
   if(G.lives <= 0){
@@ -2038,6 +2384,7 @@ function registerMiss(t){
     loseLife('MISS 3!!', '3번 놓쳐서 목숨 -1 · 남은 목숨 ' + Math.max(0, rem));
   } else {
     sfx('ui', 0.8);
+    addEdge('red', 0.25);
     setBanner('놓침! ' + G.missCount + '/' + MISS_LIMIT, (MISS_LIMIT - G.missCount) + '번 더 놓치면 목숨 -1', 'red', 0.72);
   }
 }
@@ -2109,6 +2456,7 @@ function updateFx(dt){
     s.x += s.vx * dt; s.y += s.vy * dt; s.vy += s.grav * dt;
   }
   for(let i=rings.length-1;i>=0;i--){ const r = rings[i]; r.t += dt; if(r.t >= r.dur) recycleAt(rings, _poolRings, i); }
+  for(let i=slashes.length-1;i>=0;i--){ const s = slashes[i]; s.t += dt; if(s.t >= s.dur) recycleAt(slashes, _poolSlashes, i); }
   for(let i=popups.length-1;i>=0;i--){ const p = popups[i]; p.t += dt; p.y += p.vy * dt; p.vy *= Math.max(0, 1 - dt * 2.6); if(p.t >= p.dur) recycleAt(popups, _poolPopups, i); }
   for(let i=hotPetals.length-1;i>=0;i--){
     const p = hotPetals[i]; p.life -= dt; p.x += p.vx * dt; p.y += p.vy * dt; p.rot += p.rotV * dt;
@@ -2132,9 +2480,6 @@ function updatePetals(dt, boost){
 }
 function updateGame(rawDt){
   if(!G) return;
-  // screen fx timers
-  if(flash > 0) flash = Math.max(0, flash - rawDt * 2.0);
-  if(shake > 0) shake = Math.max(0, shake - rawDt * 46);
   if(banner){ banner.t += rawDt; if(banner.t >= banner.dur) banner = null; }
 
   if(G.dying > 0){
@@ -2191,28 +2536,45 @@ function updateGame(rawDt){
     }
     b.hitFlash = Math.max(0, b.hitFlash - rawDt * 4.2);
     b.wob = Math.max(0, b.wob - rawDt * 5);
+    // knockback spring back to centre
+    if(b.kx || b.ky){
+      const kd = Math.exp(-rawDt * 11);
+      b.kx *= kd; b.ky *= kd;
+      if(Math.abs(b.kx) < 0.05) b.kx = 0;
+      if(Math.abs(b.ky) < 0.05) b.ky = 0;
+    }
+    if(b.squash > 0) b.squash = Math.max(0, b.squash - rawDt * 5.5);
   }
 
   if(wdt > 0) tickWave(wdt);
   updateWorld(wdt);
 }
 
+function tickScreenFx(rawDt){
+  if(flash > 0) flash = Math.max(0, flash - rawDt * 2.0);
+  if(shake > 0) shake = Math.max(0, shake - rawDt * 46);
+  if(kickX || kickY){
+    const k = Math.exp(-rawDt * 17);
+    kickX *= k; kickY *= k;
+    if(Math.abs(kickX) < 0.05) kickX = 0;
+    if(Math.abs(kickY) < 0.05) kickY = 0;
+  }
+  if(zoomPunch > 0) zoomPunch = Math.max(0, zoomPunch - rawDt * 8.2);
+  if(edgeFlash > 0) edgeFlash = Math.max(0, edgeFlash - rawDt * 2.7);
+}
 function update(rawDt){
   if(state !== 'paused'){
+    tickScreenFx(rawDt);
     const boost = (G && G.feverT > 0) ? 1.9 : 1;
     if(state === 'title' || state === 'over' || state === 'playing') updatePetals(rawDt, boost);
   }
   if(state === 'playing'){
     updateGame(rawDt);
-    if(state === 'playing') updateFx(rawDt);   // may switch to 'over' above
+    if(state === 'playing') updateFx(hitstop > 0 ? rawDt * 0.14 : rawDt);   // freeze frame: fx almost stop during hit-stop
   } else if(state === 'title'){
-    if(flash > 0) flash = Math.max(0, flash - rawDt * 2);
-    if(shake > 0) shake = Math.max(0, shake - rawDt * 46);
     updateAttract(rawDt);
     updateFx(rawDt);
   } else if(state === 'over'){
-    if(flash > 0) flash = Math.max(0, flash - rawDt * 2);
-    if(shake > 0) shake = Math.max(0, shake - rawDt * 46);
     updateFx(rawDt);
   }
 }
@@ -2263,22 +2625,83 @@ function drawPopups(){
   for(let i=0;i<popups.length;i++){
     const p = popups[i];
     const k = p.t / p.dur;
-    const sc = p.t < 0.12 ? 0.6 + 0.4 * easeOutBack(p.t / 0.12) : 1;
+    const sc = p.crit
+      ? (p.t < 0.16 ? 1.4 * (0.55 + 0.45 * easeOutBack(p.t / 0.16)) : 1 + 0.14 * clamp(1 - (p.t - 0.16) / 0.25, 0, 1))
+      : (p.t < 0.12 ? 0.6 + 0.4 * easeOutBack(p.t / 0.12) : 1);
     const al = k > 0.65 ? clamp(1 - (k - 0.65) / 0.35, 0, 1) : 1;
     const sty = popupStyle(p.color, !!p.size);
     ctx.save();
-    ctx.translate(p.x, p.y); ctx.scale(sc, sc); ctx.globalAlpha = al;
-    // score popups (+1,200) are blitted from the pre-baked digit strip — no canvas bake mid-slice
+    ctx.translate(p.x, p.y);
+    if(p.crit) ctx.rotate(-0.055);
+    ctx.scale(sc, sc); ctx.globalAlpha = al;
+    // score popups (+1,200 / CRIT +60) are blitted from the pre-baked glyph strip — no canvas bake mid-slice
     if(drawGlyphRun(p.text, 0, 0, sty, 'center') < 0) blitText(p.text, 0, 0, Object.assign({ align: 'center' }, sty));
     ctx.restore();
   }
 }
+function drawSlashes(){
+  if(!slashes.length) return;
+  ctx.save();
+  ctx.lineCap = 'round';
+  for(let i=0;i<slashes.length;i++){
+    const s = slashes[i];
+    const k = clamp(s.t / s.dur, 0, 1);
+    const out = easeOutCubic(k);
+    // hold bright for the first 30% (the cut reads instantly), then fade out
+    const al = k < 0.3 ? 1 : Math.pow(clamp((1 - k) / 0.7, 0, 1), 1.3);
+    const wk = 1 - k * 0.8;
+    const ca = Math.cos(s.ang), sa = Math.sin(s.ang);
+    const len = s.r * (1.35 + 1.0 * out);
+    ctx.globalAlpha = al;
+    // razor cut line along the swipe
+    ctx.strokeStyle = s.col || (s.crit ? 'rgba(255,226,122,0.98)' : 'rgba(255,255,255,0.98)');
+    ctx.lineWidth = Math.max(2, s.r * 0.34 * wk);
+    ctx.beginPath(); ctx.moveTo(s.x - ca * len, s.y - sa * len); ctx.lineTo(s.x + ca * len, s.y + sa * len); ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,255,255,0.98)';
+    ctx.lineWidth = Math.max(1.4, s.r * 0.15 * wk);
+    ctx.beginPath(); ctx.moveTo(s.x - ca * len * 0.86, s.y - sa * len * 0.86); ctx.lineTo(s.x + ca * len * 0.86, s.y + sa * len * 0.86); ctx.stroke();
+    // blade-edge crescent perpendicular to the cut
+    const span = Math.PI * (0.40 + 0.5 * out);
+    const mid = s.ang + Math.PI / 2;
+    const rad = s.r * (0.92 + 0.62 * out);
+    ctx.globalAlpha = al * 0.95;
+    ctx.strokeStyle = s.col || (s.crit ? 'rgba(255,236,150,0.98)' : 'rgba(190,248,255,0.98)');
+    ctx.lineWidth = Math.max(2, s.r * 0.26 * wk);
+    ctx.beginPath(); ctx.arc(s.x, s.y, rad, mid - span, mid + span); ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,255,255,0.98)';
+    ctx.lineWidth = Math.max(1.2, s.r * 0.09 * wk);
+    ctx.beginPath(); ctx.arc(s.x, s.y, rad, mid - span * 0.85, mid + span * 0.85); ctx.stroke();
+    // centre impact flash
+    const fl = SPR.flash;
+    if(fl){
+      const fh = s.r * (1.3 + 1.6 * out) * (s.crit ? 1.3 : 1);
+      ctx.globalAlpha = al * (s.crit ? 0.95 : 0.78) * (1 - k * 0.45);
+      ctx.drawImage(fl, s.x - fh, s.y - fh, fh * 2, fh * 2);
+    }
+  }
+  ctx.restore();
+  ctx.globalAlpha = 1;
+}
 function drawTrails(){
   const now = timeNow;
-  for(let i=0;i<trails.length;i++) drawRibbon(trails[i].pts, now, 0.8 * clamp(1 - (now - trails[i].endT) / 0.3, 0, 1));
-  if(swipe) drawRibbon(swipe.pts, now, 1);
+  for(let i=0;i<trails.length;i++) drawRibbon(trails[i].pts, now, 0.8 * clamp(1 - (now - trails[i].endT) / 0.3, 0, 1), trails[i].speed || 1);
+  if(swipe){
+    if(swipe.pts.length < 2){
+      // instant feedback at the touch point before the finger moves
+      const p0 = swipe.pts[0];
+      if(p0){
+        const glow = SPR.glows ? SPR.glows.cool : null;
+        const gh = U * 0.07;
+        if(glow){
+          ctx.globalAlpha = 0.8; ctx.drawImage(glow, p0.x - gh, p0.y - gh, gh * 2, gh * 2); ctx.globalAlpha = 1;
+        } else {
+          ctx.fillStyle = 'rgba(255,255,255,0.9)'; ctx.beginPath(); ctx.arc(p0.x, p0.y, U * 0.02, 0, TAU); ctx.fill();
+        }
+      }
+    } else drawRibbon(swipe.pts, now, 1, swipe.speed || 1);
+  }
 }
-function drawRibbon(pts, now, alphaMul){
+function drawRibbon(pts, now, alphaMul, spd){
   if(alphaMul <= 0.01) return;
   const n = pts.length; if(n < 2) return;
   let start = 0;
@@ -2288,30 +2711,40 @@ function drawRibbon(pts, now, alphaMul){
   const slow = G && G.slowT > 0;
   const glowCol = hot ? 'rgba(255,170,60,0.26)' : (slow ? 'rgba(160,120,255,0.26)' : 'rgba(64,215,255,0.26)');
   const midCol  = hot ? 'rgba(255,236,140,0.92)' : (slow ? 'rgba(214,196,255,0.92)' : 'rgba(186,248,255,0.95)');
-  const baseW = U * 0.054;
+  const wk = clamp(0.86 + ((spd || 1) - 0.25) * 0.26, 0.86, 1.42);
+  const baseW = U * 0.054 * wk;
   ctx.save();
   ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-  ctx.globalAlpha = alphaMul;
-  // single path, three tapered-free strokes (glow / blade / white core)
-  ctx.beginPath();
-  ctx.moveTo(pts[start].x, pts[start].y);
-  for(let i=start+1;i<n;i++) ctx.lineTo(pts[i].x, pts[i].y);
-  ctx.strokeStyle = glowCol; ctx.lineWidth = baseW * 1.9; ctx.stroke();
-  ctx.strokeStyle = midCol; ctx.lineWidth = baseW * 0.72; ctx.stroke();
-  ctx.strokeStyle = 'rgba(255,255,255,0.96)'; ctx.lineWidth = Math.max(1.2, baseW * 0.26); ctx.stroke();
+  const cut = start + Math.max(1, Math.floor((n - start) * 0.42));
+  const seg = (a, b, gw, mw, cw, al) => {
+    ctx.globalAlpha = alphaMul * al;
+    ctx.beginPath();
+    ctx.moveTo(pts[a].x, pts[a].y);
+    for(let i=a+1;i<=b;i++) ctx.lineTo(pts[i].x, pts[i].y);
+    ctx.strokeStyle = glowCol; ctx.lineWidth = gw; ctx.stroke();
+    ctx.strokeStyle = midCol; ctx.lineWidth = mw; ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,255,255,0.96)'; ctx.lineWidth = Math.max(1.2, cw); ctx.stroke();
+  };
+  if(cut < n - 1){
+    seg(start, cut, baseW * 0.9, baseW * 0.34, baseW * 0.12, 0.55);   // tapering tail
+    seg(cut, n - 1, baseW * 2.0, baseW * 0.78, baseW * 0.30, 1);      // bright blade head
+  } else {
+    seg(start, n - 1, baseW * 2.0, baseW * 0.78, baseW * 0.30, 1);
+  }
   // bright tip: baked glow sprite + 4-point star
   const tip = pts[n - 1];
   const tipR = baseW * 0.5;
   const glow = SPR.glows ? (hot ? SPR.glows.hot : (slow ? SPR.glows.slow : SPR.glows.cool)) : null;
   if(glow){
-    const gh = tipR * 2.8;
-    ctx.globalAlpha = alphaMul * 0.85;
+    const gh = tipR * 3.0;
+    ctx.globalAlpha = alphaMul * 0.9;
     ctx.drawImage(glow, tip.x - gh, tip.y - gh, gh * 2, gh * 2);
   }
-  ctx.globalAlpha = alphaMul * 0.95;
-  star4Path(tip.x, tip.y, tipR * 1.7, tipR * 0.45);
-  ctx.fillStyle = 'rgba(255,255,255,0.95)'; ctx.fill();
+  ctx.globalAlpha = alphaMul * 0.97;
+  star4Path(tip.x, tip.y, tipR * 1.9, tipR * 0.5);
+  ctx.fillStyle = 'rgba(255,255,255,0.96)'; ctx.fill();
   ctx.restore();
+  ctx.globalAlpha = 1;
 }
 function drawNovaFx(){
   if(!G || G.novaT <= 0) return;
@@ -2414,26 +2847,57 @@ function drawHUD(){
   if(!G) return;
   const top = safeT + 8;
   const m = 14;
-  // ── score (left)
+  const maxW = ui.scoreMaxW || Math.max(80, W / 2 - 60);
+  // ── score (left) — auto-shrinks to stay clear of the centre column
   blitText('SCORE', m, top + 6, { size: 10.5, weight: 700, font: F_PIX, align: 'left', fill: '#fff8ea', stroke: 'rgba(28,38,58,0.6)', strokeW: 3 });
   const hst = hudStyles();
   const sSize = hst.score.size;
   const scoreStr = fmt(G.score);
   const scoreY = top + 16 + sSize * 0.42;
-  if(drawGlyphRun(scoreStr, m, scoreY, hst.score, 'left') < 0) blitText(scoreStr, m, scoreY, hst.scoreTail);
-  blitText('BEST ' + fmt(best), m, top + 16 + sSize * 0.95, { size: 11, weight: 700, font: F_PIX, align: 'left', fill: '#fff3d8', stroke: 'rgba(28,38,58,0.55)', strokeW: 3 });
-  // combo chain under best
+  const sw0 = glyphRunWidth(scoreStr, hst.score);
+  if(sw0 >= 0){
+    const sc = sw0 > maxW ? maxW / sw0 : 1;
+    ctx.save();
+    ctx.translate(m, scoreY); ctx.scale(sc, sc);
+    if(drawGlyphRun(scoreStr, 0, 0, hst.score, 'left') < 0) blitText(scoreStr, 0, 0, hst.scoreTail);
+    ctx.restore();
+  } else blitText(scoreStr, m, scoreY, hst.scoreTail);
+  // BEST line (same column width)
+  {
+    const bStr = 'BEST ' + fmt(best);
+    const bOpt = { size: 11, weight: 700, font: F_PIX, align: 'left', fill: '#fff3d8', stroke: 'rgba(28,38,58,0.55)', strokeW: 3 };
+    const bsp = getTextSprite(bStr, bOpt);
+    const bsc = bsp.tw > maxW ? maxW / bsp.tw : 1;
+    ctx.save();
+    ctx.translate(m, top + 16 + sSize * 0.95); ctx.scale(bsc, bsc);
+    blitText(bStr, 0, 0, bOpt);
+    ctx.restore();
+  }
+  // combo chain under best (tier colour + timer bar)
   if(G.combo >= 2){
     const cy = top + 16 + sSize * 0.95 + 26;
-    const sc = 1 + G.comboPop * 0.32;
+    const sc = 1 + G.comboPop * 0.30;
     const hot = G.feverT > 0;
-    const cst = hot ? hst.comboHot : hst.comboCool;
+    const tier = comboTier(G.combo);
+    const cst = hot ? hst.comboHot : (tier >= 3 ? hst.comboT3 : (tier === 2 ? hst.comboT2 : (tier === 1 ? hst.comboT1 : hst.comboCool)));
+    const ctail = hot ? hst.comboHotTail : (tier >= 3 ? hst.comboT3Tail : (tier === 2 ? hst.comboT2Tail : (tier === 1 ? hst.comboT1Tail : hst.comboCoolTail)));
+    const cStr = String(G.combo);
+    const cw = glyphRunWidth(cStr, cst);
+    const tailSp = getTextSprite(' COMBO', ctail);
+    const totW = cw >= 0 ? cw + tailSp.tw : tailSp.tw * 2;
+    const csc = totW > maxW ? (maxW / totW) * sc : sc;
     ctx.save();
-    ctx.translate(m, cy); ctx.scale(sc, sc);
-    const cw = drawGlyphRun(String(G.combo), 0, 0, cst, 'left');
-    if(cw >= 0) blitText(' COMBO', cw, 0, hot ? hst.comboHotTail : hst.comboCoolTail);
-    else blitText(G.combo + ' COMBO', 0, 0, hot ? hst.comboHotTail : hst.comboCoolTail);
+    ctx.translate(m, cy); ctx.scale(csc, csc);
+    if(cw >= 0){
+      drawGlyphRun(cStr, 0, 0, cst, 'left');
+      blitText(' COMBO', cw, 0, ctail);
+    } else blitText(cStr + ' COMBO', 0, 0, ctail);
     ctx.restore();
+    const barW = Math.min(maxW * 0.9, 86);
+    const barY = cy + cst.size * 0.62 + 4;
+    fillRR(ctx, m, barY, barW, 4, 2, 'rgba(26,38,58,0.35)');
+    const bf = clamp(G.comboT / COMBO_TIME, 0, 1);
+    if(bf > 0.02) fillRR(ctx, m, barY, barW * bf, 4, 2, hot ? '#ff6aa8' : COMBO_TIER_COL[tier]);
   }
   // ── hearts + buttons (right)
   const hs = clamp(U * 0.033, 10, 15);
@@ -2441,22 +2905,28 @@ function drawHUD(){
   if(hp){
     for(let i=0;i<3;i++){
       const hx = W - m - hs - i * (hs * 2.45);
-      ctx.drawImage(i < G.lives ? hp.on : hp.off, hx - hp.half, (top + 15) - hp.half);
+      ctx.drawImage(i < G.lives ? hp.on : hp.off, hx - hp.half, (top + 13) - hp.half);
     }
   }
   drawRoundBtn(ui.full, 'full');
   drawRoundBtn(ui.pause, 'pause');
   drawRoundBtn(ui.muteGame, muted ? 'mute' : 'sound');
-  // ── wave pill (center)
+  // ── wave pill + fever gauge + miss pips (centre column between the side blocks)
   const cx = W / 2;
-  const label = G.boss ? ('BOSS · ' + Math.max(0, Math.ceil(G.boss.t)) + '초') : ('WAVE ' + Math.max(1, G.wave));
+  const cyTop = ui.centerY || top;
+  const colW = ui.centerW || 90;
+  const label = G.boss ? ('BOSS ' + Math.max(0, Math.ceil(G.boss.t)) + '초') : ('WAVE ' + Math.max(1, G.wave));
   const pill = getPillSprite(label, !!G.boss);
-  const ph = 26, py = top;
-  ctx.drawImage(pill.c, cx - pill.pw / 2 - 1, py - 1);
+  const ph = 26;
+  const psc = pill.pw > colW ? colW / pill.pw : 1;
+  ctx.save();
+  ctx.translate(cx, cyTop - 1 + ph / 2); ctx.scale(psc, psc);
+  ctx.drawImage(pill.c, -pill.pw / 2 - 1, -ph / 2 - 1);
+  ctx.restore();
   // fever gauge
-  const gw = SPR.gauge ? SPR.gauge.w : Math.round(clamp(W * 0.3, 108, 190));
+  const gw = SPR.gauge ? SPR.gauge.w : colW;
   const gh = SPR.gauge ? SPR.gauge.h : 9;
-  const bx = cx - gw / 2, by = py + ph + 6;
+  const bx = cx - gw / 2, by = cyTop - 1 + ph + 6;
   fillRR(ctx, bx - 1, by - 1, gw + 2, gh + 2, 6, 'rgba(26,38,58,0.3)');
   fillRR(ctx, bx, by, gw, gh, 5, 'rgba(255,255,255,0.55)');
   const isFever = G.feverT > 0;
@@ -2476,16 +2946,16 @@ function drawHUD(){
   // miss warning pips (under the fever label): 3 misses in one wave = -1 life
   {
     const my = by + gh + 27;
-    blitText('놓침', cx - 22, my, { size: 10.5, weight: 700, font: F_UI, fill: '#ffe1e1', stroke: 'rgba(28,38,58,0.55)', strokeW: 2.5, align: 'right' });
+    blitText('놓침', cx - 20, my, { size: 10.5, weight: 700, font: F_UI, fill: '#ffe1e1', stroke: 'rgba(28,38,58,0.55)', strokeW: 2.5, align: 'right' });
     const mc = G.missCount || 0;
     for(let i=0;i<MISS_LIMIT;i++){
-      ctx.beginPath(); ctx.arc(cx - 8 + i * 11, my, 3.4, 0, TAU);
+      ctx.beginPath(); ctx.arc(cx - 6 + i * 11, my, 3.4, 0, TAU);
       ctx.fillStyle = i < mc ? '#ff4d5e' : 'rgba(255,255,255,0.32)';
       ctx.fill();
       ctx.strokeStyle = 'rgba(28,38,58,0.45)'; ctx.lineWidth = 1.2; ctx.stroke();
     }
   }
-  // ── active buff chips (bottom center)
+  // ── active buff chips (bottom center, scaled to fit narrow screens)
   const buffs = [];
   if(G.shieldT > 0) buffs.push({ t: '실드 ' + Math.ceil(G.shieldT) + '초', c: '#2f9cf0' });
   if(G.doubleT > 0) buffs.push({ t: '2× ' + Math.ceil(G.doubleT) + '초', c: '#ff4d94' });
@@ -2495,12 +2965,15 @@ function drawHUD(){
     const sps = buffs.map(b => getChipSprite(b.c, b.t));
     let total = gap * (sps.length - 1);
     for(let i=0;i<sps.length;i++) total += sps[i].adv;
-    let x = cx - total / 2;
-    const y = H - safeB - 22;
+    let bsc = total > W - 24 ? (W - 24) / total : 1;
+    ctx.save();
+    ctx.translate(cx, H - safeB - 22); ctx.scale(bsc, bsc);
+    let x = -total / 2;
     for(let i=0;i<sps.length;i++){
-      ctx.drawImage(sps[i].c, x - 1, y - 12 - 2);
+      ctx.drawImage(sps[i].c, x - 1, -12 - 2);
       x += sps[i].adv + gap;
     }
+    ctx.restore();
   }
 }
 function drawWorld(){
@@ -2510,6 +2983,7 @@ function drawWorld(){
   for(let i=0;i<G.targets.length;i++){ const t = G.targets[i]; if(!t.dead) drawTarget(t); }
   drawDrops();
   drawRings();
+  drawSlashes();
   drawSparks();
   drawPopups();
   drawNovaFx();
@@ -2716,8 +3190,11 @@ function paintPauseArt(){
 
 /* ───────────────────────────── render ───────────────────────────── */
 function render(){
-  const sx = shake > 0 ? (Math.random() * 2 - 1) * shake : 0;
-  const sy = shake > 0 ? (Math.random() * 2 - 1) * shake : 0;
+  // camera: trauma shake + directional kick + micro zoom punch (bg pans with the same offset)
+  const sx = (shake > 0 ? (Math.random() * 2 - 1) * shake : 0) + kickX;
+  const sy = (shake > 0 ? (Math.random() * 2 - 1) * shake : 0) + kickY;
+  const rot = (shake > 0 || kickX || kickY) ? ((Math.random() * 2 - 1) * shake * 0.00075 + kickX * 0.0012) : 0;
+  const zoom = 1 + zoomPunch * 0.016;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   const ox = Math.round((sx - OVERSCAN) * DPR), oy = Math.round((sy - OVERSCAN) * DPR);
   if(bgCanvas) ctx.drawImage(bgCanvas, ox, oy);
@@ -2729,7 +3206,10 @@ function render(){
   }
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   ctx.save();
-  ctx.translate(sx, sy);
+  ctx.translate(W / 2 + sx, H / 2 + sy);
+  if(rot) ctx.rotate(rot);
+  if(zoom !== 1) ctx.scale(zoom, zoom);
+  ctx.translate(-W / 2, -H / 2);
   drawFeverAtmosphere();
   drawPetals();
   if(state === 'title'){
@@ -2738,6 +3218,13 @@ function render(){
     drawWorld();
   }
   ctx.restore();
+  // screen-edge vignette flash (gold on crit/fever, red on danger)
+  if(edgeFlash > 0.004 && SPR.edgeGold){
+    const ec = edgeKind === 'red' ? SPR.edgeRed : SPR.edgeGold;
+    ctx.globalAlpha = Math.min(1, edgeFlash);
+    ctx.drawImage(ec, 0, 0);
+    ctx.globalAlpha = 1;
+  }
   // flash
   if(flash > 0.004){
     ctx.fillStyle = 'rgba(255,250,238,' + (Math.min(1, flash) * 0.72) + ')';
@@ -2779,7 +3266,7 @@ function onDown(e){
     if(inCircle(p, ui.pause)){ sfx('ui'); togglePause(); return; }
     if(swipe) return;
     const now = performance.now() / 1000;
-    swipe = { id: e.pointerId, pts: [{ x: p.x, y: p.y, t: now }], lastT: now, lastWhoosh: 0, sliceCount: 0, bossHit: false, started: false };
+    swipe = { id: e.pointerId, pts: [{ x: p.x, y: p.y, t: now }], lastT: now, lastWhoosh: 0, sliceCount: 0, bossHit: false, started: false, speed: 0, pending: [], bossPending: null };
     try{ cv.setPointerCapture(e.pointerId); }catch(_){}
     return;
   }
@@ -2814,7 +3301,7 @@ function onMove(e){
     if(!last) continue;
     const dx = p.x - last.x, dy = p.y - last.y;
     const dist = Math.hypot(dx, dy);
-    if(dist < 1.1) continue;
+    if(dist < 0.8) continue;
     const np = { x: p.x, y: p.y, t: now };
     swipe.pts.push(np);
     if(swipe.pts.length > TRAIL_PTS) swipe.pts.shift();
@@ -2825,7 +3312,7 @@ function onMove(e){
 function onUp(e){
   if(!swipe || e.pointerId !== swipe.id) return;
   if(swipe.pts.length > 1){
-    trails.push({ pts: swipe.pts.slice(), endT: performance.now() / 1000 });
+    trails.push({ pts: swipe.pts.slice(), endT: performance.now() / 1000, speed: swipe.speed || 1 });
     if(trails.length > 3) trails.shift();
   }
   swipe = null;
@@ -2840,14 +3327,34 @@ function addTrailSpark(x, y){
   s.color = hot ? '#ffe27a' : (slow ? '#d6c8ff' : '#b8f4ff'); s.grav = 40;
   sparks.push(s);
 }
+// perpendicular distance from a point to a segment (centre-cut crit detection)
+function segDist(x1, y1, x2, y2, cx, cy){
+  const dx = x2 - x1, dy = y2 - y1;
+  const l2 = dx * dx + dy * dy;
+  let t = l2 > 0 ? ((cx - x1) * dx + (cy - y1) * dy) / l2 : 0;
+  t = t < 0 ? 0 : (t > 1 ? 1 : t);
+  return Math.hypot(cx - (x1 + dx * t), cy - (y1 + dy * t));
+}
+function dodgeBonus(t){
+  if(!G || t.nearMiss) return;
+  t.nearMiss = true;
+  if(G.dodges == null) G.dodges = 0;
+  G.dodges++;
+  addScore(15 * scoreMult());
+  addPopup('아슬!', t.x, t.y - t.r * 1.2, '#bfeaff', 0);
+  addRing(t.x, t.y, t.r * 1.0, t.r * 2.0, 0.24, '#9fe8ff', 3);
+  sparkBurst(t.x, t.y, lowFx ? 3 : 5, '#bfeaff', 0.7);
+}
 function testSlice(x1, y1, x2, y2, now){
   if(!swipe || !G || G.dying > 0) return;
   const dx = x2 - x1, dy = y2 - y1;
   const segLen = Math.hypot(dx, dy);
-  const dtms = Math.max(4, (now - swipe.lastT) * 1000);
+  // cap the sample window so a finger that rested and then flicked still registers on the first move
+  const dtms = clamp((now - swipe.lastT) * 1000, 4, 50);
   const speed = segLen / dtms;   // px per ms
   swipe.lastT = now;
-  if(speed < 0.14) return;
+  if(speed < 0.06) return;
+  swipe.speed = swipe.speed ? lerp(swipe.speed, speed, 0.4) : speed;
   if(!swipe.started){
     swipe.started = true;
     swipe.lastWhoosh = now;
@@ -2857,24 +3364,78 @@ function testSlice(x1, y1, x2, y2, now){
     sfx('whoosh', 0.5);
   }
   const ang = Math.atan2(dy, dx);
+  // a fast swipe reaches a little further
+  const reachK = 1 + Math.min(0.08, swipe.speed * 0.014);
   const list = G.targets;
   for(let i=0;i<list.length;i++){
     const t = list[i];
     if(t.dead) continue;
-    const rr2 = t.r * (t.kind === 'bomb' ? 0.82 : 0.94);
-    if(segCircle(x1, y1, x2, y2, t.x, t.y, rr2)){
+    const hitR = t.r * (t.kind === 'bomb' ? 0.86 : (t.kind === 'item' ? 0.95 : 0.96)) * reachK;
+    if(segCircle(x1, y1, x2, y2, t.x, t.y, hitR)){
       if(t.kind === 'bomb') hitBomb(t, ang, x2, y2);
       else if(t.kind === 'item') collectItem(t, ang, x2, y2);
-      else sliceTarget(t, ang, x2, y2, false);
+      else {
+        // centre cut = CRIT: the blade passes through the middle third of the target
+        const crit = segDist(x1, y1, x2, y2, t.x, t.y) <= t.r * 0.36;
+        sliceTarget(t, ang, x2, y2, false, crit);
+        // a slow, fine-grained swipe touches the rim first — remember the cut so a follow-through through the core upgrades it
+        if(!crit && swipe.pending.length < 6) swipe.pending.push({ x: t.x, y: t.y, r: t.r, base: targetBasePts(t.type), pop: t._pop });
+      }
+    } else if(t.kind === 'bomb' && !t.nearMiss){
+      // just-dodge: the blade skims past a bomb without touching it
+      if(segCircle(x1, y1, x2, y2, t.x, t.y, hitR * 1.42)) dodgeBonus(t);
     }
   }
-  if(G.boss && !swipe.bossHit && G.boss.entering <= 0){
+  // follow-through: this segment crossing the core of a target cut earlier in the same swipe upgrades it to CRIT
+  if(swipe.pending.length){
+    for(let i=swipe.pending.length-1;i>=0;i--){
+      const p = swipe.pending[i];
+      if(segDist(x1, y1, x2, y2, p.x, p.y) <= p.r * 0.36){
+        upgradeCrit(p, ang);
+        swipe.pending.splice(i, 1);
+      }
+    }
+  }
+  if(G.boss && G.boss.entering <= 0){
     const b = G.boss;
-    if(segCircle(x1, y1, x2, y2, b.x, b.y, b.r * 0.92)){
-      swipe.bossHit = true;
-      hitBoss(1, x2, y2);
+    const bx = b.x + (b.kx || 0), by = b.y + (b.ky || 0);
+    if(!swipe.bossHit){
+      if(segCircle(x1, y1, x2, y2, bx, by, b.r * 0.95)){
+        swipe.bossHit = true;
+        const crit = segDist(x1, y1, x2, y2, bx, by) <= b.r * 0.36;
+        hitBoss(1, x2, y2, crit, ang);
+        if(!crit && G.boss) swipe.bossPending = { x: bx, y: by, r: b.r, at: now };
+      }
+    } else if(swipe.bossPending && G.boss){
+      const bp = swipe.bossPending;
+      if(now - bp.at < 0.2 && segDist(x1, y1, x2, y2, bp.x, bp.y) <= bp.r * 0.36){
+        swipe.bossPending = null;
+        hitBoss(1, x2, y2, true, ang, true);
+      }
     }
   }
+}
+function upgradeCrit(p, ang){
+  if(!G) return;
+  const m = scoreMult();
+  addScore(p.base * m);
+  if(G.crits == null) G.crits = 0;
+  G.crits++;
+  const x = p.x, y = p.y, r = p.r, a = ang || 0;
+  const total = '+' + fmt(p.base * 2 * m);
+  if(p.pop){
+    p.pop.text = 'CRIT ' + total; p.pop.color = '#ffe27a'; p.pop.size = 1; p.pop.crit = true; p.pop.dur = 0.9; p.pop.t = 0; p.pop.vy = -58;
+    p.pop.x = clamp(x, 48, W - 48); p.pop.y = clamp(y - r * 0.55, safeT + 86, H - 26);
+  } else addPopup('CRIT ' + total, x, y - r * 0.55, '#ffe27a', 1, true);
+  const kx = Math.cos(a), ky = Math.sin(a);
+  addSlash(x, y, a, r * 1.25, true);
+  addRing(x, y, r * 0.4, r * 2.2, 0.34, '#fff0a8', 6);
+  sparkBurst(x, y, lowFx ? 8 : 14, '#ffe27a', 1.3);
+  hitstop = Math.max(hitstop, 0.055);
+  addZoom(0.9);
+  addShake(6.5, kx * 5, ky * 5);
+  addEdge('gold', 0.3);
+  sfx('slice', 1); synthSfx('crit');
 }
 function onKey(e){
   if(e.key === 'Enter' || e.key === ' '){
@@ -2933,6 +3494,7 @@ function frame(nowMs){
   if(_fpsAcc >= 0.5){ fps = _fpsFrames / _fpsAcc; _fpsFrames = 0; _fpsAcc = 0; }
   const dt = smoothDt(realDt);
   update(dt);
+  bgmTick();
   if(toast){ toast.t += dt; if(toast.t >= toast.dur) toast = null; }
   const _r0 = performance.now();
   render();
@@ -2976,6 +3538,7 @@ if(window.visualViewport){
 });
 window.addEventListener('keydown', onKey);
 document.addEventListener('visibilitychange', onVisibility);
+window.addEventListener('blur', function(){ if(swipe) swipe = null; });
 ['gesturestart', 'gesturechange', 'gestureend', 'dblclick'].forEach(function(n){
   document.addEventListener(n, function(e){ e.preventDefault(); }, { passive: false });
 });
@@ -3001,10 +3564,20 @@ window.__BLADE = {
   get slowT(){ return G ? G.slowT : 0; },
   get banner(){ return banner ? { text: banner.text, sub: banner.sub, t: banner.t, dur: banner.dur } : null; },
   get targets(){ return G ? G.targets.filter(function(t){ return !t.dead; }).map(function(t){ return { type: t.type, kind: t.kind, sub: t.sub, x: t.x, y: t.y, r: t.r, wave: t.wave, still: !!t.still }; }) : []; },
-  get boss(){ return G && G.boss ? { variant: G.boss.variant, hp: G.boss.hp, maxHp: G.boss.maxHp, t: G.boss.t, maxT: G.boss.maxT, x: G.boss.x, y: G.boss.y, r: G.boss.r, entering: G.boss.entering } : null; },
+  get boss(){ return G && G.boss ? { variant: G.boss.variant, hp: G.boss.hp, maxHp: G.boss.maxHp, t: G.boss.t, maxT: G.boss.maxT, x: G.boss.x, y: G.boss.y, r: G.boss.r, entering: G.boss.entering, kx: G.boss.kx || 0, ky: G.boss.ky || 0 } : null; },
   get halves(){ return halves.length; },
   get drops(){ return drops.length; },
   get sparks(){ return sparks.length; },
+  get slashes(){ return slashes.length; },
+  get popups(){ return popups.length; },
+  get hitstop(){ return hitstop; },
+  get shake(){ return shake; },
+  get kick(){ return { x: Math.round(kickX * 100) / 100, y: Math.round(kickY * 100) / 100 }; },
+  get zoomPunch(){ return zoomPunch; },
+  get edgeFlash(){ return edgeFlash; },
+  get crits(){ return G ? (G.crits || 0) : 0; },
+  get parries(){ return G ? (G.parries || 0) : 0; },
+  get dodges(){ return G ? (G.dodges || 0) : 0; },
   get fps(){ return Math.round(fps * 10) / 10; },
   get renderMs(){ return Math.round(_renderMsAvg * 1000) / 1000; },
   get renderPeak(){ return Math.round(_renderPeak * 1000) / 1000; },
@@ -3018,10 +3591,10 @@ window.__BLADE = {
   get fsSupported(){ return !!fsRequestFn(document.documentElement); },
   get toast(){ return toast ? { t: Math.round(toast.t * 100) / 100, dur: toast.dur } : null; },
   get fsToastShown(){ return fsToastShown; },
-  get audioInfo(){ return { mode: audioMode, state: actx ? actx.state : null, unlocked: unlocked, activeSrc: activeSrc }; },
-  get pools(){ return { halves: _poolHalves.length, drops: _poolDrops.length, sparks: _poolSparks.length, rings: _poolRings.length, popups: _poolPopups.length }; },
+  get audioInfo(){ return { mode: audioMode, state: actx ? actx.state : null, unlocked: unlocked, activeSrc: activeSrc, bgm: !!bgmGain, bgmStep: bgmStep, bgmLvl: Math.round((bgmLastLvl < 0 ? 0 : bgmLastLvl) * 1000) / 1000 }; },
+  get pools(){ return { halves: _poolHalves.length, drops: _poolDrops.length, sparks: _poolSparks.length, rings: _poolRings.length, popups: _poolPopups.length, slashes: _poolSlashes.length }; },
   get glyphAtlas(){ return GLYPH_ATLAS.size; },
-  get ui(){ return { muteTitle: ui.muteTitle, fullTitle: ui.fullTitle, muteGame: ui.muteGame, pause: ui.pause, full: ui.full, start: titleLayout().start, retry: overLayout().retry, titleBtn: overLayout().title, pauseResume: pauseLayout().resume, pauseTitle: pauseLayout().title }; },
+  get ui(){ return { muteTitle: ui.muteTitle, fullTitle: ui.fullTitle, muteGame: ui.muteGame, pause: ui.pause, full: ui.full, centerW: ui.centerW, centerY: ui.centerY, scoreMaxW: ui.scoreMaxW, gaugeW: ui.gaugeW, start: titleLayout().start, retry: overLayout().retry, titleBtn: overLayout().title, pauseResume: pauseLayout().resume, pauseTitle: pauseLayout().title }; },
   toggleFullscreen: toggleFullscreen,
   start: startGame,
   toTitle: goTitle,
@@ -3036,6 +3609,7 @@ window.__BLADE = {
     return launchTarget(type, { wave: !!opts.wave, still: true, x: x, y: y });
   },
   qaClear: function(){ if(G) G.targets.length = 0; },
+  qaHoldWave: function(){ if(G){ G.targets.length = 0; G.wavePhase = 'idle'; } },
   qaItem: function(sub){ return G ? launchItem(sub) : null; },
   qaFever: function(){ if(G) triggerFever(); },
   qaHitBoss: function(n, px, py){ if(G && G.boss) hitBoss(n || 1, px, py); },
@@ -3043,6 +3617,8 @@ window.__BLADE = {
   qaKill: function(){ if(G && G.lives > 0){ G.lives = 0; G.dying = 0.15; } },
   qaSkipDying: function(){ if(G) G.dying = 0.02; },
   qaSetScore: function(n){ if(G) G.score = n; },
+  qaSegDist: function(x1, y1, x2, y2, cx, cy){ return segDist(x1, y1, x2, y2, cx, cy); },
+  get popupTexts(){ return popups.map(function(p){ return p.text; }); },
   qaResetRenderPeak: function(){ _renderPeak = 0; },
   // synchronous render-cost bench (used by automated perf checks)
   qaBench: function(n){ n = n || 30; const t0 = performance.now(); for(let i=0;i<n;i++) render(); return (performance.now() - t0) / n; }
