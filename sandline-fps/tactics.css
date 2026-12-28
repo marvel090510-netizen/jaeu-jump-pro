@@ -199,3 +199,39 @@ body.mobile #sl-tac .sl-mbtns, body.sl-force-touch #sl-tac .sl-mbtns { display: 
 }
 
 #sl-tac-toast { display: none; }
+
+/* ==========================================================================
+ * 7. DAY-4 TOUCH LAYOUT + LOW-AMMO PROMPT  (loaded after ui-tactical.css → wins ties)
+ *    · every mobile combat button ≥ 44×44 (weapon chips were 34px tall in landscape)
+ *    · portrait 390×844: topbar / weapon chips / radar / killfeed / ammo box re-stacked,
+ *      zero overlap between touch buttons and HUD blocks
+ * ========================================================================== */
+body.mobile #topRight .icon-btn, body.sl-force-touch #topRight .icon-btn{ width: 44px; height: 44px; font-size: 16px; border-radius: 10px; }
+body.sl-ui .mbtn.tt-btn .tt-lbl{ font-size: 9.5px; letter-spacing: .12em; }
+
+body.mobile #mWeapons .mslot, body.sl-force-touch #mWeapons .mslot{ min-height: 44px; }
+body.mobile #mWeapons .mslot em, body.sl-force-touch #mWeapons .mslot em{ font-size: 10px; }
+
+body.sl-ui #btnReload.need-reload::before{
+  animation: slNeedReload .68s ease-in-out infinite; border-color: rgba(255,110,90,.9);
+}
+body.sl-ui #btnReload.need-reload .tt-ico{ color: #ffd0c4; filter: drop-shadow(0 0 8px rgba(255,110,90,.95)); }
+@keyframes slNeedReload{
+  0%,100%{ box-shadow: inset 0 0 0 4px rgba(0,0,0,.4), 0 0 6px rgba(255,90,70,.35), 0 5px 16px rgba(0,0,0,.5); }
+  50%{ box-shadow: inset 0 0 0 4px rgba(0,0,0,.34), 0 0 22px rgba(255,90,70,.95), 0 0 0 2px rgba(255,128,108,.85), 0 5px 16px rgba(0,0,0,.5); }
+}
+
+@media (max-height: 520px){
+  body.mobile #mWeapons .mslot, body.sl-force-touch #mWeapons .mslot{ min-height: 44px; font-size: 11px; padding: 2px 6px 1px; }
+  body.mobile #mWeapons, body.sl-force-touch #mWeapons{ top: calc(40px + env(safe-area-inset-top)); }
+}
+
+@media (orientation: portrait) and (max-width: 600px){
+  body.mobile #topbar, body.sl-force-touch #topbar{ top: calc(70px + env(safe-area-inset-top)); }
+  body.mobile #mWeapons, body.sl-force-touch #mWeapons{ top: calc(104px + env(safe-area-inset-top)); left: 8px; right: 8px; transform: none; gap: 5px; }
+  body.mobile #mWeapons .mslot, body.sl-force-touch #mWeapons .mslot{ flex: 1 1 0; min-width: 0; min-height: 46px; padding: 3px 2px 2px; font-size: 11px; letter-spacing: .02em; }
+  body.mobile #sl-radar-wrap, body.sl-force-touch #sl-radar-wrap{ top: calc(160px + env(safe-area-inset-top)); }
+  body.mobile #killfeed, body.sl-force-touch #killfeed{ top: calc(162px + env(safe-area-inset-top)); }
+  body.mobile #ammoBox, body.sl-force-touch #ammoBox{ bottom: calc(250px + env(safe-area-inset-bottom)); }
+  #killConfirm{ top: calc(50% + 32px); }
+}

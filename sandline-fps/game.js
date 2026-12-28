@@ -17,6 +17,7 @@
   let state = 'title', mode = 'wave';
   let mobile = false, isLocked = false, lockAt = 0;
   let gameT = 0, lastT = 0, hudT = 0, navTimer = 0, titleAng = 0.6, freezeT = 0;
+  let chGap = 8, chKick = 0;   // day4: smoothed dynamic crosshair gap (px) + per-shot kick
   let sens = 1, muted = false, best = null;
   let lastShellSnd = -1000;
 
@@ -842,6 +843,7 @@
 
     // bloom / recoil / shake
     wp.bloom = Math.min(def.bloomMax, wp.bloom + def.bloom);
+    chKick = Math.min(16, chKick + (def.pellets > 1 ? 7.5 : 3.6));   // crosshair snaps open on every shot, then converges
     const rk = lerp(1, 0.72, ads);
     player.kickPV += def.recoil.pitch * 42 * rk;
     player.pitch += def.recoil.pitch * 0.22 * rk;
@@ -875,6 +877,7 @@
     detachPart(e, e.model.armL, 1.3);
     detachPart(e, e.model.armR, 1.3);
     SL.Audio.play('enemyDeath');
+    if (isHead) SL.Audio.play('headshot');   // day4: headshot kill layers the metallic TING over the kill chime
     kills++;
     if (mode === 'wave') {
       score += Math.round(e.score * (isHead ? 1.5 : 1));
@@ -891,6 +894,7 @@
       if (aim.kills >= aim.goal) finishAim();
     }
     hitMarker(isHead, true);
+    showKillConfirm(e, isHead, def);
   }
 
   // ================= WAVES / AIM =================
@@ -1205,6 +1209,23 @@
     D.banner.classList.remove('show'); void D.banner.offsetWidth; D.banner.classList.add('show');
     clearTimeout(bannerTO); bannerTO = setTimeout(() => D.banner.classList.remove('show'), 2100);
   }
+  // day4: kill confirmation — compact 처치배지 (처치 + 타깃명 + HEADSHOT) + short red kill flash
+  let killConfirmTO = 0;
+  function showKillConfirm(e, isHead, def) {
+    if (D.killConfirm) {
+      const nm = (e && e.spec && e.spec.eyeName) || '';
+      if (D.killConfirmName) D.killConfirmName.textContent = nm;
+      if (D.killConfirmMeta) D.killConfirmMeta.textContent = isHead ? 'HEADSHOT' : (e && (e.type === 'heavy' || e.type === 'boss') ? e.type.toUpperCase() : '');
+      D.killConfirm.classList.toggle('hs', !!isHead);
+      D.killConfirm.classList.remove('show'); void D.killConfirm.offsetWidth; D.killConfirm.classList.add('show');
+      clearTimeout(killConfirmTO); killConfirmTO = setTimeout(() => D.killConfirm.classList.remove('show'), 900);
+    }
+    if (D.killFlash) {
+      const big = !!isHead || !!(e && (e.type === 'heavy' || e.type === 'boss'));
+      D.killFlash.classList.remove('go', 'big'); void D.killFlash.offsetWidth;
+      D.killFlash.classList.add('go'); if (big) D.killFlash.classList.add('big');
+    }
+  }
   function addKillFeed(text) {
     const div = document.createElement('div'); div.className = 'kf'; div.textContent = text;
     D.killfeed.appendChild(div);
@@ -1227,8 +1248,13 @@
     const def = vmList[wp.idx].def;
     const sp = lerp(def.spread + wp.bloom, def.adsSpread, smoothAds(wp.adsT));
     const spd = Math.min(1, Math.hypot(player.vx, player.vz) / 5);
-    const gap = Math.round(5 + sp * 520 + spd * 3.5 + (player.onGround ? 0 : 5));
-    if (D.crosshair.style.getPropertyValue('--gap') !== gap + 'px') D.crosshair.style.setProperty('--gap', gap + 'px');
+    if (chKick > 0.01) chKick *= Math.exp(-dt * 15); else chKick = 0;
+    const gapTarget = 4 + sp * 560 + spd * 9 + (player.onGround ? 0 : 6) + chKick;
+    chGap = lerp(chGap, gapTarget, Math.min(1, dt * 16));
+    if (Math.abs(chGap - gapTarget) < 0.08) chGap = gapTarget;
+    const gap = Math.round(chGap * 10) / 10;
+    const gapStr = gap + 'px';
+    if (D.crosshair.style.getPropertyValue('--gap') !== gapStr) D.crosshair.style.setProperty('--gap', gapStr);
     D.crosshair.classList.toggle('hide', (def.scoped && wp.adsT > 0.5) || (wp.adsT > 0.75 && !def.scoped));
     if (player.hurtT > 0) player.hurtT = Math.max(0, player.hurtT - dt);
     let vig = player.hurtT > 0 ? clamp(player.hurtT * 1.8, 0, 0.95) : 0;
@@ -1245,7 +1271,15 @@
     setText(D.wKo, def.ko + (def.suppressed ? ' · 소음' : ''));
     if (wp.reloading) { D.reloadBar.classList.add('show'); D.reloadFill.style.width = clamp(wp.reloadT / def.reload * 100, 0, 100) + '%'; }
     else if (D.reloadBar.classList.contains('show')) D.reloadBar.classList.remove('show');
-    D.ammoBox.classList.toggle('low', wp.ammo[wp.idx] <= Math.max(1, Math.floor(def.mag * 0.2)));
+    const ammoNow = wp.ammo[wp.idx];
+    const lowCut = Math.max(1, Math.floor(def.mag * 0.25));
+    const critCut = Math.max(1, Math.floor(def.mag * 0.1));
+    const isLow = ammoNow <= lowCut;
+    D.ammoBox.classList.toggle('low', isLow);
+    D.ammoBox.classList.toggle('critical', ammoNow <= critCut);
+    D.ammoBox.classList.toggle('reloading', !!wp.reloading);
+    if (D.btnReload) D.btnReload.classList.toggle('need-reload', isLow && !wp.reloading);
+    if (D.reloadHint) D.reloadHint.setAttribute('aria-hidden', isLow ? 'false' : 'true');
     if (mode === 'wave') {
       setText(D.hudWave, 'WAVE ' + Math.max(1, wave.n));
       let alive = 0; for (const e of enemies) if (e.alive) alive++;
@@ -1309,7 +1343,11 @@
     wp.reloadSndIn = false; wp.reloadSndOut = false; wp.reloadSndRack = false;
     wp.bloom = 0; wp.kick = wp.kickV = wp.kickRot = wp.kickRotV = 0; wp.pumpT = 0; wp.boltT = 0; wp.autoReloadAt = 0; wp.autoReloaded = false;
     input.fire = false; input.joyX = 0; input.joyY = 0; input.lookDX = 0; input.lookDY = 0; input.jump = false; input.slow = false; input.crouchKey = false;
-    shake.power = 0; score = 0; kills = 0; killStamps = [];
+    shake.power = 0; score = 0; kills = 0; killStamps = []; chGap = 4; chKick = 0;
+    if (D.ammoBox) D.ammoBox.classList.remove('low', 'critical', 'reloading');
+    if (D.btnReload) D.btnReload.classList.remove('need-reload');
+    if (D.killConfirm) D.killConfirm.classList.remove('show');
+    if (D.killFlash) D.killFlash.classList.remove('go', 'big');
     D.title.classList.remove('show'); D.pause.classList.remove('show'); D.result.classList.remove('show');
     D.hud.classList.add('show'); D.killfeed.innerHTML = '';
     D.adsBtn && D.adsBtn.classList.remove('active');
@@ -1630,6 +1668,7 @@
   function cacheDom() {
     ['gl', 'title', 'btnWave', 'btnAim', 'btnSoundTitle', 'btnSens', 'sensPanel', 'sensRange', 'sensVal', 'bestTitle',
       'hud', 'crosshair', 'hitmarker', 'vignette', 'hudWave', 'hudEnemy', 'hudScore', 'hudScoreBox', 'hudAimBox', 'hudAimKills', 'hudAimTime', 'hudAimHs',
+      'killFlash', 'killConfirm', 'killConfirmName', 'killConfirmMeta', 'reloadHint',
       'hpFill', 'arFill', 'hpNum', 'arNum', 'ammoNum', 'ammoMax', 'wName', 'wKo', 'wSlots', 'ammoBox', 'killfeed', 'multikill', 'banner', 'bannerTitle', 'bannerSub',
       'reloadBar', 'reloadFill', 'scope', 'btnFull', 'btnMute', 'btnPause', 'mobile', 'joyZone', 'joyBase', 'joyKnob', 'btnFire', 'btnAds', 'btnJump', 'btnReload', 'mWeapons',
       'pause', 'btnResume', 'btnRestart', 'btnQuit', 'pSensRange', 'pSensVal', 'btnSoundPause', 'result', 'resTitle', 'resBody', 'btnAgain', 'btnResTitle', 'mapToggle', 'loadNote'].forEach(id => { D[id] = $(id); });
@@ -1740,7 +1779,7 @@
         reload() { startReload(); },
         pause() { pauseGame(); }, resume() { resumeGame(); }, title() { goTitle(); },
         freeze(s) { freezeT = (s === undefined ? 2 : s); },
-        hudNow() { hudT = 0; updateHUD(0.001); },
+        hudNow() { hudT = 0; updateHUD(0.001); },   // forced: skips the 70ms HUD throttle even when the last refresh was recent
         startWave() { D.btnWave.click(); }, startAim() { D.btnAim.click(); },
         teleport(x, z, yaw, y) {
           player.x = x; player.z = z; player.vx = player.vz = 0;
@@ -1825,7 +1864,9 @@
       }
     };
     // 6차-C 전술 레이어: 수류탄 폭발 킬도 게임 점수·킬수·킬피드·웨이브 정리를 그대로 사용
-    if (window.SL && SL.Tactics && SL.Tactics.bind) SL.Tactics.bind({ killEnemy: killEnemy, addShake: addShake });
+    // (scripts are deferred → tactics.js runs right after game.js; bind again on DOMContentLoaded when not loaded yet)
+    const bindTactics = () => { if (window.SL && SL.Tactics && SL.Tactics.bind) { try { SL.Tactics.bind({ killEnemy: killEnemy, addShake: addShake }); } catch (e) { } return true; } return false; };
+    if (!bindTactics()) document.addEventListener('DOMContentLoaded', bindTactics, { once: true });
     if (SL.Weapons.ready && SL.Weapons.ready.then) SL.Weapons.ready.then(() => {
       if (D.loadNote) D.loadNote.style.display = 'none';
       applySkinsToViewmodels();

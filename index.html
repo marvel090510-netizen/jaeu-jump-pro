@@ -121,6 +121,10 @@
   })();
   </script>
   <title>성공하고싶은 재우 - 한 번 더, 정상까지!</title>
+  <!-- v5.64 PERF(로딩): 바깥 폰트 CDN 연결을 먼저 열어 둔다(DNS+TLS 왕복 절약) -->
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="stylesheet" href="tw.css?v=563tw1">
   <script src="game.js?v=563tw1" defer></script>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/galmuri@latest/dist/galmuri.css">

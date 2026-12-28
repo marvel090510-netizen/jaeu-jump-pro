@@ -30,6 +30,22 @@
   };
 })();
 
+/* ===== v5.64 PERF(로딩): 첫 화면에 필요 없는 이미지는 load 이벤트 뒤에 받는다 =====
+   Day 1 헬스체크에서 「성공하고싶은 재우」 모바일 load 가 10종 중 최장(2.72s).
+   타이틀에 하나도 안 보이는 보스·좀비 아트(약 270KB)를 부팅 중에 바로 받느라
+   load 이벤트가 그만큼 늦어졌다. Image 객체는 그대로 만들고 src만 load 뒤로 미룬다 —
+   그리는 쪽 코드는 그대로다(아직 안 받았으면 기존의 '로딩 중' 분기와 똑같이 동작). */
+window.__jwDeferSrc = function (img, src) {
+  var fired = false;
+  var go = function () { try { if (img && !img.src) img.src = src; } catch (e) {} };
+  var once = function () { if (fired) return; fired = true; setTimeout(go, 40); };
+  try {
+    if (document.readyState === 'complete') { once(); return; }
+    window.addEventListener('load', once, { once: true });
+    setTimeout(once, 9000); /* load 가 오래 걸려도 9초 뒤엔 받기 시작 */
+  } catch (e) { go(); }
+};
+
 /* ===== v5.31-r1 (삼성 패드 크롬 버튼 무반응 핫픽스): 캔버스 2D 컨텍스트 안전망 =====
    실기기(안드로이드 태블릿 크롬)에서 canvas.getContext('2d')가 null을 돌려주는 경우가 있다
    (GPU 프로세스 재시작·캔버스 메모리 압박·저사양 기기의 컨텍스트 제한). 이 게임은 시작하자마자
@@ -382,6 +398,41 @@ window.__jwRainbowGrad = function (ctx, nameW) {
 
       function ditherGrad(ctx, x, y, w, h, palette) {
         const segs = palette.length - 1;
+        /* v5.64 PERF(로딩): 픽셀마다 fillStyle+fillRect 하던 것을 ImageData 한 번에 쓰기로 바꿈.
+           (32×32 8장 + 180×240 6장 등 부팅 때 26만 픽셀 = 0.13s를 잡아먹던 구간)
+           좌표·베이어 임계값·색 계산은 기존과 한 글자도 다르지 않게 유지 → 결과 픽셀 동일. */
+        try {
+          if (w > 0 && h > 0 && x >= 0 && y >= 0) {
+            const img = ctx.getImageData(x, y, w, h);
+            const d = img.data;
+            const toRGB = function (col) {
+              const s = String(col).trim();
+              if (s.charAt(0) === '#') {
+                if (s.length === 7) return [parseInt(s.slice(1, 3), 16), parseInt(s.slice(3, 5), 16), parseInt(s.slice(5, 7), 16)];
+                if (s.length === 4) return [parseInt(s.charAt(1) + s.charAt(1), 16), parseInt(s.charAt(2) + s.charAt(2), 16), parseInt(s.charAt(3) + s.charAt(3), 16)];
+              }
+              const m = s.match(/[0-9.]+/g) || ['0', '0', '0'];
+              return [Math.round(Number(m[0])), Math.round(Number(m[1])), Math.round(Number(m[2]))];
+            };
+            const rgb = palette.map(toRGB);
+            let o = 0;
+            for (let py = 0; py < h; py++) {
+              const t = (py / Math.max(1, h - 1)) * segs;
+              const idx = Math.min(segs - 1, t | 0);
+              const thresh = ((t - idx) * 16) | 0;
+              const cA = rgb[idx];
+              const cB = rgb[idx + 1];
+              const bRow = BAYER4[py & 3];
+              for (let pxX = 0; pxX < w; pxX++) {
+                const c = bRow[pxX & 3] < thresh ? cB : cA;
+                d[o] = c[0]; d[o + 1] = c[1]; d[o + 2] = c[2]; d[o + 3] = 255;
+                o += 4;
+              }
+            }
+            ctx.putImageData(img, x, y);
+            return;
+          }
+        } catch (e) { /* 실패하면 아래 원래 방식으로 */ }
         for (let py = 0; py < h; py++) {
           const t = (py / Math.max(1, h - 1)) * segs;
           const idx = Math.min(segs - 1, t | 0);
@@ -19052,7 +19103,7 @@ extends CanvasLayer
 
   /* ---------- 좀비 스프라이트 (assets/zombie.png, 160×160 RGBA) ---------- */
   const ZIMG = (function () {
-    try { const im = new Image(); im.src = 'assets/zombie.png'; return im; } catch (e) { return null; }
+    try { const im = new Image(); window.__jwDeferSrc(im, 'assets/zombie.png'); return im; } catch (e) { return null; }
   })();
   V.zombieImg = ZIMG;
   V.zombState = function () { return { zombs: M.zombs, infected: M.infected, count: M.zombs.length }; };
@@ -25739,12 +25790,30 @@ extends CanvasLayer
       if (k >= 1) { clearInterval(iv); finish(); }
     }, 50);
   }
+  /* v5.64 PERF(로딩): 타이틀 로비 BGM(audio/bgm-lobby.mp3, 2.94MB)을 load 이벤트 전에 미리 받지 않는다.
+     부팅 때 bgmSync 가 곧바로 preload='auto' 로 바꿔 3MB 가량을 받느라 load 가 그만큼 늦어졌다.
+     load 가 끝나면 같은 경로(preload='auto' → play)로 그대로 이어서 재생한다. */
+  var __jwBgmReady = false;
+  (function () {
+    var on = function () {
+      if (__jwBgmReady) return; __jwBgmReady = true;
+      setTimeout(function () { try { bgmSync(); } catch (e) {} }, 30);
+    };
+    try {
+      if (doc.readyState === 'complete') on();
+      else {
+        root.addEventListener('load', on, { once: true });
+        setTimeout(on, 9000); /* load 가 오래 걸려도 9초 뒤엔 BGM 재개 */
+      }
+    } catch (e) { on(); }
+  })();
   function bgmSync() {
     bgmInit();
     if (!BGM.main) return;
     /* 화면이 숨겨져 있으면 전부 멈추고, 다시 보이면 visibilitychange 에서 알맞은 곡을 재개
        v5.15: __pageGone(pagehide/숨김)도 같은 처리 — 900ms 타이머가 doc.hidden=false만 보고 다시 틀어버리는 걸 막는다 */
     if (doc.hidden || __pageGone) { bgmPauseAll(); return; }
+    if (!__jwBgmReady) { bgmPauseAll(); return; }
     var q = V.QOL || {};
     var want = q.bgm === false ? 0 : Math.max(0, Math.min(1, Number(q.bgmVol == null ? 0.32 : q.bgmVol)));
     var g = J() && J().game;
@@ -26298,7 +26367,7 @@ extends CanvasLayer
   const BOSSIMG = (function () {
     try {
       const im = new Image();
-      im.src = 'assets/boss-king.png';
+      window.__jwDeferSrc(im, 'assets/boss-king.png');
       return im;
     } catch (e) { return null; }
   })();
@@ -26307,7 +26376,7 @@ extends CanvasLayer
   function bossFileImg(src) {
     try {
       const im = new Image();
-      im.src = src;
+      window.__jwDeferSrc(im, src);
       return im;
     } catch (e) { return null; }
   }
