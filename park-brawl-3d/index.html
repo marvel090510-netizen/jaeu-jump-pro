@@ -54,6 +54,15 @@ body.playing #worldLayer{display:block}
 .dmg.heal{color:#8dffb0;font-size:20px;text-shadow:0 2px 0 #0c4a22,0 0 8px rgba(0,0,0,.55)}
 #crownEl{position:absolute;left:0;top:0;font-size:26px;line-height:1;will-change:transform;filter:drop-shadow(0 2px 2px rgba(0,0,0,.55));display:none}
 
+/* ================= 전투 가독성 (피격 방향 아크 · 저체력 비네트) ================= */
+#hitFx{position:fixed;inset:0;z-index:16;pointer-events:none;overflow:hidden;display:none}
+body.playing #hitFx{display:block}
+#lowHpVig{position:absolute;inset:0;opacity:0;background:radial-gradient(ellipse at 50% 55%,rgba(255,0,0,0) 36%,rgba(255,46,32,.34) 68%,rgba(160,0,0,.78) 100%);will-change:opacity}
+#hitEdge{position:absolute;inset:0;opacity:0;background:radial-gradient(ellipse at 50% 50%,rgba(255,255,255,0) 54%,rgba(255,52,36,.6) 100%);will-change:opacity}
+.dirArc{position:absolute;left:50%;top:50%;width:min(56vmin,380px);height:min(56vmin,380px);border-radius:50%;border:15px solid transparent;border-top-color:#ff3f2c;opacity:0;transform:translate(-50%,-50%) rotate(0deg);filter:drop-shadow(0 0 10px rgba(255,60,36,.95)) drop-shadow(0 0 3px rgba(255,255,255,.8));will-change:transform,opacity;display:none}
+.dirArc::after{content:"";position:absolute;inset:1px;border-radius:50%;border:5px solid transparent;border-top-color:#fff6e2}
+.dirArc::before{content:"";position:absolute;left:50%;top:-16px;width:0;height:0;border-left:15px solid transparent;border-right:15px solid transparent;border-bottom:20px solid #ff3f2c;transform:translate(-50%,-100%);filter:drop-shadow(0 0 6px rgba(255,60,36,.95))}
+
 /* ================= HUD ================= */
 #hud{position:fixed;inset:0;z-index:20;pointer-events:none;opacity:0;visibility:hidden;transition:opacity .25s}
 #hud.show{opacity:1;visibility:visible}
@@ -98,7 +107,7 @@ body.playing #worldLayer{display:block}
 .pcHp span{position:absolute;inset:0;display:grid;place-items:center;font-size:10.5px;font-weight:800;color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.9);font-variant-numeric:tabular-nums}
 
 #topRight{position:absolute;top:calc(8px + env(safe-area-inset-top,0px));right:calc(8px + env(safe-area-inset-right,0px));display:flex;gap:6px}
-.roundBtn{width:42px;height:42px;border-radius:50%;border:none;background:rgba(26,22,40,.6);color:#fff;font-size:18px;line-height:1;cursor:pointer;
+.roundBtn{width:44px;height:44px;border-radius:50%;border:none;background:rgba(26,22,40,.6);color:#fff;font-size:18px;line-height:1;cursor:pointer;
   box-shadow:inset 0 0 0 2px rgba(255,255,255,.3),0 3px 0 rgba(0,0,0,.25);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);display:grid;place-items:center}
 .roundBtn:active{transform:scale(.92)}
 
@@ -116,6 +125,9 @@ body.playing #worldLayer{display:block}
 #ultBtn.ready{animation:ultPulse .55s infinite alternate}
 #ultBtn.ready .ultFace{background:radial-gradient(circle at 35% 28%,#fffbd0,#ffe14a 55%,#ff9f1a)}
 @keyframes ultPulse{from{transform:scale(1)}to{transform:scale(1.08)}}
+#ultBtn.ready::before{content:"";position:absolute;inset:-7px;border-radius:50%;border:3px solid rgba(255,242,130,.95);box-shadow:0 0 18px rgba(255,220,80,.95),inset 0 0 10px rgba(255,255,200,.55);animation:ultRing .7s infinite ease-out;pointer-events:none}
+@keyframes ultRing{0%{transform:scale(.86);opacity:.95}100%{transform:scale(1.2);opacity:0}}
+#ultBtn.ready em{color:#6a1400;font-weight:800}
 
 .joy{position:absolute;width:118px;height:118px;border-radius:50%;display:none;touch-action:none;pointer-events:auto;
   background:radial-gradient(circle at 50% 45%,rgba(255,255,255,.18),rgba(255,255,255,.05) 60%,rgba(0,0,0,.14));box-shadow:inset 0 0 0 2.5px rgba(255,255,255,.45),0 4px 14px rgba(0,0,0,.22)}
@@ -151,7 +163,7 @@ body.mobile #clock{width:46px;height:46px;margin:0 2px}
 body.mobile #clockTxt{font-size:16px}
 body.mobile #clockSub{font-size:7.5px}
 body.mobile #clock.cd #clockTxt{font-size:20px}
-body.mobile .roundBtn{width:38px;height:38px;font-size:16px}
+body.mobile .roundBtn{width:44px;height:44px;font-size:17px}
 body.mobile #ammoBar{bottom:calc(8px + env(safe-area-inset-bottom,0px));padding:4px 5px;gap:4px}
 body.mobile #ammoBar i{width:28px;height:10px}
 body.mobile #ultBtn{right:calc(146px + env(safe-area-inset-right,0px));bottom:calc(24px + env(safe-area-inset-bottom,0px));width:68px;height:68px}
@@ -187,8 +199,23 @@ body.mobile #respawnTip{top:38%;font-size:16px}
 .hcSkill i{font-style:normal;flex:0 0 auto;font-size:8.5px;font-weight:800;padding:1px 4px;border-radius:5px;background:var(--c);color:#fff}
 .hcSkill.u i{background:linear-gradient(90deg,#ffb300,#ff7a1a);color:#3a1a00}
 .hcSkill span{font-family:"Pretendard","Jua",sans-serif;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hcard:active{transform:scale(.96)}
+/* 선택 영웅 스탯 바 (로비 가독성) */
+#heroFocus{display:flex;align-items:center;gap:10px;padding:4px 13px;border-radius:999px;max-width:calc(100vw - 18px);margin-top:2px;
+  background:rgba(24,18,38,.66);box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.28),0 4px 12px rgba(30,10,0,.3);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+.hfId{display:flex;align-items:baseline;gap:5px;white-space:nowrap}
+.hfId b{font-family:"Jua";font-weight:400;font-size:15px;line-height:1;color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.55)}
+.hfId i{font-style:normal;font-size:9.5px;font-weight:800;color:#2a1a08;background:#ffd24a;padding:1px 6px;border-radius:8px}
+.hfStat{display:flex;align-items:center;gap:4px;white-space:nowrap}
+.hfStat span{font-family:"Pretendard","Jua",sans-serif;font-size:10.5px;font-weight:700;color:#ece6f7;text-shadow:0 1px 2px rgba(0,0,0,.6)}
+.hfBar{width:58px;height:8px;border-radius:5px;background:rgba(0,0,0,.5);box-shadow:inset 0 0 0 1.4px rgba(255,255,255,.42);overflow:hidden}
+.hfBar i{display:block;height:100%;width:0%;border-radius:5px;transition:width .28s cubic-bezier(.2,.8,.3,1)}
+#hfHp{background:linear-gradient(90deg,#38d670,#9dffb6)}
+#hfPow{background:linear-gradient(90deg,#ff7a2a,#ffd24a)}
+#hfSpd{background:linear-gradient(90deg,#2f9cff,#8fe6ff)}
+#hfRng{background:linear-gradient(90deg,#9b6bff,#e0c8ff)}
 .tFoot{position:absolute;left:0;right:0;bottom:calc(8px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;align-items:center;gap:6px}
-#startBtn{font-family:"Jua";font-size:clamp(19px,3.3vh,26px);padding:9px 44px;border-radius:999px;border:none;cursor:pointer;color:#3a1c00;
+#startBtn{font-family:"Jua";font-size:clamp(19px,3.3vh,26px);min-height:44px;padding:9px 44px;border-radius:999px;border:none;cursor:pointer;color:#3a1c00;
   background:linear-gradient(180deg,#fff08a,#ffc62e 55%,#ff9a1a);box-shadow:inset 0 2px 0 rgba(255,255,255,.8),0 5px 0 #b05a0a,0 10px 20px rgba(40,10,0,.45);
   transition:transform .1s,box-shadow .1s;display:flex;align-items:center;gap:8px}
 #startBtn:active{transform:translateY(4px);box-shadow:inset 0 2px 0 rgba(255,255,255,.8),0 1px 0 #b05a0a}
@@ -207,7 +234,7 @@ body.mobile #respawnTip{top:38%;font-size:16px}
 .rStat b{display:block;font-family:"BlackHan","Jua";font-weight:400;font-size:22px;color:#fff;line-height:1.15}
 .rStat span{font-size:11px;color:#cfc8e2;font-weight:700}
 .rBtns{display:flex;gap:10px;justify-content:center;margin-top:14px}
-.rBtn{font-family:"Jua";font-size:17px;padding:9px 24px;border-radius:999px;border:none;cursor:pointer;color:#3a1c00;background:linear-gradient(180deg,#fff08a,#ffc62e 60%,#ff9a1a);box-shadow:0 4px 0 #b05a0a}
+.rBtn{font-family:"Jua";font-size:17px;min-height:44px;padding:9px 24px;border-radius:999px;border:none;cursor:pointer;color:#3a1c00;background:linear-gradient(180deg,#fff08a,#ffc62e 60%,#ff9a1a);box-shadow:0 4px 0 #b05a0a}
 .rBtn.alt{background:linear-gradient(180deg,#e9ecff,#aab5e6 60%,#8996d0);color:#1e2440;box-shadow:0 4px 0 #4a548a}
 .rBtn:active{transform:translateY(3px)}
 
@@ -218,7 +245,7 @@ body.mobile #respawnTip{top:38%;font-size:16px}
 @media (max-height:480px){
   .tKicker{font-size:9.5px;padding:2px 9px}
   .tLogo{font-size:clamp(25px,10vh,44px)}
-  #heroCards{bottom:calc(56px + env(safe-area-inset-bottom,0px));width:min(100% - 14px,600px);gap:4px 5px}
+  #heroCards{bottom:calc(72px + env(safe-area-inset-bottom,0px));width:min(100% - 14px,600px);gap:4px 5px}
   .hcard{padding:3px 6px 4px;border-radius:11px}
   .hcard.on{transform:scale(1.03)}
   .hcard .hcAv{width:24px;height:24px;font-size:14px;margin-bottom:1px;box-shadow:inset 0 0 0 2px rgba(255,255,255,.72)}
@@ -233,20 +260,55 @@ body.mobile #respawnTip{top:38%;font-size:16px}
   .tHead{top:calc(4px + env(safe-area-inset-top,0px));gap:1px}
   #startBtn{padding:5px 28px;font-size:17px}
   .tHow{font-size:9.5px}
+  #heroFocus{gap:6px;padding:2px 9px;margin-top:0}
+  .hfId b{font-size:12px}
+  .hfId i{font-size:8px;padding:.5px 4px}
+  .hfStat span{font-size:8px}
+  .hfBar{width:38px;height:5.5px}
 }
 @media (max-height:390px){
-  #heroCards{bottom:calc(50px + env(safe-area-inset-bottom,0px))}
+  #heroCards{bottom:calc(70px + env(safe-area-inset-bottom,0px))}
   .tLogo{font-size:clamp(23px,10vh,38px)}
   #startBtn{padding:4px 26px;font-size:16px}
   .hcard{padding:2px 5px 3px}
   .hcard .hcAv{width:21px;height:21px;font-size:12px}
   .hcHead b{font-size:12px}
   .hcSkill{font-size:8px;margin-top:1px}
+  #heroFocus{gap:5px;padding:2px 7px}
+  .hfBar{width:32px;height:5px}
+  .hfStat span{font-size:7.5px}
+}
+/* 좁은 화면(390×844 세로 등): 로비 카드·스탯바·HUD 겹침 방지 */
+@media (max-width:560px){
+  #heroFocus{gap:6px;padding:4px 9px;border-radius:16px;flex-wrap:wrap;justify-content:center}
+  .hfId b{font-size:14px}
+  .hfBar{width:40px;height:7px}
+  .hfStat span{font-size:10px}
+  .hcard{padding:5px 6px 6px;border-radius:13px}
+  .hcard .hcAv{width:34px;height:34px;font-size:19px}
+  .hcHead b{font-size:15px}
+  .hcTag{font-size:9px}
+  .hcSkill{font-size:9px}
+  body.mobile #playerCard{top:calc(62px + env(safe-area-inset-top,0px))}
+  body.mobile #topRight{top:calc(62px + env(safe-area-inset-top,0px))}
+  body.mobile #ammoBar{bottom:calc(144px + env(safe-area-inset-bottom,0px))}
+  body.mobile #killToast{bottom:calc(184px + env(safe-area-inset-bottom,0px))}
+  .tKicker{font-size:10px;padding:2px 10px}
+  .tLogo{font-size:clamp(30px,7vh,50px);white-space:nowrap;gap:.06em}
 }
 </style>
 </head>
 <body>
 <canvas id="gl"></canvas>
+
+<!-- 전투 가독성: 피격 방향 아크 · 저체력 비네트 · 피격 엣지 틴트 -->
+<div id="hitFx">
+  <div id="lowHpVig"></div>
+  <div id="hitEdge"></div>
+  <div class="dirArc"></div>
+  <div class="dirArc"></div>
+  <div class="dirArc"></div>
+</div>
 
 <!-- 3D 위에 뜨는 체력바 · 데미지 숫자 -->
 <div id="worldLayer">
@@ -293,6 +355,13 @@ body.mobile #respawnTip{top:38%;font-size:16px}
   <div class="tHead">
     <div class="tKicker">3v3 젬 그랩 · 3D 아레나 프로토타입</div>
     <h1 class="tLogo">파크 브롤 <span>3D</span><b>⚡</b></h1>
+    <div id="heroFocus" role="status" aria-live="polite">
+      <div class="hfId"><b id="hfName">브릭</b><i id="hfRole">탱커</i></div>
+      <div class="hfStat"><span>체력</span><div class="hfBar"><i id="hfHp"></i></div></div>
+      <div class="hfStat"><span>화력</span><div class="hfBar"><i id="hfPow"></i></div></div>
+      <div class="hfStat"><span>이동</span><div class="hfBar"><i id="hfSpd"></i></div></div>
+      <div class="hfStat"><span>사거리</span><div class="hfBar"><i id="hfRng"></i></div></div>
+    </div>
   </div>
   <div id="heroCards"></div>
   <div class="tFoot">

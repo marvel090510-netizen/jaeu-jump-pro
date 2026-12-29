@@ -179,7 +179,7 @@ body[data-screen="lobby"] #cv { pointer-events: none; }
 .kf.me { border-color: var(--yellow); }
 
 .hud-btns { position: absolute; top: calc(8px + env(safe-area-inset-top)); right: calc(10px + env(safe-area-inset-right)); display: flex; gap: 7px; }
-.hud-btn { width: 42px; height: 42px; background: rgba(20, 26, 40, .82); }
+.hud-btn { width: 44px; height: 44px; background: rgba(20, 26, 40, .82); }
 
 /* ================= 모바일 쌍스틱 ================= */
 #sticks { display: none; }
@@ -314,7 +314,7 @@ body.touch .hint { display: none; }
   .hcard .hname { font-size: 11.5px; }
   .hcard .hrole { font-size: 9px; padding: 0 5px 1px; border-width: 1.2px; }
   .hcard.sel::after { width: 14px; height: 14px; font-size: 9px; line-height: 10px; }
-  .lobby-mute { top: calc(6px + env(safe-area-inset-top)); right: calc(8px + env(safe-area-inset-right)); width: 38px; height: 38px; border-width: 2.5px; }
+  .lobby-mute { top: calc(6px + env(safe-area-inset-top)); right: calc(8px + env(safe-area-inset-right)); width: 44px; height: 44px; border-width: 2.5px; }
 
   #hudTop { padding: 2px 8px; gap: 6px; border-width: 2.5px; border-radius: 13px; top: calc(4px + env(safe-area-inset-top)); }
   .tav { width: 24px; height: 24px; border-width: 2px; }
@@ -328,8 +328,8 @@ body.touch .hint { display: none; }
   #cdNum { font-size: 42px; text-shadow: 3px 0 var(--ink), -3px 0 var(--ink), 0 3px var(--ink), 0 -3px var(--ink), 3px 3px var(--ink), -3px -3px var(--ink), 3px -3px var(--ink), -3px 3px var(--ink), 0 6px 0 rgba(0, 0, 0, .35); }
   #cdBar { width: 110px; height: 7px; }
   .hud-btns { gap: 5px; top: calc(5px + env(safe-area-inset-top)); right: calc(6px + env(safe-area-inset-right)); }
-  .hud-btn { width: 36px; height: 36px; border-width: 2.5px; border-radius: 11px; }
-  .hud-btn svg { width: 19px; height: 19px; }
+  .hud-btn { width: 44px; height: 44px; border-width: 2.5px; border-radius: 11px; }
+  .hud-btn svg { width: 21px; height: 21px; }
   .kf { font-size: 11px; padding: 2px 7px; }
   #killfeed { top: calc(48px + env(safe-area-inset-top)); left: calc(8px + env(safe-area-inset-left)); }
   .panel { padding: 14px 16px 14px; border-radius: 20px; }
@@ -346,7 +346,8 @@ body.touch .hint { display: none; }
   .stick { width: 118px; height: 118px; }
   .sbase { width: 108px; height: 108px; }
   .sknob { width: 48px; height: 48px; }
-  .ult-btn { width: 70px; height: 70px; right: calc(140px + env(safe-area-inset-right)); bottom: calc(20px + env(safe-area-inset-bottom)); }
+  .ult-btn { width: 70px; height: 70px; right: calc(140px + env(safe-area-inset-right)); bottom: calc(28px + env(safe-area-inset-bottom)); }
+  .ult-txt { bottom: -15px; font-size: 10.5px; }
   .ult-inner { width: 40px; height: 40px; }
   .ult-inner svg { width: 22px; height: 22px; }
   .hcard { min-height: 74px; }
@@ -418,4 +419,123 @@ body.touch #cv { cursor: default; }
 @media (max-height: 400px) {
   .hero-full { height: 95%; }
   .hcard .hface-wrap { max-height: 42px; }
+}
+
+/* ================= 5일차: 궁극기 충전 링 가독성 · 완충 글로우 ================= */
+#ultProg { stroke-width: 10; filter: drop-shadow(0 0 3px rgba(255, 225, 74, .9)); transition: stroke-dashoffset .1s linear; }
+.ult-ring circle:first-child { stroke: rgba(8, 12, 22, .72); stroke-width: 11; }
+.ult-btn.ready::before {
+  content: ""; position: absolute; inset: -11px; border-radius: 50%;
+  border: 3px solid rgba(255, 225, 74, .95); pointer-events: none;
+  animation: ultHalo .85s ease-out infinite;
+}
+@keyframes ultHalo { 0% { transform: scale(.86); opacity: .95; } 100% { transform: scale(1.24); opacity: 0; } }
+.ult-btn.ready .ult-inner { box-shadow: 0 0 14px rgba(255, 225, 74, .95), inset 0 0 6px rgba(255, 255, 255, .6); }
+.ult-btn.ready .ult-txt { font-family: "PBTitle", sans-serif; font-size: 12.5px; letter-spacing: .3px; }
+
+/* ================= 5일차: 콤보 / 궁극기 토스트 ================= */
+#toast {
+  position: absolute; left: 50%; top: 24%; transform: translate(-50%, -10px) scale(.62); opacity: 0;
+  display: flex; flex-direction: column; align-items: center; gap: 1px; text-align: center;
+  pointer-events: none; white-space: nowrap; z-index: 30;
+  transition: opacity .14s ease-out, transform .2s cubic-bezier(.2, 1.7, .4, 1);
+}
+#toast.show { opacity: 1; transform: translate(-50%, 0) scale(1); }
+#toast .ts-main {
+  font-family: "PBTitle", sans-serif; font-size: 44px; line-height: 1.05; letter-spacing: 1.5px; color: #ffffff;
+  text-shadow: 3px 0 var(--ink), -3px 0 var(--ink), 0 3px var(--ink), 0 -3px var(--ink), 3px 3px var(--ink), -3px -3px var(--ink), 3px -3px var(--ink), -3px 3px var(--ink), 0 6px 0 rgba(0, 0, 0, .38);
+}
+#toast.combo .ts-main { color: #ffffff; }
+#toast.combo.hot .ts-main { color: var(--orange); font-size: 50px; }
+#toast.ult .ts-main { color: var(--yellow); font-size: 28px; letter-spacing: 1px; }
+#toast .ts-sub {
+  font-family: "PBUI", "Jua", sans-serif; font-size: 15px; color: #ffffff;
+  text-shadow: 0 2px 0 rgba(8, 12, 20, .9), 1px 1px 0 rgba(8, 12, 20, .75), -1px 1px 0 rgba(8, 12, 20, .75);
+}
+#toast.ult .ts-sub { font-size: 12px; color: #cfe0ff; }
+
+/* ================= 5일차: 결과 카드 (점수 · MVP · 즉시 재시작 안내) ================= */
+@keyframes resPanelIn { 0% { transform: scale(.9) translateY(14px); opacity: 0; } 100% { transform: none; opacity: 1; } }
+.result-panel { animation: resPanelIn .26s cubic-bezier(.2, 1.35, .4, 1); }
+.res-score { position: relative; display: flex; align-items: baseline; justify-content: center; gap: 8px; margin-top: 8px; font-family: "PBTitle", sans-serif; line-height: 1; }
+.res-score b { font-size: 46px; text-shadow: 0 3px 0 var(--ink), 2px 0 var(--ink), -2px 0 var(--ink), 0 -2px var(--ink), 2px 2px 0 var(--ink), -2px -2px 0 var(--ink), 2px -2px 0 var(--ink), -2px 2px 0 var(--ink); }
+.res-score b.b { color: var(--blue); }
+.res-score b.r { color: var(--red); }
+.res-score .vs { font-size: 26px; color: #9fb0cc; }
+.res-score i { font-style: normal; font-family: "PBUI", "Jua", sans-serif; font-size: 13px; color: #ffe9a0; margin-left: 4px; align-self: center; }
+.res-mvp {
+  position: relative; display: flex; align-items: center; gap: 9px; margin-top: 13px; padding: 8px 10px 7px 8px; text-align: left;
+  border-radius: 14px; border: 2.5px solid var(--ink);
+  background: linear-gradient(100deg, rgba(255, 225, 74, .22), rgba(255, 225, 74, .05) 62%, rgba(255, 255, 255, .06));
+  box-shadow: 0 3px 0 rgba(8, 12, 20, .45);
+}
+.res-mvp .mvp-tag {
+  position: absolute; top: -10px; left: 10px; font-family: "PBNum", monospace; font-size: 10.5px; line-height: 1.3;
+  padding: 1px 8px 2px; border-radius: 999px; background: var(--yellow); color: var(--ink); border: 2px solid var(--ink);
+}
+.res-mvp .mvp-face { width: 44px; height: 44px; flex: none; border-radius: 11px; overflow: hidden; border: 2px solid var(--ink); }
+.res-mvp .mvp-face img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 24%; display: block; pointer-events: none; }
+.res-mvp .mvp-info { display: flex; flex-direction: column; min-width: 0; flex: 1; line-height: 1.28; }
+.res-mvp .mvp-info b { font-family: "PBTitle", sans-serif; font-size: 21px; color: #fff; letter-spacing: .5px; white-space: nowrap; }
+.res-mvp .mvp-info b em {
+  font-style: normal; font-family: "PBUI", "Jua", sans-serif; font-size: 12px; color: var(--ink);
+  background: var(--yellow); border-radius: 999px; padding: 0 6px 1px; margin-left: 3px; vertical-align: middle;
+  text-shadow: none; border: 1.5px solid var(--ink);
+}
+.res-mvp .mvp-info span { font-size: 12px; color: #d6deef; font-family: "PBNum", monospace; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.res-mvp .mvp-star { font-size: 22px; color: var(--yellow); text-shadow: 0 2px 0 var(--ink); flex: none; }
+.res-hint { position: relative; margin-top: 8px; font-size: 11.5px; color: #93a3bf; }
+
+@media (max-height: 520px), (max-width: 960px) {
+  #toast { top: 34%; }
+  #toast .ts-main { font-size: 34px; }
+  #toast.combo.hot .ts-main { font-size: 38px; }
+  #toast.ult .ts-main { font-size: 22px; }
+}
+
+/* ================= 5일차: 세로형 폰 (390×844) 레이아웃 ================= */
+@media (max-width: 600px) {
+  /* 로비: 1열 세로 흐름 (좌측 정보 → 캐릭터 전시 → 브롤러 선택) */
+  #lobby {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    gap: 8px;
+    padding: calc(10px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left));
+  }
+  .lobby-left { justify-content: flex-start; gap: 6px; }
+  .logo { height: 36px; transform: rotate(-2deg) scale(.8); }
+  #heroSlot { min-height: 0; height: 100%; overflow: hidden; }
+  .hero-stage { padding-bottom: 0; }
+  .hero-full { height: 100%; max-height: 30vh; }
+  .hero-spot, .hero-rays { top: 50%; }
+  .hero-shadow { bottom: 0; }
+  .hero-ring { bottom: 1%; }
+  .lobby-right { justify-content: flex-end; gap: 6px; }
+  .lobby-mute { width: 44px; height: 44px; }
+  .lobby-tag { display: none; }
+  #playBtn { height: 52px; font-size: 28px; }
+  .hint { display: none; }
+  .hero-grid { gap: 5px; }
+  .hcard { min-height: 78px; }
+
+  /* 인게임 HUD: 윗줄에 킬피드(좌)·버튼(우), 그 아래 중앙에 점수판 */
+  #hudTop { top: calc(62px + env(safe-area-inset-top)); transform: translateX(-50%) scale(.86); transform-origin: top center; }
+  #killfeed { top: calc(6px + env(safe-area-inset-top)); left: calc(8px + env(safe-area-inset-left)); max-width: calc(100vw - 170px); }
+  #killfeed .kf:nth-last-child(n+3) { display: none; }
+  .hud-btns { top: calc(6px + env(safe-area-inset-top)); right: calc(8px + env(safe-area-inset-right)); gap: 5px; }
+  #cdBanner { top: calc(104px + env(safe-area-inset-top)); }
+  #cdNum { font-size: 44px; }
+  #toast { top: calc(200px + env(safe-area-inset-top)); }
+  #toast .ts-main { font-size: 34px; }
+  #toast.combo.hot .ts-main { font-size: 38px; }
+  #toast.ult .ts-main { font-size: 23px; }
+  .ult-btn { bottom: calc(34px + env(safe-area-inset-bottom)); }
+  .ult-txt { bottom: -15px; font-size: 11.5px; }
+  .result-panel { padding: 16px 14px 14px; }
+  .res-score b { font-size: 40px; }
+  #resTitle { font-size: 58px; }
+  .res-mvp .mvp-info b { font-size: 19px; }
+  .res-mvp .mvp-info span { font-size: 11px; }
+  .big-btn { min-height: 50px; font-size: 21px; }
+  .big-btn.ghost { font-size: 16px; }
 }

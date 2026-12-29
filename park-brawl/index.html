@@ -85,6 +85,8 @@
 
     <div id="killfeed"></div>
 
+    <div id="toast" class="toast" aria-live="polite"><span class="ts-main" id="toastMain"></span><span class="ts-sub" id="toastSub"></span></div>
+
     <div class="hud-btns">
       <button id="btnMute" class="hud-btn" type="button" aria-label="소리"></button>
       <button id="btnPause" class="hud-btn" type="button" aria-label="일시정지">
@@ -113,7 +115,7 @@
           <circle id="ultProg" cx="50" cy="50" r="44" fill="none" stroke="#ffe14a" stroke-width="8" stroke-linecap="round" stroke-dasharray="276.46" stroke-dashoffset="276.46" transform="rotate(-90 50 50)"/>
         </svg>
         <div class="ult-inner"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 L4 14 h6 l-1 8 9-12 h-6 z" fill="#1E2430"/></svg></div>
-        <span class="ult-txt">궁극기</span>
+        <span class="ult-txt" id="ultTxt">궁극기</span>
       </div>
       <div id="stickR" class="stick" aria-label="조준 발사 조이스틱">
         <div class="sbase aim">
@@ -147,7 +149,10 @@
       <div id="resBadge">승리</div>
       <div id="resTitle">승리!</div>
       <div id="resSub">젬 그랩 · 3 vs 3</div>
+      <div id="resScore" class="res-score"></div>
+      <div id="resMvp" class="res-mvp"></div>
       <div class="res-stats" id="resStats"></div>
+      <div class="res-hint" id="resHint">Enter ↵ · R 로 바로 다시 시작</div>
       <div class="panel-btns row">
         <button id="btnAgain" class="big-btn primary" type="button">다시 하기</button>
         <button id="btnChange" class="big-btn ghost" type="button">캐릭터 변경</button>
