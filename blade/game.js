@@ -457,62 +457,121 @@ const HOTPETAL_CAP = 18;
 const TRAIL_PTS = 16;
 const COMBO_TIME = 2.5;
 const MISS_LIMIT = 3;
+/* ───────────────────────────── themes · medals · meta progress ───────────────────────────── */
+const THEMES = [
+  { id:'sakura', name:'아침 벚꽃 도장', short:'아침 벚꽃', mark:'벚', accent:'#d62465', accent2:'#ef5a8c', swatch:['#ffe0e8','#ff8fb1'], tc:'#fff3df' },
+  { id:'maple',  name:'석양 단풍 도장', short:'석양 단풍', mark:'단', accent:'#c2401a', accent2:'#e06a34', swatch:['#ffb347','#d9442b'], tc:'#6b2e30' },
+  { id:'bamboo', name:'월광 대나무 도장', short:'월광 대나무', mark:'대', accent:'#126e5c', accent2:'#1f9a80', swatch:['#1f6a72','#bfe9ff'], tc:'#131c3c' }
+];
+const MEDALS = [
+  { id:'first_parry', name:'첫 패링',    short:'첫 패링', desc:'패링 성공',            mark:'패', col:'#3f8fe8' },
+  { id:'combo25',     name:'25콤보',     short:'25콤보', desc:'한 판 25콤보',         mark:'25', col:'#e8683a' },
+  { id:'combo50',     name:'50콤보',     short:'50콤보', desc:'한 판 50콤보',         mark:'50', col:'#d43d7a' },
+  { id:'crit10',      name:'크리티컬 10', short:'크리 10', desc:'한 판 크리티컬 10회',  mark:'크', col:'#d99a12' },
+  { id:'fever2',      name:'피버 2회',   short:'피버 2',  desc:'한 판 피버 2회',       mark:'피', col:'#c8489a' },
+  { id:'themes3',     name:'3테마 정복', short:'3테마',   desc:'세 테마 모두 플레이',  mark:'3',  col:'#1f9a7a' }
+];
+const FSLASH_NEED = 5;            // slices during FEVER that fill the iai gauge
+const PARRY_CHAIN_WINDOW = 14;    // seconds to land another parry and raise the chain
+const PARRY_COUNTER_DUR = 5;      // seconds the 역공 multiplier stays on score
+let themeIdx = 0;
+const meta = { maxCombo: 0, played: {}, medals: {} };
+function loadMeta(){
+  best = parseInt(readStr('blade_best') || '0', 10) || 0;
+  meta.maxCombo = parseInt(readStr('blade_maxcombo') || '0', 10) || 0;
+  for(const m of MEDALS) meta.medals[m.id] = readStr('blade_medal_' + m.id) === '1';
+  for(const t of THEMES) meta.played[t.id] = readStr('blade_theme_' + t.id) === '1';
+  const tid = readStr('blade_theme');
+  let ti = 0;
+  for(let i=0;i<THEMES.length;i++) if(THEMES[i].id === tid) ti = i;
+  themeIdx = ti;
+}
+function medalCount(){ let n = 0; for(const m of MEDALS) if(meta.medals[m.id]) n++; return n; }
+function nextMedal(){ for(const m of MEDALS) if(!meta.medals[m.id]) return m; return null; }
+function saveMedal(id){ if(meta.medals[id]) return false; meta.medals[id] = true; writeStr('blade_medal_' + id, '1'); return true; }
+function fmtMul(v){ const r = Math.round(v * 10) / 10; return r % 1 === 0 ? r.toFixed(1) : String(r); }
+function awardMedal(id){
+  if(!G) return;
+  if(!saveMedal(id)) return;
+  const m = MEDALS.find(x => x.id === id); if(!m) return;
+  G.medals.push(id);
+  sfx('item', 0.85);
+  addEdge('gold', 0.3);
+  addPopup('메달 획득! ' + m.name, W / 2, safeT + 122, '#ffe27a', 1, true);
+  addRing(W / 2, safeT + 122, 14, 96, 0.5, '#ffe27a', 5);
+}
+function markThemePlayed(){
+  const t = THEMES[themeIdx]; if(!t) return;
+  if(!meta.played[t.id]){ meta.played[t.id] = true; writeStr('blade_theme_' + t.id, '1'); }
+  let all = true; for(const th of THEMES) if(!meta.played[th.id]) all = false;
+  if(all) awardMedal('themes3');
+}
+function addCrit(){
+  if(!G) return;
+  if(G.crits == null) G.crits = 0;
+  G.crits++;
+  if(G.crits >= 10) awardMedal('crit10');
+}
+function syncThemeChrome(){
+  try{ const m = document.querySelector('meta[name="theme-color"]'); if(m) m.setAttribute('content', THEMES[themeIdx].tc); }catch(e){}
+}
+function setTheme(i, opts){
+  opts = opts || {};
+  themeIdx = ((i % THEMES.length) + THEMES.length) % THEMES.length;
+  writeStr('blade_theme', THEMES[themeIdx].id);
+  syncThemeChrome();
+  bakeBg();
+  titleHeroCanvas = null;
+  if(state === 'over') bakeOverlay('over');
+  if(!opts.silent) sfx('ui');
+}
+function curTitleSig(){ return best + '|' + themeIdx + '|' + medalCount() + '|' + meta.maxCombo + '|' + W + 'x' + H + '|' + Math.round(U); }
 let _renderMsAvg = 0, _renderMsN = 0, _renderTotal = 0, _renderPeak = 0;
 
-/* ───────────────────────────── background bake ───────────────────────────── */
-const bgImg = new Image(), feverImg = new Image();
-let bgLoaded = false, feverLoaded = false, bgCanvas = null, feverCanvas = null;
-function bakeOne(img, w, h){
-  const c = document.createElement('canvas');
-  c.width = Math.max(1, Math.round(w * DPR)); c.height = Math.max(1, Math.round(h * DPR));
-  const x = c.getContext('2d');
-  x.setTransform(DPR, 0, 0, DPR, 0, 0);
-  x.imageSmoothingEnabled = true; x.imageSmoothingQuality = 'medium';
-  const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
-  const sc = Math.max(w / iw, h / ih);
-  const dw = iw * sc, dh = ih * sc;
-  // slight upward bias so the dojo scenery sits nicely behind the HUD
-  x.drawImage(img, (w - dw) / 2, (h - dh) / 2 - dh * 0.02, dw, dh);
-  return c;
-}
-function decorateBg(c, w, h, fever){
-  const x = c.getContext('2d');
-  x.save();
-  x.setTransform(DPR, 0, 0, DPR, 0, 0);
-  const cx = w / 2, cy = h / 2;
-  // warm window light shafts (baked once — zero per-frame cost)
-  if(!fever){
-    x.globalCompositeOperation = 'screen';
-    for(let i=0;i<3;i++){
-      const ox = cx - w * 0.34 + i * w * 0.22;
-      const g = x.createLinearGradient(ox, 0, ox + w * 0.30, h * 0.92);
-      g.addColorStop(0, 'rgba(255,238,190,' + (0.10 - i * 0.018) + ')');
-      g.addColorStop(0.55, 'rgba(255,232,180,0.045)');
-      g.addColorStop(1, 'rgba(255,232,180,0)');
-      x.fillStyle = g;
-      x.beginPath();
-      x.moveTo(ox, 0); x.lineTo(ox + w * 0.085, 0); x.lineTo(ox + w * 0.36, h * 0.92); x.lineTo(ox + w * 0.22, h * 0.92);
-      x.closePath(); x.fill();
-    }
-    x.globalCompositeOperation = 'source-over';
+/* ───────────────────────────── procedural dojo themes ───────────────────────────── */
+// Every theme background is drawn procedurally on <canvas> (no static art files): shoji wall, round
+// marumado window with the theme vista, wooden floor in perspective, lanterns, cloth banners and
+// theme flourishes are baked once per resize/theme change into bgCanvas + feverCanvas; moving
+// details (petals/leaves, fireflies, bamboo sway, moon halo) are drawn live each frame.
+const THEME_ART = {
+  sakura: {
+    wallTop:'#fff6e6', wallBot:'#ffe6cf', paperA:'#fffdf6', paperB:'#ffefd8',
+    lattice:'#d29a66', frame:'#a96238', woodD:'#7a4324', woodM:'#b76e3e', woodHi:'#e0a368',
+    floorB:'#d9a56a', floorA:'#f0c98e', seam:'#b57f4a', beam:'#8a4f2c', beamHi:'#c98552',
+    vig:'40,18,44', vigA:0.30, lanternA:'#fff3df', lanternB:'#ffc2cf', lanternRib:'#e08a98', lanternGlow:'255,196,170',
+    accent:'#2fb9c9', accentD:'#1b8b99', sky:['#ffeef4','#ffd6e4','#ffe8c6'], orb:'#fff6d6', orbGlow:'255,232,160',
+    hillA:'#ffc3d4', hillB:'#f096b0', tree:'#ff9cc0', treeHi:'#ffd6e4', tree2:'#ff7fa8', branch:'#8a5638',
+    haze:'255,240,225', shaft:'255,240,200', live:'255,246,214', bam:'#0f3a44', moteCol:'#fff2c8'
+  },
+  maple: {
+    wallTop:'#7a3640', wallBot:'#55253a', paperA:'#ffe2bd', paperB:'#f7b98c',
+    lattice:'#8f4a33', frame:'#5e2c22', woodD:'#3f1e1c', woodM:'#6e3628', woodHi:'#a85a35',
+    floorB:'#8e4a30', floorA:'#c1723f', seam:'#6a3323', beam:'#4a2120', beamHi:'#8a4a2c',
+    vig:'40,10,34', vigA:0.42, lanternA:'#ffe6b8', lanternB:'#ff9a5a', lanternRib:'#c05a2a', lanternGlow:'255,170,90',
+    accent:'#e2553a', accentD:'#a8362a', sky:['#ffb15a','#ff7a52','#c9486a'], orb:'#ffe9a8', orbGlow:'255,190,110',
+    hillA:'#c9506a', hillB:'#8f3358', tree:'#ff6a3a', treeHi:'#ffc94d', tree2:'#e23a2a', branch:'#4a2220',
+    haze:'255,180,120', shaft:'255,190,120', live:'255,214,150', bam:'#3a1622', moteCol:'#ffd696'
+  },
+  bamboo: {
+    wallTop:'#1c2a52', wallBot:'#131c3c', paperA:'#e8f3ff', paperB:'#a9c4e2',
+    lattice:'#3d4f7a', frame:'#28345a', woodD:'#141a33', woodM:'#2a3358', woodHi:'#5d6fa0',
+    floorB:'#1c2748', floorA:'#33436e', seam:'#151d38', beam:'#141c38', beamHi:'#3a4a78',
+    vig:'6,10,28', vigA:0.50, lanternA:'#eaf8ff', lanternB:'#9fd6ff', lanternRib:'#5a86b8', lanternGlow:'150,210,255',
+    accent:'#2fbf9a', accentD:'#1a7a66', sky:['#16244c','#1f3566','#2a4a78'], orb:'#f6f5e0', orbGlow:'210,230,255',
+    hillA:'#1f3a5c', hillB:'#122442', tree:'#2a8a78', treeHi:'#5fc9a0', tree2:'#1c5f58', branch:'#123044',
+    haze:'150,200,240', shaft:'170,215,255', live:'190,225,255', bam:'#0b2233', moteCol:'#d9f2ff'
   }
-  // soft vignette pulls focus to the play field
-  const R0 = Math.min(w, h) * 0.34, R1 = Math.hypot(w, h) * 0.60;
-  const rg = x.createRadialGradient(cx, cy * 0.98, R0, cx, cy, R1);
-  if(fever){
-    rg.addColorStop(0, 'rgba(40,8,20,0)'); rg.addColorStop(0.72, 'rgba(60,10,30,0.05)'); rg.addColorStop(1, 'rgba(30,6,24,0.36)');
-  } else {
-    rg.addColorStop(0, 'rgba(30,16,40,0)'); rg.addColorStop(0.72, 'rgba(34,18,44,0.05)'); rg.addColorStop(1, 'rgba(22,10,34,0.34)');
-  }
-  x.fillStyle = rg; x.fillRect(0, 0, w, h);
-  x.restore();
-}
+};
+let bgCanvas = null, feverCanvas = null;
+function bgRng(){ let s = 20261231; return function(){ s = (s * 1664525 + 1013904223) % 4294967296; return s / 4294967296; }; }
 function bakeBg(){
+  if(W <= 0 || H <= 0) return;
   const bw = W + OVERSCAN * 2, bh = H + OVERSCAN * 2;
-  bgCanvas = (bgLoaded && W > 0) ? bakeOne(bgImg, bw, bh) : null;
-  if(bgCanvas) decorateBg(bgCanvas, bw, bh, false);
-  feverCanvas = (feverLoaded && W > 0) ? bakeOne(feverImg, bw, bh) : null;
-  if(feverCanvas) decorateBg(feverCanvas, bw, bh, true);
+  const T = THEMES[themeIdx], A = THEME_ART[T.id];
+  bgCanvas = makeCanvas(bw, bh);
+  { const x = bgCanvas.getContext('2d'); paintThemeBg(x, bw, bh, T, A, false); }
+  feverCanvas = makeCanvas(bw, bh);
+  { const x = feverCanvas.getContext('2d'); paintThemeBg(x, bw, bh, T, A, true); }
 }
 // white silhouette mask from a baked sprite (boss hit flash)
 function makeWhiteMask(src){
@@ -522,10 +581,384 @@ function makeWhiteMask(src){
   x.fillStyle = '#ffffff'; x.fillRect(0, 0, c.width, c.height);
   return c;
 }
-bgImg.onload = function(){ bgLoaded = true; bakeBg(); };
-feverImg.onload = function(){ feverLoaded = true; bakeBg(); };
-bgImg.src = 'assets/bg_dojo.jpg';
-feverImg.src = 'assets/bg_dojo_fever.jpg';
+
+function paintThemeBg(x, w, h, T, A, fever){
+  const cx = w / 2;
+  const rng = bgRng();
+  const floorY = h * 0.64;
+  // 1 ─ back wall plaster
+  let g = x.createLinearGradient(0, 0, 0, floorY);
+  g.addColorStop(0, A.wallTop); g.addColorStop(1, A.wallBot);
+  x.fillStyle = g; x.fillRect(0, 0, w, floorY + 1);
+  // 2 ─ shoji screens across the back wall
+  const sx0 = w * 0.05, sx1 = w * 0.95, sy0 = h * 0.072, sy1 = floorY - h * 0.052;
+  const pg = x.createRadialGradient(cx, h * 0.30, 10, cx, h * 0.30, Math.max(w, h) * 0.56);
+  pg.addColorStop(0, A.paperA); pg.addColorStop(0.5, A.paperB); pg.addColorStop(1, A.paperB);
+  x.fillStyle = pg; x.fillRect(sx0, sy0, sx1 - sx0, sy1 - sy0);
+  const cols = w > h ? 10 : 4, rows = w > h ? 4 : 7;
+  const cw = (sx1 - sx0) / cols, chh = (sy1 - sy0) / rows;
+  for(let r=0;r<rows;r++){
+    for(let c=0;c<cols;c++){
+      const v = rng();
+      if(v < 0.5){ x.fillStyle = 'rgba(255,255,255,' + (0.05 + v * 0.16).toFixed(3) + ')'; x.fillRect(sx0 + c*cw, sy0 + r*chh, cw, chh); }
+      else if(v > 0.80){ x.fillStyle = 'rgba(70,40,24,0.055)'; x.fillRect(sx0 + c*cw, sy0 + r*chh, cw, chh); }
+    }
+  }
+  x.strokeStyle = A.lattice; x.lineWidth = Math.max(2, w * 0.0034); x.lineCap = 'butt';
+  x.beginPath();
+  for(let c=0;c<=cols;c++){ const lx = sx0 + c*cw; x.moveTo(lx, sy0); x.lineTo(lx, sy1); }
+  for(let r=0;r<=rows;r++){ const ly2 = sy0 + r*chh; x.moveTo(sx0, ly2); x.lineTo(sx1, ly2); }
+  x.stroke();
+  x.strokeStyle = A.frame; x.lineWidth = Math.max(5, w * 0.009);
+  x.strokeRect(sx0, sy0, sx1 - sx0, sy1 - sy0);
+  x.lineWidth = Math.max(3, w * 0.005);
+  const panels = w > h ? 5 : 2;
+  x.beginPath();
+  for(let p=1;p<panels;p++){ const px = sx0 + (sx1 - sx0) * p / panels; x.moveTo(px, sy0); x.lineTo(px, sy1); }
+  x.stroke();
+  // 3 ─ round marumado window with the theme vista
+  const wr = Math.min(w, h) * (w > h ? 0.165 : 0.168);
+  const wx = cx, wy = h * 0.305;
+  x.save();
+  x.beginPath(); x.arc(wx, wy, wr, 0, TAU); x.clip();
+  paintWindowVista(x, wx, wy, wr, T, A, rng);
+  x.restore();
+  x.lineWidth = wr * 0.13; x.strokeStyle = A.woodM; x.beginPath(); x.arc(wx, wy, wr + wr * 0.06, 0, TAU); x.stroke();
+  x.lineWidth = wr * 0.04; x.strokeStyle = A.woodHi; x.beginPath(); x.arc(wx, wy, wr + wr * 0.115, 0, TAU); x.stroke();
+  x.lineWidth = wr * 0.028; x.strokeStyle = A.woodD; x.beginPath(); x.arc(wx, wy, wr - wr * 0.02, 0, TAU); x.stroke();
+  const winGlowCol = T.id === 'bamboo' ? '190,225,255' : (T.id === 'maple' ? '255,205,140' : '255,244,214');
+  const wg = x.createRadialGradient(wx, wy, wr * 0.3, wx, wy, wr * 2.8);
+  wg.addColorStop(0, 'rgba(' + winGlowCol + ',0.30)'); wg.addColorStop(0.45, 'rgba(' + winGlowCol + ',0.10)'); wg.addColorStop(1, 'rgba(' + winGlowCol + ',0)');
+  x.fillStyle = wg; x.beginPath(); x.arc(wx, wy, wr * 2.8, 0, TAU); x.fill();
+  // 4 ─ top beam, pillars, lintel
+  g = x.createLinearGradient(0, 0, 0, h * 0.06);
+  g.addColorStop(0, A.beam); g.addColorStop(0.72, A.beam); g.addColorStop(1, A.beamHi);
+  x.fillStyle = g; x.fillRect(0, 0, w, h * 0.06);
+  x.fillStyle = 'rgba(0,0,0,0.18)'; x.fillRect(0, h * 0.06, w, Math.max(3, h * 0.007));
+  const pw = Math.max(18, w * 0.05);
+  for(let side=0; side<2; side++){
+    const px = side ? w - pw : 0;
+    g = x.createLinearGradient(px, 0, px + pw, 0);
+    g.addColorStop(0, side ? A.woodHi : A.woodD); g.addColorStop(0.38, A.woodM); g.addColorStop(1, side ? A.woodD : A.woodHi);
+    x.fillStyle = g; x.fillRect(px, 0, pw, floorY);
+    x.fillStyle = 'rgba(0,0,0,0.22)'; x.fillRect(side ? px : px + pw - 2, 0, 2, floorY);
+  }
+  x.fillStyle = A.frame; x.fillRect(0, sy1, w, floorY - sy1);
+  x.fillStyle = 'rgba(255,255,255,0.14)'; x.fillRect(0, sy1, w, 3);
+  x.fillStyle = 'rgba(0,0,0,0.16)'; x.fillRect(0, floorY - h * 0.012, w, h * 0.012);
+  // 5 ─ wooden floor in perspective
+  g = x.createLinearGradient(0, floorY, 0, h);
+  g.addColorStop(0, A.floorB); g.addColorStop(0.35, A.floorA); g.addColorStop(1, A.floorB);
+  x.fillStyle = g; x.fillRect(0, floorY, w, h - floorY);
+  const vpx = cx, vpy = floorY - (h - floorY) * 0.55;
+  x.strokeStyle = hexA(A.seam, 0.52); x.lineWidth = Math.max(1.2, w * 0.0022);
+  const nPlank = w > h ? 18 : 9;
+  x.beginPath();
+  for(let i=-nPlank;i<=nPlank;i++){
+    const bx = cx + i * (w / nPlank) * 1.25;
+    const t0 = (floorY - vpy) / (h - vpy);
+    const x0 = vpx + (bx - vpx) * t0;
+    x.moveTo(x0, floorY); x.lineTo(bx, h);
+  }
+  x.stroke();
+  x.beginPath();
+  for(let i=1;i<=6;i++){
+    const yy = floorY + (h - floorY) * Math.pow(i / 6, 1.7);
+    x.moveTo(0, yy); x.lineTo(w, yy);
+  }
+  x.stroke();
+  const lp = x.createRadialGradient(cx, floorY + (h - floorY) * 0.26, 8, cx, floorY + (h - floorY) * 0.26, w * 0.44);
+  lp.addColorStop(0, 'rgba(' + winGlowCol + ',0.40)'); lp.addColorStop(0.5, 'rgba(' + winGlowCol + ',0.13)'); lp.addColorStop(1, 'rgba(' + winGlowCol + ',0)');
+  x.fillStyle = lp; x.fillRect(0, floorY, w, h - floorY);
+  // 6 ─ hanging lanterns
+  drawBgLantern(x, w * 0.145, h * 0.045, h * 0.10, A, 0.62);
+  drawBgLantern(x, w * 0.855, h * 0.045, h * 0.10, A, 0.62);
+  drawBgLantern(x, w * 0.305, h * 0.045, h * 0.075, A, 0.42);
+  drawBgLantern(x, w * 0.695, h * 0.045, h * 0.075, A, 0.42);
+  // 7 ─ hanging cloth banners
+  drawClothBanner(x, w * 0.40, h * 0.045, w * 0.044, h * 0.125, A);
+  drawClothBanner(x, w * 0.60, h * 0.045, w * 0.044, h * 0.125, A);
+  // 8 ─ theme flourishes (branches / bamboo)
+  paintThemeFlourish(x, w, h, T, A, floorY, rng);
+  // 9 ─ light shafts + vignette
+  x.save(); x.globalCompositeOperation = 'screen';
+  for(let i=0;i<3;i++){
+    const ox = cx - w * 0.36 + i * w * 0.24;
+    const sg = x.createLinearGradient(ox, 0, ox + w * 0.30, h * 0.9);
+    sg.addColorStop(0, 'rgba(' + A.shaft + ',' + (0.13 - i * 0.022).toFixed(3) + ')');
+    sg.addColorStop(0.6, 'rgba(' + A.shaft + ',0.04)'); sg.addColorStop(1, 'rgba(' + A.shaft + ',0)');
+    x.fillStyle = sg;
+    x.beginPath(); x.moveTo(ox, 0); x.lineTo(ox + w * 0.085, 0); x.lineTo(ox + w * 0.38, h * 0.92); x.lineTo(ox + w * 0.22, h * 0.92); x.closePath(); x.fill();
+  }
+  x.restore();
+  const R0 = Math.min(w, h) * 0.34, R1 = Math.hypot(w, h) * 0.60;
+  const vg = x.createRadialGradient(cx, h * 0.48, R0, cx, h * 0.5, R1);
+  vg.addColorStop(0, 'rgba(' + A.vig + ',0)'); vg.addColorStop(0.72, 'rgba(' + A.vig + ',' + (A.vigA * 0.2).toFixed(3) + ')'); vg.addColorStop(1, 'rgba(' + A.vig + ',' + A.vigA + ')');
+  x.fillStyle = vg; x.fillRect(0, 0, w, h);
+  // 10 ─ fever variant: warm rush overlay baked into the crossfade plate
+  if(fever){
+    const fg = x.createLinearGradient(0, 0, 0, h);
+    fg.addColorStop(0, 'rgba(255,110,150,0.26)'); fg.addColorStop(0.5, 'rgba(255,150,80,0.15)'); fg.addColorStop(1, 'rgba(255,90,120,0.24)');
+    x.fillStyle = fg; x.fillRect(0, 0, w, h);
+    const fgr = x.createRadialGradient(cx, h * 0.46, 10, cx, h * 0.46, Math.max(w, h) * 0.62);
+    fgr.addColorStop(0, 'rgba(255,235,150,0.32)'); fgr.addColorStop(0.6, 'rgba(255,170,90,0.10)'); fgr.addColorStop(1, 'rgba(255,90,140,0.16)');
+    x.fillStyle = fgr; x.fillRect(0, 0, w, h);
+  }
+}
+
+function drawBgLantern(x, lx, topY, drop, A, scale){
+  const ry = drop * scale, rx = ry * 0.42;
+  const cy = topY + drop * 0.5 + ry;
+  x.strokeStyle = A.woodD; x.lineWidth = Math.max(1.5, rx * 0.08);
+  x.beginPath(); x.moveTo(lx, topY); x.lineTo(lx, cy - ry); x.stroke();
+  const gl = x.createRadialGradient(lx, cy, rx * 0.2, lx, cy, rx * 4.4);
+  gl.addColorStop(0, 'rgba(' + A.lanternGlow + ',0.44)'); gl.addColorStop(0.5, 'rgba(' + A.lanternGlow + ',0.13)'); gl.addColorStop(1, 'rgba(' + A.lanternGlow + ',0)');
+  x.fillStyle = gl; x.beginPath(); x.arc(lx, cy, rx * 4.4, 0, TAU); x.fill();
+  const bg = x.createLinearGradient(lx - rx, 0, lx + rx, 0);
+  bg.addColorStop(0, A.lanternB); bg.addColorStop(0.45, A.lanternA); bg.addColorStop(1, A.lanternB);
+  x.fillStyle = bg; x.beginPath(); x.ellipse(lx, cy, rx, ry, 0, 0, TAU); x.fill();
+  x.strokeStyle = hexA(A.lanternRib, 0.5); x.lineWidth = Math.max(1, rx * 0.05);
+  for(let i=-2;i<=2;i++){
+    const k = i / 3, ex = lx + rx * k * 0.92, eh = ry * Math.sqrt(Math.max(0, 1 - k * k * 0.85));
+    x.beginPath(); x.moveTo(ex, cy - eh); x.quadraticCurveTo(lx + rx * k * 1.28, cy, ex, cy + eh); x.stroke();
+  }
+  x.fillStyle = A.woodD;
+  x.fillRect(lx - rx * 0.55, cy - ry - ry * 0.12, rx * 1.1, ry * 0.16);
+  x.fillRect(lx - rx * 0.42, cy + ry - ry * 0.04, rx * 0.84, ry * 0.13);
+  x.strokeStyle = A.accent; x.lineWidth = Math.max(1.5, rx * 0.09);
+  x.beginPath(); x.moveTo(lx, cy + ry + ry * 0.08); x.lineTo(lx, cy + ry + ry * 0.36); x.stroke();
+}
+function drawClothBanner(x, bx, topY, bw, bl, A){
+  x.fillStyle = A.accent;
+  x.beginPath();
+  x.moveTo(bx - bw / 2, topY); x.lineTo(bx + bw / 2, topY);
+  x.lineTo(bx + bw / 2, topY + bl); x.lineTo(bx, topY + bl - bw * 0.55); x.lineTo(bx - bw / 2, topY + bl);
+  x.closePath(); x.fill();
+  x.fillStyle = hexA(A.accentD, 0.85); x.fillRect(bx - bw / 2, topY, bw, bl * 0.12);
+  x.strokeStyle = 'rgba(255,255,255,0.55)'; x.lineWidth = Math.max(1.5, bw * 0.08);
+  x.beginPath(); x.arc(bx, topY + bl * 0.42, bw * 0.28, 0, TAU); x.stroke();
+}
+function paintWindowVista(x, wx, wy, wr, T, A, rng){
+  const g = x.createLinearGradient(0, wy - wr, 0, wy + wr);
+  g.addColorStop(0, A.sky[0]); g.addColorStop(0.55, A.sky[1]); g.addColorStop(1, A.sky[2]);
+  x.fillStyle = g; x.fillRect(wx - wr, wy - wr, wr * 2, wr * 2);
+  const isBam = T.id === 'bamboo';
+  const orbX = wx + (isBam ? wr * 0.16 : wr * 0.30), orbY = wy - (isBam ? wr * 0.22 : wr * 0.24);
+  const orbR = wr * (isBam ? 0.40 : 0.30);
+  const og = x.createRadialGradient(orbX, orbY, orbR * 0.2, orbX, orbY, orbR * 3.4);
+  og.addColorStop(0, 'rgba(' + A.orbGlow + ',0.85)'); og.addColorStop(0.35, 'rgba(' + A.orbGlow + ',0.35)'); og.addColorStop(1, 'rgba(' + A.orbGlow + ',0)');
+  x.fillStyle = og; x.beginPath(); x.arc(orbX, orbY, orbR * 3.4, 0, TAU); x.fill();
+  x.fillStyle = A.orb; x.beginPath(); x.arc(orbX, orbY, orbR, 0, TAU); x.fill();
+  if(isBam){
+    x.fillStyle = 'rgba(196,204,178,0.35)';
+    x.beginPath(); x.arc(orbX - orbR * 0.3, orbY - orbR * 0.15, orbR * 0.20, 0, TAU); x.fill();
+    x.beginPath(); x.arc(orbX + orbR * 0.25, orbY + orbR * 0.3, orbR * 0.14, 0, TAU); x.fill();
+    x.beginPath(); x.arc(orbX + orbR * 0.05, orbY - orbR * 0.4, orbR * 0.10, 0, TAU); x.fill();
+  }
+  const hy = wy + wr * 0.42;
+  x.fillStyle = A.hillA;
+  x.beginPath(); x.moveTo(wx - wr, wy + wr); x.lineTo(wx - wr, hy);
+  x.quadraticCurveTo(wx - wr * 0.45, hy - wr * 0.42, wx - wr * 0.05, hy - wr * 0.08);
+  x.quadraticCurveTo(wx + wr * 0.3, hy - wr * 0.46, wx + wr * 0.62, hy - wr * 0.1);
+  x.quadraticCurveTo(wx + wr * 0.85, hy - wr * 0.3, wx + wr, hy - wr * 0.05);
+  x.lineTo(wx + wr, wy + wr); x.closePath(); x.fill();
+  x.fillStyle = A.hillB;
+  x.beginPath(); x.moveTo(wx - wr, wy + wr); x.lineTo(wx - wr, hy + wr * 0.22);
+  x.quadraticCurveTo(wx - wr * 0.35, hy - wr * 0.02, wx + wr * 0.05, hy + wr * 0.24);
+  x.quadraticCurveTo(wx + wr * 0.45, hy + wr * 0.02, wx + wr, hy + wr * 0.3);
+  x.lineTo(wx + wr, wy + wr); x.closePath(); x.fill();
+  if(T.id === 'sakura'){
+    x.strokeStyle = A.branch; x.lineCap = 'round';
+    x.lineWidth = wr * 0.09; x.beginPath(); x.moveTo(wx - wr * 1.05, wy + wr * 0.05); x.quadraticCurveTo(wx - wr * 0.55, wy - wr * 0.10, wx - wr * 0.05, wy + wr * 0.10); x.stroke();
+    x.lineWidth = wr * 0.05; x.beginPath(); x.moveTo(wx - wr * 0.62, wy - wr * 0.06); x.quadraticCurveTo(wx - wr * 0.42, wy - wr * 0.36, wx - wr * 0.18, wy - wr * 0.44); x.stroke();
+    blossomCluster(x, wx - wr * 0.62, wy - wr * 0.12, wr * 0.16, A, rng);
+    blossomCluster(x, wx - wr * 0.30, wy - wr * 0.32, wr * 0.15, A, rng);
+    blossomCluster(x, wx - wr * 0.08, wy + wr * 0.02, wr * 0.13, A, rng);
+    blossomCluster(x, wx - wr * 0.88, wy - wr * 0.02, wr * 0.14, A, rng);
+  } else if(T.id === 'maple'){
+    x.strokeStyle = A.branch; x.lineCap = 'round';
+    x.lineWidth = wr * 0.09; x.beginPath(); x.moveTo(wx + wr * 1.05, wy - wr * 0.05); x.quadraticCurveTo(wx + wr * 0.5, wy - wr * 0.22, wx + wr * 0.02, wy - wr * 0.02); x.stroke();
+    x.lineWidth = wr * 0.05; x.beginPath(); x.moveTo(wx + wr * 0.62, wy - wr * 0.17); x.quadraticCurveTo(wx + wr * 0.42, wy - wr * 0.42, wx + wr * 0.16, wy - wr * 0.46); x.stroke();
+    mapleCluster(x, wx + wr * 0.55, wy - wr * 0.2, wr * 0.18, A, rng);
+    mapleCluster(x, wx + wr * 0.26, wy - wr * 0.40, wr * 0.16, A, rng);
+    mapleCluster(x, wx + wr * 0.02, wy - wr * 0.04, wr * 0.15, A, rng);
+  } else {
+    for(let i=0;i<7;i++){
+      const bx = wx - wr * 0.85 + i * wr * 0.28 + (rng() - 0.5) * wr * 0.1;
+      const bw = wr * (0.045 + rng() * 0.03);
+      bambooStalk(x, bx, wy - wr, wy + wr, bw, A, rng);
+    }
+  }
+  const hz = x.createLinearGradient(0, wy + wr * 0.2, 0, wy + wr);
+  hz.addColorStop(0, 'rgba(' + A.haze + ',0)'); hz.addColorStop(1, 'rgba(' + A.haze + ',0.55)');
+  x.fillStyle = hz; x.fillRect(wx - wr, wy + wr * 0.2, wr * 2, wr * 0.8);
+}
+function blossomCluster(x, bx, by, r, A, rng){
+  for(let i=0;i<5;i++){
+    const a = rng() * TAU, d = rng() * r;
+    const px = bx + Math.cos(a) * d, py = by + Math.sin(a) * d;
+    const br = r * (0.42 + rng() * 0.3);
+    x.fillStyle = i % 3 === 0 ? A.treeHi : A.tree;
+    for(let k=0;k<5;k++){
+      const pa = k * TAU / 5 + i;
+      x.beginPath(); x.arc(px + Math.cos(pa) * br * 0.55, py + Math.sin(pa) * br * 0.55, br * 0.5, 0, TAU); x.fill();
+    }
+    x.fillStyle = '#fff0b8'; x.beginPath(); x.arc(px, py, br * 0.25, 0, TAU); x.fill();
+  }
+}
+function drawMapleLeaf(x, px, py, R, rot, col){
+  x.save(); x.translate(px, py); x.rotate(rot);
+  x.fillStyle = col; x.beginPath();
+  for(let i=0;i<10;i++){
+    const a = i * Math.PI / 5 - Math.PI / 2;
+    const rad = (i % 2) ? R * 0.42 : R * (i === 0 ? 1.15 : 0.92);
+    const xx = Math.cos(a) * rad, yy = Math.sin(a) * rad;
+    if(i) x.lineTo(xx, yy); else x.moveTo(xx, yy);
+  }
+  x.closePath(); x.fill();
+  x.strokeStyle = 'rgba(90,30,10,0.35)'; x.lineWidth = Math.max(1, R * 0.08);
+  x.beginPath(); x.moveTo(0, 0); x.lineTo(0, R * 0.9); x.stroke();
+  x.restore();
+}
+function mapleCluster(x, bx, by, r, A, rng){
+  for(let i=0;i<7;i++){
+    const a = rng() * TAU, d = rng() * r;
+    const px = bx + Math.cos(a) * d, py = by + Math.sin(a) * d;
+    drawMapleLeaf(x, px, py, r * (0.42 + rng() * 0.3), rng() * TAU, i % 3 === 0 ? A.treeHi : (i % 3 === 1 ? A.tree : A.tree2));
+  }
+}
+function bambooStalk(x, bx, top, bot, bw, A, rng){
+  const seg = (bot - top) / 6;
+  for(let s=0;s<6;s++){
+    const y0 = top + s * seg, y1 = y0 + seg;
+    x.fillStyle = s % 2 ? A.tree : A.tree2;
+    x.fillRect(bx - bw / 2, y0, bw, seg - bw * 0.35);
+    x.fillStyle = 'rgba(255,255,255,0.16)'; x.fillRect(bx - bw / 2, y1 - bw * 0.5, bw, bw * 0.22);
+  }
+  for(let i=0;i<4;i++){
+    const ly = top + rng() * (bot - top) * 0.8;
+    const dir = rng() < 0.5 ? -1 : 1;
+    x.fillStyle = i % 2 ? A.tree : A.treeHi;
+    x.beginPath();
+    x.moveTo(bx + dir * bw * 0.3, ly);
+    x.quadraticCurveTo(bx + dir * bw * 3.2, ly - bw * 1.2, bx + dir * bw * 5.0, ly + bw * 0.2);
+    x.quadraticCurveTo(bx + dir * bw * 2.6, ly + bw * 0.25, bx + dir * bw * 0.3, ly);
+    x.fill();
+  }
+}
+function paintThemeFlourish(x, w, h, T, A, floorY, rng){
+  x.save();
+  if(T.id === 'sakura'){
+    // blossom branches sweeping in from the top corners
+    x.strokeStyle = A.branch; x.lineCap = 'round';
+    x.lineWidth = Math.max(5, w * 0.012);
+    x.beginPath(); x.moveTo(-w * 0.02, h * 0.115); x.quadraticCurveTo(w * 0.09, h * 0.075, w * 0.22, h * 0.125); x.stroke();
+    x.lineWidth = Math.max(3, w * 0.007);
+    x.beginPath(); x.moveTo(w * 0.085, h * 0.085); x.quadraticCurveTo(w * 0.13, h * 0.05, w * 0.185, h * 0.045); x.stroke();
+    blossomCluster(x, w * 0.055, h * 0.085, w * 0.045, A, rng);
+    blossomCluster(x, w * 0.155, h * 0.095, w * 0.042, A, rng);
+    blossomCluster(x, w * 0.20, h * 0.065, w * 0.032, A, rng);
+    x.lineWidth = Math.max(5, w * 0.011);
+    x.beginPath(); x.moveTo(w * 1.02, h * 0.105); x.quadraticCurveTo(w * 0.93, h * 0.07, w * 0.83, h * 0.115); x.stroke();
+    blossomCluster(x, w * 0.955, h * 0.085, w * 0.04, A, rng);
+    blossomCluster(x, w * 0.86, h * 0.10, w * 0.036, A, rng);
+  } else if(T.id === 'maple'){
+    x.strokeStyle = A.branch; x.lineCap = 'round';
+    x.lineWidth = Math.max(5, w * 0.012);
+    x.beginPath(); x.moveTo(w * 1.02, h * 0.115); x.quadraticCurveTo(w * 0.90, h * 0.075, w * 0.77, h * 0.13); x.stroke();
+    x.lineWidth = Math.max(3, w * 0.007);
+    x.beginPath(); x.moveTo(w * 0.90, h * 0.085); x.quadraticCurveTo(w * 0.86, h * 0.05, w * 0.80, h * 0.04); x.stroke();
+    mapleCluster(x, w * 0.94, h * 0.09, w * 0.045, A, rng);
+    mapleCluster(x, w * 0.845, h * 0.10, w * 0.04, A, rng);
+    mapleCluster(x, w * 0.80, h * 0.06, w * 0.032, A, rng);
+    x.lineWidth = Math.max(5, w * 0.011);
+    x.beginPath(); x.moveTo(-w * 0.02, h * 0.105); x.quadraticCurveTo(w * 0.07, h * 0.07, w * 0.17, h * 0.12); x.stroke();
+    mapleCluster(x, w * 0.05, h * 0.085, w * 0.04, A, rng);
+    mapleCluster(x, w * 0.14, h * 0.10, w * 0.036, A, rng);
+  } else {
+    // moonlit bamboo grove framing the sides (static part; live sway is drawn per frame)
+    const stalks = [[w * 0.075, 0.020], [w * 0.115, 0.013], [w * 0.915, 0.018], [w * 0.95, 0.024]];
+    for(let i=0;i<stalks.length;i++){
+      const sx = stalks[i][0], bw = w * stalks[i][1];
+      x.globalAlpha = 0.92;
+      bambooStalk(x, sx, -h * 0.02, h * 1.02, bw, A, rng);
+    }
+    x.globalAlpha = 1;
+  }
+  x.restore();
+}
+// live theme layer (per frame, inside the camera transform): swaying bamboo, fireflies, drifting motes
+function drawThemeLive(){
+  const T = THEMES[themeIdx], A = THEME_ART[T.id];
+  if(!SPR.mote) return;
+  if(T.id === 'bamboo'){
+    const cx = W / 2, cy = H * 0.305, rr0 = Math.min(W, H) * 0.168 * 2.3;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = 0.5 + 0.25 * Math.sin(timeNow * 1.3);
+    const ms = rr0 * 0.9;
+    ctx.drawImage(SPR.mote, cx - ms / 2, cy - ms / 2, ms, ms);
+    ctx.restore();
+    // fireflies drifting through the dojo
+    for(let i=0;i<9;i++){
+      const ph = i * 1.7;
+      const fx = W * (0.12 + 0.76 * ((Math.sin(ph * 2.3 + timeNow * 0.23 * (1 + (i % 3) * 0.2)) + 1) / 2));
+      const fy = H * (0.32 + 0.52 * ((Math.cos(ph * 1.9 + timeNow * 0.31 * (1 + (i % 2) * 0.25)) + 1) / 2));
+      const al = 0.30 + 0.50 * Math.abs(Math.sin(timeNow * 1.6 + i * 1.3));
+      const fr = (12 + (i % 3) * 5) * (U / 390);
+      ctx.globalAlpha = al;
+      ctx.drawImage(SPR.mote, fx - fr / 2, fy - fr / 2, fr, fr);
+    }
+    ctx.globalAlpha = 1;
+    drawLiveBamboo(A);
+  } else {
+    // soft sun motes drifting up
+    for(let i=0;i<8;i++){
+      const ph = i * 2.1;
+      const fx = W * ((0.08 + 0.84 * ((Math.sin(ph * 1.3 + timeNow * 0.11 * (1 + (i % 3) * 0.18)) + 1) / 2)));
+      const fy = H * (0.12 + 0.78 * ((0.5 + 0.5 * Math.sin(ph + timeNow * 0.16 * (1 + (i % 2) * 0.2)))));
+      const al = 0.18 + 0.32 * Math.abs(Math.sin(timeNow * 0.9 + i * 1.7));
+      const fr = (9 + (i % 3) * 4) * (U / 390);
+      ctx.globalAlpha = al;
+      ctx.drawImage(SPR.mote, fx - fr / 2, fy - fr / 2, fr, fr);
+    }
+    ctx.globalAlpha = 1;
+  }
+}
+function drawLiveBamboo(A){
+  // two swaying foreground stalks (left + right edge) drawn live — cheap, low segment count
+  ctx.save();
+  ctx.lineCap = 'butt';
+  for(let side=0; side<2; side++){
+    const bx = side ? W - W * 0.045 : W * 0.045;
+    const bw = Math.max(7, W * 0.016);
+    const n = 7;
+    for(let s=0;s<n;s++){
+      const y0 = H * (s / n) - 4, y1 = H * ((s + 1) / n) + 4;
+      const sway = Math.sin(timeNow * 0.8 + s * 0.55 + side * 1.4) * (3 + s * 1.6) * (U / 390);
+      const sw2 = Math.sin(timeNow * 0.8 + (s + 1) * 0.55 + side * 1.4) * (3 + (s + 1) * 1.6) * (U / 390);
+      ctx.fillStyle = hexA(A.bam, 0.72);
+      ctx.beginPath();
+      ctx.moveTo(bx - bw / 2 + sway, y0); ctx.lineTo(bx + bw / 2 + sway, y0);
+      ctx.lineTo(bx + bw / 2 + sw2, y1 - 2); ctx.lineTo(bx - bw / 2 + sw2, y1 - 2);
+      ctx.closePath(); ctx.fill();
+    }
+    // a few leaves near the top
+    ctx.fillStyle = hexA(A.bam, 0.62);
+    for(let i=0;i<3;i++){
+      const ly = H * (0.10 + i * 0.07);
+      const sway = Math.sin(timeNow * 0.8 + (i + 1) * 0.55 + side * 1.4) * (3 + (i + 1) * 1.6) * (U / 390);
+      const dir = side ? -1 : 1;
+      const lx = bx + sway;
+      ctx.beginPath();
+      ctx.moveTo(lx, ly);
+      ctx.quadraticCurveTo(lx + dir * 26, ly - 16, lx + dir * 46, ly - 4);
+      ctx.quadraticCurveTo(lx + dir * 24, ly + 5, lx, ly);
+      ctx.fill();
+    }
+  }
+  ctx.restore();
+}
 
 /* ───────────────────────────── canvas sizing ───────────────────────────── */
 function isTouchDevice(){
@@ -848,7 +1281,7 @@ function hudStyles(){
   return s;
 }
 let SPR = {};
-let titleHeroCanvas = null, titleStartSpr = null, titleBest = -1;
+let titleHeroCanvas = null, titleStartSpr = null, titleSig = '';
 let overlayCanvas = null, overlayKind = null;
 
 function bakeAll(){
@@ -1387,7 +1820,7 @@ function bakeSprites(){
     S.bossDaruma = mk('daruma'); S.bossDrum = mk('drum'); S.bossHalf = half;
     S.bossWhiteDaruma = makeWhiteMask(S.bossDaruma); S.bossWhiteDrum = makeWhiteMask(S.bossDrum);
   }
-  // petals (4 flat tints, 32px sprite drawn scaled)
+  // petals / leaves — one tint pair per theme (flat 32px sprites drawn scaled)
   {
     const ps = 9;
     const mkP = (color) => {
@@ -1395,7 +1828,20 @@ function bakeSprites(){
       swapCtx(x, () => { x.translate(16, 16); petalPath(ps); ctx.fillStyle = color; ctx.fill(); });
       return c;
     };
-    S.petals = { pink: mkP('#ffc4d6'), light: mkP('#ffe1ea'), yellow: mkP('#ffe27a'), hotPink: mkP('#ffb3d1'), ref: ps, half: 16 };
+    S.petals = { ref: ps, half: 16 };
+    for(const _t of THEMES){
+      const pair = _t.id === 'sakura' ? ['#ffc4d6', '#ffe1ea'] : _t.id === 'maple' ? ['#ff8b4a', '#ffd166'] : ['#9ff0c8', '#d9ffe9'];
+      S.petals[_t.id] = { a: mkP(pair[0]), b: mkP(pair[1]) };
+    }
+    S.petals.yellow = mkP('#ffe27a'); S.petals.hotPink = mkP('#ffb3d1');
+  }
+  // warm mote / firefly glow sprite (drawn live per theme)
+  {
+    const mc = makeCanvas(32, 32); const mx = mc.getContext('2d');
+    const mg = mx.createRadialGradient(16, 16, 0, 16, 16, 15);
+    mg.addColorStop(0, 'rgba(255,252,230,1)'); mg.addColorStop(0.3, 'rgba(255,238,170,0.75)'); mg.addColorStop(1, 'rgba(255,230,140,0)');
+    mx.fillStyle = mg; mx.fillRect(0, 0, 32, 32);
+    S.mote = mc;
   }
   // hearts
   {
@@ -1480,7 +1926,7 @@ function bakeSprites(){
   getTextSprite('아슬!', Object.assign({ align: 'center' }, popupStyle('#bfeaff', true)));
   getTextSprite(' COMBO', hs.comboHotTail); getTextSprite(' COMBO', hs.comboCoolTail);
   getTextSprite(' COMBO', hs.comboT1Tail); getTextSprite(' COMBO', hs.comboT2Tail); getTextSprite(' COMBO', hs.comboT3Tail);
-  titleHeroCanvas = null; titleStartSpr = null; titleBest = -1;
+  titleHeroCanvas = null; titleStartSpr = null; titleSig = '';
 }
 
 function bakeFeverFx(){
@@ -1575,7 +2021,7 @@ function bakeTitle(){
   const c = makeCanvas(W, H); const x = c.getContext('2d');
   swapCtx(x, () => { paintTitleArt(L); });
   titleHeroCanvas = c;
-  titleBest = best;
+  titleSig = curTitleSig();
   // start button baked separately so the gentle pulse only scales one blit
   const st = L.start;
   const ssw = Math.ceil(st.w + 14), ssh = Math.ceil(st.h + 20);
@@ -1611,7 +2057,7 @@ function bakeOverlay(kind){
 
 /* ───────────────────────────── particles / fx ───────────────────────────── */
 function addScore(v){ if(G) G.score += Math.max(0, Math.round(v)); }
-function scoreMult(){ return ((G && G.feverT > 0) ? 2 : 1) * ((G && G.doubleT > 0) ? 2 : 1); }
+function scoreMult(){ return ((G && G.feverT > 0) ? 2 : 1) * ((G && G.doubleT > 0) ? 2 : 1) * ((G && G.counterT > 0) ? (G.counterMul || 1) : 1); }
 // camera / impact helpers: directional kick + trauma shake + zoom punch + edge vignette flash
 function addShake(v, kx, ky){
   shake = Math.min(22, Math.max(shake, v));
@@ -1739,7 +2185,7 @@ function resetPetal(p, fromTop){
   p.rot = rnd(0, TAU); p.rotV = rnd(-1.2, 1.2);
   p.swayA = rnd(10, 28); p.swayF = rnd(0.8, 2.0); p.phase = rnd(0, TAU);
   p.alpha = rnd(0.5, 0.88);
-  p.color = Math.random() < 0.7 ? '#ffc4d6' : '#ffe1ea';
+  p.tone = Math.random() < 0.7 ? 0 : 1;
   return p;
 }
 function initPetals(){
@@ -1764,10 +2210,12 @@ function petalPath(s){
 function drawPetals(){
   const ps = SPR.petals;
   if(!ps) return;
+  const set = ps[THEMES[themeIdx].id];
+  if(!set) return;
   const k = 1 / ps.ref;
   for(let i=0;i<petals.length;i++){
     const p = petals[i];
-    const img = p.color === '#ffc4d6' ? ps.pink : ps.light;
+    const img = p.tone === 0 ? set.a : set.b;
     const hf = ps.half * p.size * k;
     ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot); ctx.globalAlpha = p.alpha;
     ctx.drawImage(img, -hf, -hf, hf * 2, hf * 2);
@@ -1908,6 +2356,9 @@ function newRun(){
     wavePhase: 'idle', waveT: 0, spawnT: 0, spawnGap: 0.9, waveTotal: 0, waveSpawned: 0, itemAt: 2,
     boss: null, bossCount: 0, dying: 0, novaT: 0, elapsed: 0, missCount: 0, bossBombT: 0,
     crits: 0, parries: 0, dodges: 0,
+    feverCount: 0, feverSlashCharge: 0, feverSlashN: 0, feverSlashT: 0, feverSlashAng: -0.45, fsBusy: false,
+    parryChain: 0, parryChainT: 0, counterT: 0, counterMul: 1, slowmoT: 0,
+    medals: [],
     targets: []
   };
   clearFx(halves, _poolHalves); clearFx(drops, _poolDrops); clearFx(sparks, _poolSparks); clearFx(rings, _poolRings); clearFx(popups, _poolPopups); clearFx(slashes, _poolSlashes);
@@ -1918,6 +2369,7 @@ function newRun(){
 function startGame(){
   newRun();
   state = 'playing';
+  markThemePlayed();
   lastNow = performance.now();
   resetDtSmooth();
   bgmNext = 0; bgmSetLevel(true);
@@ -1960,6 +2412,7 @@ function showOver(){
     G.dying = 0;
     if(G.score > best){ best = G.score; newBest = true; writeStr('blade_best', String(best)); }
     else newBest = false;
+    if(G.maxCombo > meta.maxCombo){ meta.maxCombo = G.maxCombo; writeStr('blade_maxcombo', String(meta.maxCombo)); }
   }
   swipe = null;
   bakeOverlay('over');
@@ -2030,8 +2483,7 @@ function hitBoss(dmg, px, py, crit, ang, upgrade){
   addRing(x, y, b.r * 0.3, b.r * (crit ? 1.5 : 1.1), 0.28, crit ? '#fff0a8' : '#ffe27a', crit ? 7 : 5);
   addSlash(x, y, ang == null ? 0 : ang, b.r * (crit ? 0.95 : 0.75), crit);
   if(crit){
-    if(G.crits == null) G.crits = 0;
-    G.crits++;
+    addCrit();
     addPopup('CRIT +' + fmt(pts), x, y - b.r * 0.2, '#ffe27a', 1, true);
     addEdge('gold', 0.45);
     sfx('daruma', 0.9); synthSfx('crit');
@@ -2183,7 +2635,10 @@ function triggerFever(){
   G.feverGauge = 0;
   G.feverSpawnT = 0.12;
   G.feverBeatT = 0.05;
-  setBanner('FEVER!!', '점수 2배 · 벚꽃 러시!', 'pink', 1.25, true);
+  G.feverSlashCharge = 0;
+  G.feverCount = (G.feverCount || 0) + 1;
+  if(G.feverCount >= 2) awardMedal('fever2');
+  setBanner('FEVER!!', '점수 2배 · 콤보를 쌓아 발도 섬광!', 'pink', 1.25, true);
   flash = Math.max(flash, 0.34);
   addShake(9); addZoom(1.1); addEdge('gold', 0.6);
   sfx('fever');
@@ -2219,8 +2674,7 @@ function sliceTarget(t, ang, mx, my, fromNova, crit){
   addZoom(crit ? 0.85 : 0.4);
   addShake(crit ? 6.5 : (t.type === 'daruma' ? 4.5 : 3), kx * (crit ? 5 : 2.5), ky * (crit ? 5 : 2.5));
   if(crit){
-    if(G.crits == null) G.crits = 0;
-    G.crits++;
+    addCrit();
     addPopup('CRIT +' + fmt(pts * m), t.x, t.y - t.r * 0.55, '#ffe27a', 1, true);
     addEdge('gold', 0.28);
     sfx('slice', 1); synthSfx('crit');
@@ -2232,6 +2686,8 @@ function sliceTarget(t, ang, mx, my, fromNova, crit){
   // chain combo
   G.combo += 1; G.comboT = COMBO_TIME; G.comboPop = 1;
   if(G.combo > G.maxCombo) G.maxCombo = G.combo;
+  if(G.combo >= 25) awardMedal('combo25');
+  if(G.combo >= 50) awardMedal('combo50');
   // combo tier milestones (6 / 12 / 20 · every 10 after)
   const tier = comboTier(G.combo);
   const milestone = (G.combo === 6 || G.combo === 12 || G.combo === 20 || (G.combo > 20 && G.combo % 10 === 0));
@@ -2248,6 +2704,11 @@ function sliceTarget(t, ang, mx, my, fromNova, crit){
   if(fromNova){
     return;
   }
+  // FEVER SLASH charge: consecutive slices during FEVER fill the iai gauge → auto finisher
+  if(G.feverT > 0 && !G.fsBusy){
+    G.feverSlashCharge += 1;
+    if(G.feverSlashCharge >= FSLASH_NEED){ doFeverSlash(ang); }
+  }
   if(swipe){
     swipe.sliceCount += 1;
     const n = swipe.sliceCount;
@@ -2260,7 +2721,7 @@ function sliceTarget(t, ang, mx, my, fromNova, crit){
       // combo banner bakes a new text sprite — at most one every 50ms so a fast chain never bakes in a burst
       if(audioClock - lastComboBannerMs >= 50){
         lastComboBannerMs = audioClock;
-        if(!milestone) setBanner(n + ' COMBO!', '+' + fmt(bonus) + ' 보너스', 'gold', 0.85);
+        if(!milestone && !(G.feverSlashT > 0)) setBanner(n + ' COMBO!', '+' + fmt(bonus) + ' 보너스', 'gold', 0.85);
       }
       hitstop = Math.max(hitstop, 0.06);
       addZoom(0.9);
@@ -2271,6 +2732,101 @@ function sliceTarget(t, ang, mx, my, fromNova, crit){
     sfx('slice', 0.85);
   }
   if(G.feverGauge >= FEVER_MAX && G.feverT <= 0) triggerFever();
+}
+/* ── FEVER SLASH: iai finisher that fires when the FEVER slice chain fills ── */
+function doFeverSlash(ang){
+  if(!G || G.fsBusy) return;
+  G.fsBusy = true;
+  G.feverSlashCharge = 0;
+  G.feverSlashN = (G.feverSlashN || 0) + 1;
+  G.feverSlashT = 0.62;
+  G.feverSlashAng = (ang == null ? -0.46 : ang * 0.25 - 0.36);
+  G.slowmoT = Math.max(G.slowmoT, 0.38);
+  hitstop = Math.max(hitstop, 0.11);
+  flash = Math.max(flash, 0.5); addShake(15); addZoom(1.45); addEdge('gold', 0.8);
+  sfx('nova', 0.95); sfx('fever', 0.5);
+  addRing(W / 2, H * 0.46, U * 0.2, Math.hypot(W, H) * 0.72, 0.5, '#fff3b0', 12);
+  addRing(W / 2, H * 0.46, U * 0.1, Math.hypot(W, H) * 0.52, 0.4, '#ff7fb0', 8);
+  sparkBurst(W / 2, H * 0.46, lowFx ? 16 : 26, '#ffe27a', 1.6);
+  const list = G.targets.slice();
+  let cut = 0;
+  for(const t of list){
+    if(t.dead) continue;
+    if(t.kind === 'bomb'){ t.dead = true; spawnDefuse(t); addScore(Math.round(40 * scoreMult())); cut++; }
+    else if(t.kind === 'item'){ collectItem(t, 0, t.x, t.y); }
+    else {
+      const a = Math.atan2(t.y - H * 0.46, t.x - W / 2) + Math.PI / 2;
+      sliceTarget(t, a, t.x, t.y, true, true);
+      cut++;
+    }
+  }
+  if(G.boss && G.boss.entering <= 0) hitBoss(3, G.boss.x, G.boss.y, true, G.feverSlashAng);
+  const bonus = Math.round((350 + cut * 90) * scoreMult());
+  addScore(bonus);
+  addPopup('FEVER SLASH +' + fmt(bonus), W / 2, H * 0.42, '#ffe27a', 1, true);
+  setBanner('FEVER SLASH!!', '발도 섬광' + (cut > 0 ? ' · ' + cut + '연참' : '') + ' +' + fmt(bonus) + ' 보너스', 'pink', 1.2, true);
+  G.fsBusy = false;
+}
+function drawFeverSlashFx(){
+  if(!G || G.feverSlashT <= 0) return;
+  const dur = 0.62;
+  const k = clamp(1 - G.feverSlashT / dur, 0, 1);
+  const out = easeOutCubic(k);
+  const al = k < 0.5 ? 1 : clamp((1 - k) / 0.5, 0, 1);
+  const cx = W / 2, cy = H * 0.46;
+  const diag = Math.hypot(W, H);
+  const ang = G.feverSlashAng || -0.46;
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(ang);
+  ctx.lineCap = 'round';
+  const half = diag * (0.18 + 0.72 * out);
+  const core = Math.max(3, Math.min(W, H) * 0.085 * (1 - k * 0.55));
+  ctx.globalAlpha = al * 0.5;
+  ctx.strokeStyle = 'rgba(255,70,150,0.78)'; ctx.lineWidth = core * 4.6;
+  ctx.beginPath(); ctx.moveTo(-half, 0); ctx.lineTo(half, 0); ctx.stroke();
+  ctx.globalAlpha = al * 0.78;
+  ctx.strokeStyle = 'rgba(255,196,80,0.92)'; ctx.lineWidth = core * 2.2;
+  ctx.beginPath(); ctx.moveTo(-half, 0); ctx.lineTo(half, 0); ctx.stroke();
+  ctx.globalAlpha = al;
+  ctx.strokeStyle = 'rgba(255,255,255,0.98)'; ctx.lineWidth = core * 0.85;
+  ctx.beginPath(); ctx.moveTo(-half, 0); ctx.lineTo(half, 0); ctx.stroke();
+  ctx.globalAlpha = al * 0.8;
+  ctx.lineWidth = Math.max(1.5, core * 0.16);
+  ctx.beginPath(); ctx.moveTo(-half, -core * 1.15); ctx.lineTo(half, -core * 1.15); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(-half, core * 1.15); ctx.lineTo(half, core * 1.15); ctx.stroke();
+  // crossing counter-beam
+  ctx.rotate(1.25);
+  const half2 = half * 0.72;
+  ctx.globalAlpha = al * 0.58;
+  ctx.strokeStyle = 'rgba(255,110,190,0.82)'; ctx.lineWidth = core * 2.6;
+  ctx.beginPath(); ctx.moveTo(-half2, 0); ctx.lineTo(half2, 0); ctx.stroke();
+  ctx.globalAlpha = al * 0.95;
+  ctx.strokeStyle = 'rgba(255,255,255,0.95)'; ctx.lineWidth = core * 0.55;
+  ctx.beginPath(); ctx.moveTo(-half2, 0); ctx.lineTo(half2, 0); ctx.stroke();
+  ctx.restore();
+  // expanding rings + sparkle stars (screen space)
+  const R = Math.min(W, H) * (0.16 + 0.62 * out);
+  ctx.save();
+  ctx.globalAlpha = al * 0.8;
+  ctx.strokeStyle = 'rgba(255,240,170,0.9)'; ctx.lineWidth = Math.max(2, 12 * (1 - k));
+  ctx.beginPath(); ctx.arc(cx, cy, R, 0, TAU); ctx.stroke();
+  ctx.globalAlpha = al * 0.55;
+  ctx.strokeStyle = 'rgba(255,150,200,0.82)'; ctx.lineWidth = Math.max(1.5, 7 * (1 - k));
+  ctx.beginPath(); ctx.arc(cx, cy, R * 0.72, 0, TAU); ctx.stroke();
+  const ca = Math.cos(ang), sa = Math.sin(ang);
+  const len = diag * 0.56;
+  for(let i=0;i<7;i++){
+    const t2 = (i / 6) * 2 - 1;
+    const px = cx + ca * t2 * len * (0.35 + 0.65 * out) + (i % 2 ? 1 : -1) * sa * (18 + i * 4);
+    const py = cy + sa * t2 * len * (0.35 + 0.65 * out) - (i % 2 ? 1 : -1) * ca * (18 + i * 4);
+    const sr = (10 + (i % 3) * 8) * (0.6 + 0.8 * out) * (1 - k * 0.5) * (U / 390);
+    ctx.globalAlpha = al * 0.95;
+    star4Path(px, py, sr, sr * 0.28);
+    ctx.fillStyle = i % 2 ? '#fff6c2' : '#ffffff'; ctx.fill();
+  }
+  ctx.restore();
+  ctx.globalAlpha = 1;
 }
 function doNova(){
   if(!G) return;
@@ -2337,20 +2893,33 @@ function hitBomb(t, ang, px, py){
     G.shieldT = 0;
     if(G.parries == null) G.parries = 0;
     G.parries++;
+    // 연속 패링 체인 → 역공 배율 (PARRY_CHAIN_WINDOW 안에 다시 패링하면 한 단계 상승, 최대 ×3.0)
+    if(G.parryChainT > 0 && G.parryChain > 0) G.parryChain += 1; else G.parryChain = 1;
+    G.parryChainT = PARRY_CHAIN_WINDOW;
+    G.counterMul = Math.min(3, 1 + 0.5 * G.parryChain);
+    G.counterT = PARRY_COUNTER_DUR;
     const pa = ang || 0, pkx = Math.cos(pa), pky = Math.sin(pa);
-    flash = Math.max(flash, 0.36); addShake(12, pkx * 6, pky * 6); hitstop = Math.max(hitstop, 0.11); addZoom(1.15); addEdge('gold', 0.5);
+    // 역공 slow-motion: brief freeze frame + world slow so the counter window reads
+    flash = Math.max(flash, 0.40); addShake(13, pkx * 6, pky * 6);
+    hitstop = Math.max(hitstop, 0.13);
+    G.slowmoT = Math.max(G.slowmoT, 0.42);
+    addZoom(1.2); addEdge('gold', 0.55);
     sfx('block', 1); synthSfx('parry');
-    const pbonus = 120 * scoreMult();
+    const pm = scoreMult();
+    const pbonus = Math.round(120 * pm);
     addScore(pbonus);
-    setBanner('패링!!', '폭탄을 튕겨내고 주변 폭탄까지 정리!', 'blue', 1.05, true);
+    const mulTxt = '×' + fmtMul(G.counterMul);
+    setBanner('패링!! ' + mulTxt + ' 역공', (G.parryChain >= 2 ? '연쇄 패링 ' + G.parryChain + ' · ' : '') + Math.round(PARRY_COUNTER_DUR) + '초간 점수 ' + mulTxt, 'blue', 1.15, true);
     addRing(x, y, t.r * 0.4, t.r * 5.5, 0.5, '#bfeaff', 9);
     addRing(x, y, t.r * 0.2, t.r * 3.4, 0.4, '#fff6c2', 6);
+    addRing(x, y, t.r * 0.3, t.r * 7.0, 0.6, '#ff9a7a', 6);
     addSlash(x, y, pa, t.r * 1.5, true, '#bfeaff');
-    addPopup('PARRY +' + fmt(pbonus), x, y - t.r, '#bfeaff', 1, true);
+    addPopup('PARRY ' + mulTxt + ' +' + fmt(pbonus), x, y - t.r, '#bfeaff', 1, true);
     for(let i=0;i<G.targets.length;i++){
       const o = G.targets[i];
-      if(o !== t && !o.dead && o.kind === 'bomb'){ o.dead = true; spawnDefuse(o); addScore(30 * scoreMult()); }
+      if(o !== t && !o.dead && o.kind === 'bomb'){ o.dead = true; spawnDefuse(o); addScore(Math.round(30 * pm)); }
     }
+    awardMedal('first_parry');
     return;
   }
   const rem = G.lives - 1;
@@ -2504,6 +3073,10 @@ function updateGame(rawDt){
   if(G.doubleT > 0) G.doubleT = Math.max(0, G.doubleT - rawDt);
   if(G.slowT > 0) G.slowT = Math.max(0, G.slowT - rawDt);
   if(G.shieldT > 0) G.shieldT = Math.max(0, G.shieldT - rawDt);
+  if(G.counterT > 0) G.counterT = Math.max(0, G.counterT - rawDt);
+  if(G.parryChainT > 0){ G.parryChainT = Math.max(0, G.parryChainT - rawDt); if(G.parryChainT <= 0) G.parryChain = 0; }
+  if(G.feverSlashT > 0) G.feverSlashT = Math.max(0, G.feverSlashT - rawDt);
+  if(G.slowmoT > 0) G.slowmoT = Math.max(0, G.slowmoT - rawDt);
   if(G.comboT > 0){
     G.comboT -= rawDt;
     if(G.comboT <= 0) resetCombo();
@@ -2518,6 +3091,7 @@ function updateGame(rawDt){
     if(hitstop < 0) hitstop = 0;
     wdt = 0;
   }
+  if(G.slowmoT > 0) wdt *= 0.32;      // parry counter / FEVER SLASH slow-motion
   if(G.slowT > 0) wdt *= 0.55;
 
   // boss
@@ -2570,7 +3144,10 @@ function update(rawDt){
   }
   if(state === 'playing'){
     updateGame(rawDt);
-    if(state === 'playing') updateFx(hitstop > 0 ? rawDt * 0.14 : rawDt);   // freeze frame: fx almost stop during hit-stop
+    if(state === 'playing'){
+      const fxDt = hitstop > 0 ? rawDt * 0.14 : ((G && G.slowmoT > 0) ? rawDt * 0.42 : rawDt);   // freeze frame / slow-mo also slows fx
+      updateFx(fxDt);
+    }
   } else if(state === 'title'){
     updateAttract(rawDt);
     updateFx(rawDt);
@@ -2954,12 +3531,27 @@ function drawHUD(){
       ctx.fill();
       ctx.strokeStyle = 'rgba(28,38,58,0.45)'; ctx.lineWidth = 1.2; ctx.stroke();
     }
+    // FEVER SLASH charge pips (발도) — only while FEVER is on
+    if(isFever){
+      const fy = my + 17;
+      blitText('발도', cx - 22, fy, { size: 10.5, weight: 700, font: F_UI, fill: '#fff6c2', stroke: 'rgba(110,34,40,0.62)', strokeW: 2.5, align: 'right' });
+      const fc = G.feverSlashCharge || 0;
+      for(let i=0;i<FSLASH_NEED;i++){
+        ctx.save(); ctx.translate(cx - 6 + i * 11, fy); ctx.rotate(Math.PI / 4);
+        ctx.fillStyle = i < fc ? '#ffe27a' : 'rgba(255,255,255,0.30)';
+        ctx.fillRect(-3, -3, 6, 6);
+        ctx.strokeStyle = 'rgba(80,30,30,0.5)'; ctx.lineWidth = 1.2; ctx.strokeRect(-3, -3, 6, 6);
+        ctx.restore();
+      }
+    }
   }
   // ── active buff chips (bottom center, scaled to fit narrow screens)
   const buffs = [];
   if(G.shieldT > 0) buffs.push({ t: '실드 ' + Math.ceil(G.shieldT) + '초', c: '#2f9cf0' });
   if(G.doubleT > 0) buffs.push({ t: '2× ' + Math.ceil(G.doubleT) + '초', c: '#ff4d94' });
   if(G.slowT > 0) buffs.push({ t: '슬로우 ' + Math.ceil(G.slowT) + '초', c: '#7c5cff' });
+  if(G.counterT > 0) buffs.push({ t: '역공 ×' + fmtMul(G.counterMul || 1) + ' ' + Math.ceil(G.counterT) + '초', c: '#e8533d' });
+  if(G.parryChain >= 2 && G.parryChainT > 0) buffs.push({ t: '연쇄 패링 ×' + G.parryChain, c: '#2f6fd0' });
   if(buffs.length){
     const gap = 6;
     const sps = buffs.map(b => getChipSprite(b.c, b.t));
@@ -2987,28 +3579,69 @@ function drawWorld(){
   drawSparks();
   drawPopups();
   drawNovaFx();
+  drawFeverSlashFx();
   drawTrails();
 }
 
 /* ───────────────────────────── drawing: title ───────────────────────────── */
 function titleLayout(){
   const land = W > H;
+  const compact = land && H < 620;       // short landscape (phones): tight vertical rhythm
   const cx = W / 2;
-  const logoSize = land ? clamp(H * 0.235, 44, 92) : clamp(W * 0.21, 56, 128);
-  const ly = land ? H * 0.30 : H * 0.275;
-  const subY = ly + logoSize * 0.6 + (land ? 10 : 20);
-  const bestY = subY + (land ? 40 : 82);
-  const btnW = clamp(W * (land ? 0.44 : 0.64), 200, 330);
-  const btnH = land ? clamp(H * 0.15, 46, 58) : 64;
-  const btnCY = land ? H * 0.765 : H * 0.60;
+  const cDy = compact ? Math.max(0, (H - 390) * 0.5) : 0;
+  const logoSize = compact ? clamp(H * 0.155, 34, 62) : (land ? clamp(H * 0.235, 44, 92) : clamp(W * 0.21, 56, 128));
+  const ly = (compact ? 14 + logoSize * 0.66 : (land ? H * 0.265 : H * 0.262)) + cDy;
+  const subY = ly + logoSize * 0.6 + (compact ? 4 : (land ? 8 : 16));
+  const bestY = subY + (compact ? 32 : (land ? 40 : 62));
+  // theme selector row — 3 procedural dojo themes (>=44px tall touch targets)
+  const thH = compact ? 44 : 46, thGap = 6;
+  const thTotal = compact ? Math.min(W * 0.8, 432) : (land ? 432 : Math.min(W - 24, 366));
+  const thW = (thTotal - thGap * 2) / 3;
+  const thY = (compact ? bestY + 42 : (land ? bestY + 64 : bestY + 58)) - thH / 2;
+  const themes = [];
+  for(let i=0;i<3;i++) themes.push({ x: cx - thTotal / 2 + i * (thW + thGap), y: thY, w: thW, h: thH });
+  // medal progress panel
+  const medH = compact ? 46 : (land ? 56 : 74);
+  const medW = compact ? Math.min(W * 0.8, 432) : (land ? 432 : Math.min(W - 24, 358));
+  const medY = thY + thH + (compact ? 10 : 14);
+  const medals = { x: cx - medW / 2, y: medY, w: medW, h: medH };
+  // start button
+  const btnW = clamp(W * (compact ? 0.34 : (land ? 0.44 : 0.64)), 190, 330);
+  const btnH = compact ? 52 : (land ? clamp(H * 0.15, 46, 58) : 64);
+  const btnCY = compact ? medY + medH + 10 + btnH / 2 : (land ? H * 0.75 : medY + medH + 16 + btnH / 2);
   const start = { x: cx - btnW / 2, y: btnCY - btnH / 2, w: btnW, h: btnH, cx, cy: btnCY, r: btnH / 2 };
-  const howY = land ? H - safeB - 22 : H * 0.742;
+  // how-to card
   const howW = Math.min(W * 0.9, 480);
-  const howH = land ? 30 : 78;
-  const how = { x: cx - howW / 2, y: howY - howH / 2, w: howW, h: howH };
-  return { land, cx, logoSize, ly, subY, bestY, start, how, howY };
+  const howH = compact ? 28 : (land ? 30 : 76);
+  const howY = compact ? btnCY + btnH / 2 + 8 + howH / 2 : (land ? H - safeB - 22 : btnCY + btnH / 2 + 12 + howH / 2);
+  const how = (compact && H < 350) ? { x: cx - howW / 2, y: howY, w: howW, h: 0 } : { x: cx - howW / 2, y: howY - howH / 2, w: howW, h: howH };
+  return { land, compact, cx, logoSize, ly, subY, bestY, start, how, howY, themes, medals };
 }
-// title hero art (glow / ribbon / logo / pills / how-to) — baked once into a full-screen canvas
+// medal badge art shared by the lobby panel and the result card
+function drawMedalBadge(x, y, d, m, on, fresh){
+  const r = d / 2;
+  ctx.save();
+  const two = m.mark.length > 1;
+  if(on){
+    const g = ctx.createLinearGradient(x - r, y - r, x + r, y + r);
+    g.addColorStop(0, '#ffe27a'); g.addColorStop(0.55, m.col); g.addColorStop(1, '#b06a12');
+    ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fillStyle = g; ctx.fill();
+    ctx.strokeStyle = '#ffffff'; ctx.lineWidth = Math.max(2, d * 0.085); ctx.stroke();
+    if(fresh){ ctx.beginPath(); ctx.arc(x, y, r + d * 0.13, 0, TAU); ctx.strokeStyle = 'rgba(255,190,60,0.95)'; ctx.lineWidth = Math.max(1.5, d * 0.06); ctx.stroke(); }
+    ctx.font = (two ? '700 ' : '400 ') + Math.round(d * (two ? 0.42 : 0.50)) + 'px ' + (two ? F_UI : F_TITLE);
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+    ctx.strokeStyle = 'rgba(90,40,10,0.45)'; ctx.lineWidth = Math.max(1.5, d * 0.08); ctx.strokeText(m.mark, x, y + 1);
+    ctx.fillStyle = '#ffffff'; ctx.fillText(m.mark, x, y + 1);
+  } else {
+    ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fillStyle = 'rgba(196,186,170,0.40)'; ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.75)'; ctx.lineWidth = Math.max(1.5, d * 0.07); ctx.stroke();
+    ctx.font = (two ? '700 ' : '400 ') + Math.round(d * (two ? 0.38 : 0.46)) + 'px ' + (two ? F_UI : F_TITLE);
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = 'rgba(120,110,98,0.72)'; ctx.fillText(m.mark, x, y + 1);
+  }
+  ctx.restore();
+}
+// title hero art (glow / ribbon / logo / pills / theme row / medal panel / how-to) — baked into one canvas
 function paintTitleArt(L){
   const land = L.land;
   // soft light behind the logo for readability
@@ -3055,8 +3688,63 @@ function paintTitleArt(L){
   fillRR(ctx, L.cx - bpw / 2, L.bestY - bph / 2, bpw, bph, bph / 2, 'rgba(255,253,247,0.9)', 'rgba(255,255,255,0.98)', 1.5);
   drawText(bTxt, L.cx - bpw / 2 + bSize * 0.9, L.bestY + 1, { size: bSize * 0.62, weight: 700, font: F_UI, align: 'left', fill: '#7d6a4a' });
   drawText(bNum, L.cx + bpw / 2 - bSize * 0.9, L.bestY + 1, { size: bSize, font: F_TITLE, align: 'right', fill: '#e0561f' });
-  // how-to card
+
+  // ── theme selector (3 procedural dojo themes)
+  {
+    const thFs = land ? 15 : clamp(L.themes[0].w * 0.115, 11, 14.5);
+    for(let i=0;i<3;i++){
+      const r = L.themes[i], td = THEMES[i], sel = i === themeIdx;
+      if(sel){
+        const tg = ctx.createLinearGradient(r.x, r.y, r.x + r.w, r.y + r.h);
+        tg.addColorStop(0, td.accent); tg.addColorStop(1, td.accent2);
+        fillRR(ctx, r.x, r.y + 3, r.w, r.h, 15, 'rgba(40,20,30,0.22)');
+        fillRR(ctx, r.x, r.y, r.w, r.h, 15, tg, '#ffffff', 2.5);
+      } else {
+        fillRR(ctx, r.x, r.y, r.w, r.h, 15, 'rgba(255,253,247,0.80)', 'rgba(255,255,255,0.95)', 1.5);
+      }
+      const swR = 7.5;
+      const twF = measureOff(td.short, '700 ' + thFs + 'px ' + F_UI);
+      const grpW = swR * 2 + 6 + twF;
+      const gx = r.x + (r.w - grpW) / 2;
+      const gcy = r.y + r.h / 2;
+      const sg = ctx.createLinearGradient(gx, gcy - swR, gx + swR * 2, gcy + swR);
+      sg.addColorStop(0, td.swatch[0]); sg.addColorStop(1, td.swatch[1]);
+      ctx.beginPath(); ctx.arc(gx + swR, gcy, swR, 0, TAU); ctx.fillStyle = sg; ctx.fill();
+      ctx.strokeStyle = sel ? '#ffffff' : 'rgba(120,90,60,0.42)'; ctx.lineWidth = sel ? 2 : 1.2; ctx.stroke();
+      drawText(td.short, gx + swR * 2 + 6, gcy + 1, { size: thFs, weight: 700, font: F_UI, align: 'left', fill: sel ? '#ffffff' : '#43536b' });
+    }
+  }
+  // ── medal progress panel
+  {
+    const mp = L.medals;
+    const mc = medalCount();
+    fillRR(ctx, mp.x, mp.y + 2, mp.w, mp.h, 18, 'rgba(30,20,40,0.12)');
+    fillRR(ctx, mp.x, mp.y, mp.w, mp.h, 18, 'rgba(255,253,247,0.86)', 'rgba(255,255,255,0.95)', 1.5);
+    const leftX = mp.x + 16, rightX = mp.x + mp.w - 16;
+    const nm = nextMedal();
+    if(land){
+      const mcy = mp.y + mp.h / 2;
+      drawText('도전 메달', leftX, mcy - 9, { size: 12.5, weight: 700, font: F_UI, align: 'left', fill: '#8b7b64' });
+      drawText(mc + ' / 6', leftX, mcy + 11, { size: 19, font: F_TITLE, align: 'left', fill: '#e0561f' });
+      const md = 30, gapM = 10;
+      let mx = mp.x + mp.w / 2 - (6 * md + 5 * gapM) / 2 + md / 2;
+      for(let i=0;i<6;i++){ drawMedalBadge(mx, mcy, md, MEDALS[i], meta.medals[MEDALS[i].id], false); mx += md + gapM; }
+      drawText(nm ? ('다음 메달 · ' + nm.name) : '모든 메달 획득!', rightX, mcy - 8, { size: 12.5, weight: 700, font: F_UI, align: 'right', fill: '#3c4f68' });
+      drawText('최대 콤보 ' + meta.maxCombo, rightX, mcy + 11, { size: 12.5, weight: 700, font: F_UI, align: 'right', fill: '#7d6a4a' });
+    } else {
+      drawText('도전 메달 ' + mc + '/6', leftX, mp.y + 20, { size: 13, weight: 700, font: F_UI, align: 'left', fill: '#5b4f3f' });
+      drawText('최대 콤보 ' + meta.maxCombo, mp.x + mp.w * 0.57, mp.y + 20, { size: 12, weight: 700, font: F_UI, align: 'center', fill: '#7d6a4a' });
+      drawText(nm ? ('다음 · ' + nm.name) : '모든 메달 획득!', rightX, mp.y + 20, { size: 12, weight: 700, font: F_UI, align: 'right', fill: '#2f7a94' });
+      const md = 32, gapM = 12;
+      const rowW = 6 * md + 5 * gapM;
+      let mx = mp.x + (mp.w - rowW) / 2 + md / 2;
+      const mcy = mp.y + 51;
+      for(let i=0;i<6;i++){ drawMedalBadge(mx, mcy, md, MEDALS[i], meta.medals[MEDALS[i].id], false); mx += md + gapM; }
+    }
+  }
+  // how-to card (hidden on very short landscape screens)
   const ho = L.how;
+  if(ho.h <= 0) return;
   fillRR(ctx, ho.x, ho.y, ho.w, ho.h, ho.h > 40 ? 20 : 15, 'rgba(255,253,247,0.82)', 'rgba(255,255,255,0.95)', 1.5);
   if(land){
     const ty = L.howY + 1;
@@ -3087,7 +3775,7 @@ function paintTitleArt(L){
   }
 }
 function drawTitleUI(){
-  if(!titleHeroCanvas || titleBest !== best) bakeTitle();
+  if(!titleHeroCanvas || titleSig !== curTitleSig()) bakeTitle();
   ctx.drawImage(titleHeroCanvas, 0, 0);
   const L = titleLayout();
   const st = L.start;
@@ -3105,15 +3793,32 @@ function drawTitleUI(){
 /* ───────────────────────────── drawing: overlays ───────────────────────────── */
 function overLayout(){
   const land = W > H;
-  const cw = Math.min(W * (land ? 0.62 : 0.86), 360);
-  const ch = land ? Math.min(H * 0.86, 296) : 344;
+  const compact = land && H < 500;       // short landscape (phones): two-column result card
+  if(compact){
+    const cw = Math.min(W - 24, 640), ch = Math.min(H - 16, 308);
+    const x = W / 2 - cw / 2, y = (H - ch) / 2;
+    const pad = 16, gap = 8, bh = 48;
+    const by = y + ch - 12 - bh;
+    const inner = cw - pad * 2;
+    const span = inner - gap * 2;
+    const bwR = Math.round(span * 0.40), bwT = Math.round(span * 0.36), bwB = span - bwR - bwT;
+    const retry = { x: x + pad, y: by, w: bwR, h: bh };
+    const theme = { x: retry.x + bwR + gap, y: by, w: bwT, h: bh };
+    const title = { x: theme.x + bwT + gap, y: by, w: bwB, h: bh };
+    return { cw, ch, x, y, pad, retry, theme, title, land, by, compact: true };
+  }
+  const cw = land ? Math.min(W * 0.56, 540) : Math.min(W * 0.9, 366);
+  const ch = land ? Math.min(H * 0.86, 424) : 468;
   const x = W / 2 - cw / 2, y = H / 2 - ch / 2;
-  const inner = cw - 40;
-  const bwR = Math.round((inner - 10) * 0.58), bwT = inner - 10 - bwR;
-  const bh = 48, bY = y + ch - 38 - bh / 2;
-  const retry = { x: x + 20, y: bY, w: bwR, h: bh };
-  const title = { x: x + 20 + bwR + 10, y: bY, w: bwT, h: bh };
-  return { cw, ch, x, y, retry, title, land };
+  const pad = 20, gap = 8, bh = 52;
+  const by = y + ch - pad - bh;
+  const inner = cw - pad * 2;
+  const span = inner - gap * 2;
+  const bwR = Math.round(span * 0.40), bwT = Math.round(span * 0.36), bwB = span - bwR - bwT;
+  const retry = { x: x + pad, y: by, w: bwR, h: bh };
+  const theme = { x: retry.x + bwR + gap, y: by, w: bwT, h: bh };
+  const title = { x: theme.x + bwT + gap, y: by, w: bwB, h: bh };
+  return { cw, ch, x, y, pad, retry, theme, title, land, by, compact: false };
 }
 function pauseLayout(){
   const land = W > H;
@@ -3125,51 +3830,192 @@ function pauseLayout(){
   const title = { x: x + 32, y: y + ch * 0.5 + 60 - bh / 2, w: bw, h: bh };
   return { cw, ch, x, y, resume, title };
 }
-// game-over card art — baked once into a full-screen overlay canvas when the run ends
+// game-over result card art — baked once into a full-screen overlay canvas when the run ends
 function paintOverArt(){
   if(!G) return;
   const L = overLayout();
-  ctx.fillStyle = 'rgba(20,14,40,0.52)'; ctx.fillRect(0, 0, W, H);
-  fillRR(ctx, L.x, L.y + 5, L.cw, L.ch, 26, 'rgba(20,12,30,0.35)');
-  fillRR(ctx, L.x, L.y, L.cw, L.ch, 26, '#fffaf2', '#ffffff', 3);
   const cx = W / 2;
+  ctx.fillStyle = 'rgba(20,14,40,0.55)'; ctx.fillRect(0, 0, W, H);
+  fillRR(ctx, L.x, L.y + 6, L.cw, L.ch, 26, 'rgba(20,12,30,0.35)');
+  fillRR(ctx, L.x, L.y, L.cw, L.ch, 26, '#fffaf2', '#ffffff', 3);
+  // accent strip along the card top
+  ctx.save();
+  rr(ctx, L.x, L.y, L.cw, L.ch, 26); ctx.clip();
+  const topG = ctx.createLinearGradient(L.x, L.y, L.x + L.cw, L.y);
+  topG.addColorStop(0, '#ff9a45'); topG.addColorStop(0.5, '#ff5d55'); topG.addColorStop(1, '#ff3d72');
+  ctx.fillStyle = topG; ctx.fillRect(L.x, L.y, L.cw, 7);
+  ctx.restore();
+  if(L.compact){ paintOverBodyCompact(L); return; }
   // header
-  const ts = clamp(L.cw * 0.125, 26, 38);
-  const titleY = L.y + L.ch * 0.105;
+  const ts = clamp(L.cw * 0.112, 26, 38);
+  const titleY = L.y + 16 + ts * 0.52;
   const tg = ctx.createLinearGradient(0, titleY - ts * 0.5, 0, titleY + ts * 0.5);
   tg.addColorStop(0, '#ff6a4d'); tg.addColorStop(1, '#ff3d6e');
   drawText('게임 오버', cx, titleY, { size: ts, font: F_TITLE, fill: tg });
-  let pillBottom = titleY + ts * 0.5;
-  if(newBest){
-    const py = titleY + ts * 0.42, pw = 118, ph = 22;
-    fillRR(ctx, cx - pw/2, py, pw, ph, 11, '#ffe27a', '#ffffff', 1.5);
-    drawText('★ 새 최고 기록!', cx, py + ph/2 + 1, { size: 12.5, font: F_TITLE, fill: '#a3560a' });
-    pillBottom = py + ph;
+  if(L.land){
+    drawText('테마 · ' + THEMES[themeIdx].name, L.x + L.cw - L.pad, L.y + 26, { size: 12, weight: 700, font: F_UI, align: 'right', fill: '#9a8c7a' });
   }
-  const labelY = Math.max(L.y + L.ch * 0.245, pillBottom + 14);
+  // final score
+  const labelY = titleY + ts * 0.62 + 18;
   drawText('최종 점수', cx, labelY, { size: 12.5, weight: 700, font: F_UI, fill: '#8b7b64' });
-  const ss = clamp(L.cw * 0.19, 40, 62);
-  const scoreY = labelY + 16 + ss * 0.5;
+  const ss = clamp(L.cw * 0.175, 40, 58);
+  const scoreY = labelY + 8 + ss * 0.52;
   drawText(fmt(G.score), cx, scoreY, { size: ss, font: F_TITLE, fill: '#1b3557', stroke: 'rgba(255,255,255,0.9)', strokeW: 4 });
-  // stats row
-  const sy = scoreY + ss * 0.5 + 30;
-  const cols = [['최고 점수', fmt(best)], ['최대 콤보', String(G.maxCombo)], ['도달 웨이브', String(G.wave)]];
-  const colW = (L.cw - 40) / 3;
-  for(let i=0;i<3;i++){
-    const x = L.x + 20 + colW * i + colW / 2;
-    drawText(cols[i][1], x, sy, { size: 19, font: F_TITLE, fill: '#2a4a6e' });
-    drawText(cols[i][0], x, sy + 22, { size: 11.5, weight: 700, font: F_UI, fill: '#94867a' });
-    if(i < 2){ ctx.strokeStyle = 'rgba(180,160,130,0.3)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(L.x + 20 + colW * (i + 1), sy - 12); ctx.lineTo(L.x + 20 + colW * (i + 1), sy + 26); ctx.stroke(); }
+  // best record line + NEW badge
+  const bestY = scoreY + ss * 0.52 + 17;
+  const bTxt = '최고 기록 ' + fmt(best);
+  const bFs = 13.5;
+  const bw = measureOff(bTxt, '700 ' + bFs + 'px ' + F_UI);
+  const totalW = bw + (newBest ? 52 : 0);
+  const bx0 = cx - totalW / 2;
+  drawText(bTxt, bx0, bestY, { size: bFs, weight: 700, font: F_UI, align: 'left', fill: newBest ? '#c0470f' : '#7d6a4a' });
+  if(newBest){
+    const nx = bx0 + bw + 8, nh = 20, nw = 44;
+    fillRR(ctx, nx, bestY - nh / 2, nw, nh, nh / 2, '#ffd24d', '#ffffff', 1.5);
+    drawText('NEW', nx + nw / 2, bestY + 1, { size: 12.5, font: F_TITLE, fill: '#8a3b00' });
   }
-  // buttons
-  const r = L.retry, t = L.title;
-  fillRR(ctx, r.x, r.y + 3, r.w, r.h, 16, 'rgba(120,30,40,0.25)');
-  const bg = ctx.createLinearGradient(0, r.y, 0, r.y + r.h);
-  bg.addColorStop(0, '#ff9a45'); bg.addColorStop(1, '#ff4d6d');
-  fillRR(ctx, r.x, r.y, r.w, r.h, 16, bg, '#ffffff', 2.5);
-  drawText('다시 도전', r.x + r.w/2, r.y + r.h/2 + 1, { size: 19, font: F_TITLE, fill: '#ffffff' });
-  fillRR(ctx, t.x, t.y, t.w, t.h, 16, '#eef4fb', '#d7e5f5', 1.5);
-  drawText('타이틀', t.x + t.w/2, t.y + t.h/2 + 1, { size: 17, font: F_TITLE, fill: '#35506f' });
+  // 3 stat columns: 최대 콤보 · 크리티컬 · 패링
+  const sy = bestY + 31;
+  const cols = [['최대 콤보', String(G.maxCombo)], ['크리티컬', String(G.crits || 0)], ['패링', String(G.parries || 0)]];
+  const colW = (L.cw - L.pad * 2) / 3;
+  for(let i=0;i<3;i++){
+    const cxx = L.x + L.pad + colW * i + colW / 2;
+    drawText(cols[i][1], cxx, sy, { size: 21, font: F_TITLE, fill: '#2a4a6e' });
+    drawText(cols[i][0], cxx, sy + 23, { size: 11.5, weight: 700, font: F_UI, fill: '#94867a' });
+    if(i < 2){ ctx.strokeStyle = 'rgba(180,160,130,0.3)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(L.x + L.pad + colW * (i + 1), sy - 12); ctx.lineTo(L.x + L.pad + colW * (i + 1), sy + 28); ctx.stroke(); }
+  }
+  // divider
+  const dy = sy + 44;
+  ctx.strokeStyle = 'rgba(180,160,130,0.32)'; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(L.x + L.pad, dy); ctx.lineTo(L.x + L.cw - L.pad, dy); ctx.stroke();
+  // medals
+  const mh = dy + 21;
+  drawText('획득 메달', L.x + L.pad, mh, { size: 13, weight: 700, font: F_UI, align: 'left', fill: '#5b4f3f' });
+  drawText(medalCount() + ' / 6', L.x + L.cw - L.pad, mh, { size: 13, font: F_TITLE, align: 'right', fill: '#e0561f' });
+  const md = 32, gapM = Math.min(24, (L.cw - L.pad * 2 - 6 * md) / 5);
+  const rowW = 6 * md + 5 * gapM;
+  let mx = cx - rowW / 2 + md / 2;
+  const my = mh + 12 + md / 2;
+  const got = G.medals || [];
+  for(let i=0;i<6;i++){
+    const md2 = MEDALS[i];
+    const fresh = got.indexOf(md2.id) >= 0;
+    drawMedalBadge(mx, my, md, md2, fresh || meta.medals[md2.id], fresh);
+    drawText(md2.short, mx, my + md / 2 + 11, { size: 10, weight: 700, font: F_UI, fill: fresh ? '#c0470f' : '#a39888' });
+    mx += md + gapM;
+  }
+  // medal note
+  let note;
+  if(got.length){
+    const names = [];
+    for(let i=0;i<got.length;i++){ const mm = MEDALS.find(z => z.id === got[i]); if(mm) names.push(mm.name); }
+    note = '새 메달: ' + names.join(' · ');
+  } else {
+    const nm = nextMedal();
+    note = nm ? ('다음 목표: ' + nm.name + ' (' + nm.desc + ')') : '모든 메달을 모았어요!';
+  }
+  const noteY = my + md / 2 + 29;
+  drawText(note, cx, noteY, { size: clamp(L.cw * 0.034, 11, 13), weight: 700, font: F_UI, fill: got.length ? '#c0470f' : '#7d8a9a' });
+  if(!L.land){
+    drawText('테마 · ' + THEMES[themeIdx].name, cx, L.by - 14, { size: 11.5, weight: 700, font: F_UI, fill: '#9a8c7a' });
+  }
+  // buttons: 다시 베기 · 테마 변경 · 타이틀 (all 52px tall)
+  paintOverButtons(L, 18, 15.5, 14);
+}
+// compact two-column result body for short landscape screens (phones rotated sideways)
+function paintOverBodyCompact(L){
+  const cx = W / 2;
+  const leftW = L.cw * 0.42;
+  const cxL = L.x + 18 + leftW / 2 - 8;
+  const rx0 = L.x + 18 + leftW + 6, rx1 = L.x + L.cw - 18;
+  const rcw = rx1 - rx0, rcx = (rx0 + rx1) / 2;
+  // header
+  const ts = clamp(L.cw * 0.082, 24, 34);
+  const titleY = L.y + 18 + ts * 0.52;
+  const tg = ctx.createLinearGradient(0, titleY - ts * 0.5, 0, titleY + ts * 0.5);
+  tg.addColorStop(0, '#ff6a4d'); tg.addColorStop(1, '#ff3d6e');
+  drawText('게임 오버', cx, titleY, { size: ts, font: F_TITLE, fill: tg });
+  drawText('테마 · ' + THEMES[themeIdx].name, L.x + L.cw - L.pad, L.y + 20, { size: 11, weight: 700, font: F_UI, align: 'right', fill: '#9a8c7a' });
+  // left column: final score + best record (NEW badge)
+  const labelY = titleY + ts * 0.5 + 16;
+  drawText('최종 점수', cxL, labelY, { size: 11.5, weight: 700, font: F_UI, fill: '#8b7b64' });
+  const ss = clamp(L.cw * 0.085, 34, 48);
+  const scoreY = labelY + 6 + ss * 0.52;
+  drawText(fmt(G.score), cxL, scoreY, { size: ss, font: F_TITLE, fill: '#1b3557', stroke: 'rgba(255,255,255,0.9)', strokeW: 4 });
+  const bestY = scoreY + ss * 0.52 + 13;
+  const bTxt = '최고 기록 ' + fmt(best);
+  const bFs = 12.5;
+  const bw = measureOff(bTxt, '700 ' + bFs + 'px ' + F_UI);
+  const totalW = bw + (newBest ? 46 : 0);
+  const bx0 = cxL - totalW / 2;
+  drawText(bTxt, bx0, bestY, { size: bFs, weight: 700, font: F_UI, align: 'left', fill: newBest ? '#c0470f' : '#7d6a4a' });
+  if(newBest){
+    const nx = bx0 + bw + 6, nh = 18, nw = 40;
+    fillRR(ctx, nx, bestY - nh / 2, nw, nh, nh / 2, '#ffd24d', '#ffffff', 1.4);
+    drawText('NEW', nx + nw / 2, bestY + 1, { size: 11.5, font: F_TITLE, fill: '#8a3b00' });
+  }
+  // vertical divider
+  ctx.strokeStyle = 'rgba(180,160,130,0.3)'; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(L.x + 18 + leftW, titleY + ts * 0.4); ctx.lineTo(L.x + 18 + leftW, L.by - 12); ctx.stroke();
+  // right column: stats + medals
+  const sy = titleY + ts * 0.5 + 26;
+  const cols = [['최대 콤보', String(G.maxCombo)], ['크리티컬', String(G.crits || 0)], ['패링', String(G.parries || 0)]];
+  const colW = rcw / 3;
+  for(let i=0;i<3;i++){
+    const cxx = rx0 + colW * i + colW / 2;
+    drawText(cols[i][1], cxx, sy, { size: 19, font: F_TITLE, fill: '#2a4a6e' });
+    drawText(cols[i][0], cxx, sy + 21, { size: 11, weight: 700, font: F_UI, fill: '#94867a' });
+    if(i < 2){ ctx.strokeStyle = 'rgba(180,160,130,0.3)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(rx0 + colW * (i + 1), sy - 10); ctx.lineTo(rx0 + colW * (i + 1), sy + 25); ctx.stroke(); }
+  }
+  const dy = sy + 36;
+  ctx.strokeStyle = 'rgba(180,160,130,0.32)'; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(rx0, dy); ctx.lineTo(rx1, dy); ctx.stroke();
+  const mh = dy + 17;
+  drawText('획득 메달', rx0, mh, { size: 12, weight: 700, font: F_UI, align: 'left', fill: '#5b4f3f' });
+  drawText(medalCount() + ' / 6', rx1, mh, { size: 12.5, font: F_TITLE, align: 'right', fill: '#e0561f' });
+  const md = 27, gapM = Math.min(20, (rcw - 6 * md) / 5);
+  const rowW = 6 * md + 5 * gapM;
+  let mx = rcx - rowW / 2 + md / 2;
+  const my = mh + 9 + md / 2;
+  const got = G.medals || [];
+  for(let i=0;i<6;i++){
+    const md2 = MEDALS[i];
+    const fresh = got.indexOf(md2.id) >= 0;
+    drawMedalBadge(mx, my, md, md2, fresh || meta.medals[md2.id], fresh);
+    drawText(md2.short, mx, my + md / 2 + 9.5, { size: 9, weight: 700, font: F_UI, fill: fresh ? '#c0470f' : '#a39888' });
+    mx += md + gapM;
+  }
+  let note;
+  if(got.length){
+    const names = [];
+    for(let i=0;i<got.length;i++){ const mm = MEDALS.find(z => z.id === got[i]); if(mm) names.push(mm.name); }
+    note = '새 메달: ' + names.join(' · ');
+  } else {
+    const nm = nextMedal();
+    note = nm ? ('다음 목표: ' + nm.name + ' (' + nm.desc + ')') : '모든 메달을 모았어요!';
+  }
+  const noteFs0 = 11.5;
+  const nw0 = measureOff(note, '700 ' + noteFs0 + 'px ' + F_UI);
+  const noteFs = nw0 > rcw ? Math.max(8.5, noteFs0 * rcw / nw0) : noteFs0;
+  drawText(note, rcx, my + md / 2 + 24, { size: noteFs, weight: 700, font: F_UI, fill: got.length ? '#c0470f' : '#7d8a9a' });
+  // buttons: 다시 베기 · 테마 변경 · 타이틀
+  paintOverButtons(L, 15.5, 14, 13.5);
+}
+function paintOverButtons(L, fsRetry, fsTheme, fsTitle){
+  const r = L.retry, thb = L.theme, tb = L.title;
+  const mkBtn = (btn, c1, c2, label, fs, txtCol, light) => {
+    if(light){ fillRR(ctx, btn.x, btn.y, btn.w, btn.h, 15, c1, c2, 1.5); }
+    else {
+      fillRR(ctx, btn.x, btn.y + 3, btn.w, btn.h, 15, 'rgba(120,30,40,0.22)');
+      const bg = ctx.createLinearGradient(0, btn.y, 0, btn.y + btn.h);
+      bg.addColorStop(0, c1); bg.addColorStop(1, c2);
+      fillRR(ctx, btn.x, btn.y, btn.w, btn.h, 15, bg, '#ffffff', 2.5);
+    }
+    drawText(label, btn.x + btn.w / 2, btn.y + btn.h / 2 + 1, { size: fs, font: F_TITLE, fill: txtCol });
+  };
+  mkBtn(r, '#ff9a45', '#ff4d6d', '다시 베기', fsRetry, '#ffffff', false);
+  mkBtn(thb, '#39c7ef', '#2f8cf0', '테마 변경', fsTheme, '#ffffff', false);
+  mkBtn(tb, '#eef4fb', '#d7e5f5', '타이틀', fsTitle, '#35506f', true);
 }
 // pause card art — baked once into a full-screen overlay canvas when paused
 function paintPauseArt(){
@@ -3211,6 +4057,7 @@ function render(){
   if(zoom !== 1) ctx.scale(zoom, zoom);
   ctx.translate(-W / 2, -H / 2);
   drawFeverAtmosphere();
+  drawThemeLive();
   drawPetals();
   if(state === 'title'){
     drawAttract();
@@ -3256,6 +4103,9 @@ function onDown(e){
     if(inCircle(p, ui.muteTitle)){ toggleMute(); sfx('ui'); return; }
     if(inCircle(p, ui.fullTitle)){ sfx('ui'); toggleFullscreen(); return; }
     const L = titleLayout();
+    for(let i=0;i<L.themes.length;i++){
+      if(inRect(p, L.themes[i])){ if(i !== themeIdx) setTheme(i); return; }
+    }
     if(inRect(p, L.start)){ sfx('ui'); startGame(); return; }
     return;
   }
@@ -3279,6 +4129,7 @@ function onDown(e){
   if(state === 'over'){
     const L = overLayout();
     if(inRect(p, L.retry)){ sfx('ui'); startGame(); return; }
+    if(inRect(p, L.theme)){ setTheme(themeIdx + 1); return; }
     if(inRect(p, L.title)){ sfx('ui'); goTitle(); return; }
     return;
   }
@@ -3419,8 +4270,7 @@ function upgradeCrit(p, ang){
   if(!G) return;
   const m = scoreMult();
   addScore(p.base * m);
-  if(G.crits == null) G.crits = 0;
-  G.crits++;
+  addCrit();
   const x = p.x, y = p.y, r = p.r, a = ang || 0;
   const total = '+' + fmt(p.base * 2 * m);
   if(p.pop){
@@ -3441,6 +4291,12 @@ function onKey(e){
   if(e.key === 'Enter' || e.key === ' '){
     if(state === 'title'){ unlockAudio(); startGame(); e.preventDefault(); }
     else if(state === 'over'){ unlockAudio(); startGame(); e.preventDefault(); }
+  } else if(state === 'title' && (e.key === '1' || e.key === '2' || e.key === '3')){
+    setTheme(parseInt(e.key, 10) - 1);
+  } else if(state === 'over' && (e.key === 't' || e.key === 'T')){
+    setTheme(themeIdx + 1);
+  } else if(state === 'over' && e.key === 'Escape'){
+    goTitle();
   } else if(e.key === 'Escape' || e.key === 'p' || e.key === 'P'){
     if(state === 'playing' || state === 'paused') togglePause();
   } else if(e.key === 'm' || e.key === 'M'){
@@ -3507,7 +4363,8 @@ function frame(nowMs){
   }
 }
 function boot(){
-  best = parseInt(readStr('blade_best') || '0', 10) || 0;
+  loadMeta();
+  syncThemeChrome();
   resize();
   initPetals();
   computeHudUI();
@@ -3594,7 +4451,20 @@ window.__BLADE = {
   get audioInfo(){ return { mode: audioMode, state: actx ? actx.state : null, unlocked: unlocked, activeSrc: activeSrc, bgm: !!bgmGain, bgmStep: bgmStep, bgmLvl: Math.round((bgmLastLvl < 0 ? 0 : bgmLastLvl) * 1000) / 1000 }; },
   get pools(){ return { halves: _poolHalves.length, drops: _poolDrops.length, sparks: _poolSparks.length, rings: _poolRings.length, popups: _poolPopups.length, slashes: _poolSlashes.length }; },
   get glyphAtlas(){ return GLYPH_ATLAS.size; },
-  get ui(){ return { muteTitle: ui.muteTitle, fullTitle: ui.fullTitle, muteGame: ui.muteGame, pause: ui.pause, full: ui.full, centerW: ui.centerW, centerY: ui.centerY, scoreMaxW: ui.scoreMaxW, gaugeW: ui.gaugeW, start: titleLayout().start, retry: overLayout().retry, titleBtn: overLayout().title, pauseResume: pauseLayout().resume, pauseTitle: pauseLayout().title }; },
+  get ui(){ return { muteTitle: ui.muteTitle, fullTitle: ui.fullTitle, muteGame: ui.muteGame, pause: ui.pause, full: ui.full, centerW: ui.centerW, centerY: ui.centerY, scoreMaxW: ui.scoreMaxW, gaugeW: ui.gaugeW, start: titleLayout().start, retry: overLayout().retry, themeBtn: overLayout().theme, titleBtn: overLayout().title, themePick: titleLayout().themes, medalPanel: titleLayout().medals, pauseResume: pauseLayout().resume, pauseTitle: pauseLayout().title }; },
+  get theme(){ return THEMES[themeIdx].id; },
+  get themeIdx(){ return themeIdx; },
+  get medals(){ return Object.assign({}, meta.medals); },
+  get medalsGot(){ return G ? G.medals.slice() : []; },
+  get maxComboBest(){ return meta.maxCombo; },
+  get feverSlashN(){ return G ? (G.feverSlashN || 0) : 0; },
+  get feverSlashCharge(){ return G ? (G.feverSlashCharge || 0) : 0; },
+  get feverSlashT(){ return G ? G.feverSlashT : 0; },
+  get feverCount(){ return G ? (G.feverCount || 0) : 0; },
+  get parryChain(){ return G ? G.parryChain : 0; },
+  get counterT(){ return G ? G.counterT : 0; },
+  get counterMul(){ return G ? G.counterMul : 1; },
+  get slowmoT(){ return G ? G.slowmoT : 0; },
   toggleFullscreen: toggleFullscreen,
   start: startGame,
   toTitle: goTitle,
@@ -3612,6 +4482,11 @@ window.__BLADE = {
   qaHoldWave: function(){ if(G){ G.targets.length = 0; G.wavePhase = 'idle'; } },
   qaItem: function(sub){ return G ? launchItem(sub) : null; },
   qaFever: function(){ if(G) triggerFever(); },
+  qaShield: function(t){ if(G) G.shieldT = t == null ? 10 : t; },
+  qaEndFever: function(){ if(G) G.feverT = 0; },
+  qaCharge: function(){ if(G) G.feverSlashCharge = FSLASH_NEED - 1; },
+  qaSetTheme: function(i){ setTheme(i); },
+  qaSetMedals: function(ids){ for(const id of ids) saveMedal(id); },
   qaHitBoss: function(n, px, py){ if(G && G.boss) hitBoss(n || 1, px, py); },
   qaBossTime: function(t){ if(G && G.boss) G.boss.t = t; },
   qaKill: function(){ if(G && G.lives > 0){ G.lives = 0; G.dying = 0.15; } },
