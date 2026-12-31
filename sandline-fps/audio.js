@@ -747,6 +747,23 @@
           }
           break;
         }
+        case 'streak': { // day7: metallic pitch-scaled killstreak confirm (arg = streak count)
+          const n = Math.min(6, Math.max(2, arg || 2));
+          const p = Math.pow(1.122, (n - 2) * 2);          // 1 · 1.26 · 1.59 · 2.0 · 2.52
+          const base = 880 * p;
+          O({ type: 'sine', freq: base, gain: 0.30, dur: 0.42, send: 0.55 });          // anvil fundamental
+          O({ type: 'sine', freq: base * 2.76, gain: 0.17, dur: 0.34, send: 0.5 });     // inharmonic bell partial
+          O({ type: 'triangle', freq: base * 5.4, gain: 0.09, dur: 0.22, send: 0.4 });  // bright metallic ring
+          O({ type: 'triangle', freq: base * 0.5, gain: 0.22, dur: 0.3, delay: 0.04, send: 0.4 });
+          G({ type: 'highpass', freq: 5200 * p, gain: 0.2, dur: 0.045, drive: 1.5 });
+          O({ type: 'sine', freq: 150, freqEnd: 70, gain: 0.2, dur: 0.07 });
+          break;
+        }
+        case 'regen': // day7: wave-clear shield / health recovery chime
+          O({ type: 'sine', freq: 660, gain: 0.15, dur: 0.26, send: 0.5 });
+          O({ type: 'sine', freq: 990, gain: 0.13, dur: 0.3, delay: 0.09, send: 0.5 });
+          O({ type: 'triangle', freq: 1320, gain: 0.09, dur: 0.36, delay: 0.18, send: 0.55 });
+          break;
 
         // ---- voices ----
         case 'hurt': // player takes damage
@@ -886,7 +903,7 @@
     },
 
     NAMES: ['carbine', 'phantom', 'shotgun', 'sniper', 'pistol', 'empty', 'reloadOut', 'reloadIn', 'magOut', 'magIn', 'boltRack', 'pump',
-      'swap', 'adsIn', 'adsOut', 'step', 'shell', 'headshot', 'hit', 'armorHit', 'shieldHit', 'shieldBreak', 'kill', 'multikill',
+      'swap', 'adsIn', 'adsOut', 'step', 'shell', 'headshot', 'hit', 'armorHit', 'shieldHit', 'shieldBreak', 'kill', 'multikill', 'streak', 'regen',
       'hurt', 'enemyHurt', 'scream', 'enemyHurtShort', 'waveStart', 'waveClear', 'enemyShoot', 'enemyDeath', 'spawn', 'ui', 'uiBig', 'uiBack', 'buzzer',
       'explosion', 'grenadeThrow', 'grenadeBounce', 'dash'],
     SAMPLE_KEYS: Object.keys(SAMPLE_CFG), SAMPLE_CFG: SAMPLE_CFG, SAMPLE_MAP: SAMPLE_MAP

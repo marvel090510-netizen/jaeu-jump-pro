@@ -286,6 +286,64 @@ body.mobile #topRight .icon-btn{width:36px;height:36px;font-size:15px;border-rad
 #btnMute[data-sound="off"],#btnSoundTitle[data-sound="off"]{color:#ffb3a4 !important;border-color:rgba(255,120,96,.9) !important;background:rgba(255,70,50,.32) !important;box-shadow:0 0 14px rgba(255,90,70,.45)}
 #btnMute[data-sound="off"] svg,#btnSoundTitle[data-sound="off"] svg{filter:drop-shadow(0 0 6px rgba(255,110,90,.9))}
 #btnSoundPause.muted{background:rgba(255,70,50,.24);border-color:rgba(255,120,96,.8);color:#ffd2c8}
+
+/* ================= DAY 7 — COMBAT FEEDBACK ================= */
+#bestTitle{max-width:92vw;text-align:center;line-height:1.4}
+/* directional damage indicator arc (around crosshair, rotates to source) */
+#dmgArc{position:absolute;left:50%;top:50%;width:0;height:0;pointer-events:none}
+#dmgArc .dseg{position:absolute;left:-52px;top:-52px;width:104px;height:104px;border-radius:50%;opacity:0;will-change:transform,opacity;
+  background:conic-gradient(from -34deg,rgba(255,74,56,0) 0deg,rgba(255,74,56,.10) 8deg,rgba(255,96,72,.95) 30deg,rgba(255,150,110,1) 34deg,rgba(255,96,72,.95) 38deg,rgba(255,74,56,.10) 60deg,rgba(255,74,56,0) 68deg);
+  -webkit-mask:radial-gradient(circle,transparent 0 37px,#000 38px 47px,transparent 48px);
+  mask:radial-gradient(circle,transparent 0 37px,#000 38px 47px,transparent 48px);
+  filter:drop-shadow(0 0 6px rgba(255,70,48,.85))}
+/* reload progress arc beside the crosshair */
+#reloadArc{position:absolute;left:50%;top:50%;width:76px;height:76px;margin:-38px 0 0 -38px;pointer-events:none;opacity:0;transition:opacity .12s}
+#reloadArc.show{opacity:1}
+#reloadArc svg{display:block;width:100%;height:100%;transform:rotate(-90deg)}
+#reloadArc circle{fill:none;stroke-linecap:round}
+#reloadArc .rb{stroke:rgba(255,255,255,.18);stroke-width:3}
+#reloadArc .rf{stroke:#4fe6da;stroke-width:3.4;stroke-dasharray:194.78;stroke-dashoffset:194.78;filter:drop-shadow(0 0 5px rgba(79,230,218,.9))}
+/* killstreak combo chip (below crosshair) */
+#comboBox{position:absolute;left:50%;top:calc(50% + 72px);transform:translateX(-50%);display:flex;align-items:baseline;gap:7px;padding:3px 10px 6px;background:rgba(7,12,19,.72);border:1px solid rgba(255,211,74,.55);border-radius:999px;opacity:0;visibility:hidden;transition:opacity .16s,visibility .16s;pointer-events:none;white-space:nowrap;box-shadow:0 4px 14px rgba(0,0,0,.35)}
+#comboBox.show{opacity:1;visibility:visible}
+#comboBox b{font-family:"Barlow Condensed","SLDisplay","Noto Sans CJK KR",sans-serif;font-style:italic;font-weight:800;font-size:19px;line-height:1;color:#ffd34a;text-shadow:0 0 12px rgba(255,180,40,.65)}
+#comboBox span{font-family:"Pretendard","SLDisplay","Noto Sans CJK KR",sans-serif;font-size:11.5px;font-weight:700;letter-spacing:.04em;color:#ffe9b8;line-height:1}
+#comboTime{position:absolute;left:9px;right:9px;bottom:2px;height:2px;border-radius:2px;background:#ffd34a;transform-origin:0 50%;transform:scaleX(0);opacity:.9;box-shadow:0 0 6px rgba(255,211,74,.8)}
+/* wave clear breather card (non-blocking) */
+#waveCard{position:absolute;left:50%;top:114px;transform:translate(-50%,-8px);width:min(360px,84vw);padding:10px 14px 9px;background:linear-gradient(180deg,rgba(9,16,25,.9),rgba(6,11,18,.86));border:1px solid rgba(79,230,218,.4);border-top:2px solid #4fe6da;border-radius:6px;backdrop-filter:blur(7px);-webkit-backdrop-filter:blur(7px);box-shadow:0 12px 34px rgba(0,0,0,.45);opacity:0;visibility:hidden;pointer-events:none;transition:opacity .22s,transform .22s,visibility .22s;z-index:3}
+#waveCard.show{opacity:1;visibility:visible;transform:translate(-50%,0)}
+.wc-head{display:flex;align-items:baseline;gap:8px;position:relative;padding-bottom:7px;margin-bottom:6px;border-bottom:1px solid rgba(255,255,255,.12)}
+.wc-head b{font-family:"Barlow Condensed","SLDisplay","Noto Sans CJK KR",sans-serif;font-style:italic;font-weight:800;font-size:20px;letter-spacing:.1em;color:#eafcff;line-height:1;white-space:nowrap}
+.wc-head span{font-family:"Pretendard","SLDisplay","Noto Sans CJK KR",sans-serif;font-size:11px;font-weight:600;color:#a9e9e3;margin-left:auto;letter-spacing:.02em;white-space:nowrap}
+.wc-head i{position:absolute;left:0;bottom:-1px;height:2px;width:100%;background:linear-gradient(90deg,#4fe6da,#ffd34a);transform-origin:0 50%;transform:scaleX(1);border-radius:2px}
+.wc-stats{display:grid;grid-template-columns:repeat(5,1fr);gap:4px}
+.wc-stats div{display:flex;flex-direction:column;align-items:center;gap:1px;min-width:0}
+.wc-stats span{font-family:"Pretendard","SLDisplay","Noto Sans CJK KR",sans-serif;font-size:10px;font-weight:600;letter-spacing:.02em;color:#9fb8c9;line-height:1.2;white-space:nowrap}
+.wc-stats b{font-family:"Barlow Condensed","Pretendard","SLDisplay","Noto Sans CJK KR",sans-serif;font-size:17px;font-weight:800;letter-spacing:.02em;color:#fff;line-height:1.1;white-space:nowrap}
+.wc-stats div:last-child b{color:#8af2e6}
+/* between-wave recovery cue (pops beside the hp box) */
+#healPop{position:absolute;left:calc(100% + 8px);top:50%;transform:translateY(-50%);display:flex;align-items:center;gap:5px;padding:3px 9px;border-radius:999px;background:rgba(6,16,18,.82);border:1px solid rgba(79,230,218,.55);color:#bff8ee;font-family:"Barlow Condensed","Pretendard","SLDisplay",sans-serif;font-size:14px;font-weight:800;letter-spacing:.02em;white-space:nowrap;opacity:0;pointer-events:none;text-shadow:0 0 8px rgba(79,230,218,.5)}
+#healPop.go{animation:healPop 1.5s ease-out}
+@keyframes healPop{0%{opacity:0;transform:translateY(-50%) translateX(-6px) scale(.9)}14%{opacity:1;transform:translateY(-50%) translateX(0) scale(1.04)}26%{transform:translateY(-50%) translateX(0) scale(1)}72%{opacity:1}100%{opacity:0;transform:translateY(-50%) translateX(4px)}}
+#hpbox.recover{animation:hpRegen .95s ease-out}
+@keyframes hpRegen{0%{box-shadow:0 0 0 0 rgba(79,230,218,0),0 8px 26px rgba(0,0,0,.3)}25%{box-shadow:0 0 22px 4px rgba(79,230,218,.8),0 8px 26px rgba(0,0,0,.3)}100%{box-shadow:0 0 0 0 rgba(79,230,218,0),0 8px 26px rgba(0,0,0,.3)}}
+/* low-HP heartbeat pulse */
+body.lowhp #hpbox{border-color:rgba(255,90,70,.85);animation:hpLowPulse .82s ease-in-out infinite}
+body.lowhp .hpline .bar.hp i{background:linear-gradient(90deg,#ff5a48,#ff9a7c)}
+@keyframes hpLowPulse{0%,100%{box-shadow:0 8px 26px rgba(0,0,0,.3),0 0 0 0 rgba(255,80,60,0)}50%{box-shadow:0 8px 26px rgba(0,0,0,.3),0 0 18px 2px rgba(255,80,60,.62)}}
+body.mobile #healPop{font-size:12.5px;padding:2px 8px}
+@media (max-height:520px){
+  #waveCard{top:96px;width:min(320px,68vw);padding:8px 12px 7px}
+  .wc-head b{font-size:17px}
+  .wc-stats b{font-size:15px}
+  #comboBox{top:calc(50% + 60px)}
+  #reloadArc{width:64px;height:64px;margin:-32px 0 0 -32px}
+  #dmgArc .dseg{left:-46px;top:-46px;width:92px;height:92px;-webkit-mask:radial-gradient(circle,transparent 0 32px,#000 33px 41px,transparent 42px);mask:radial-gradient(circle,transparent 0 32px,#000 33px 41px,transparent 42px)}
+}
+@media (orientation:portrait) and (max-width:600px){
+  #waveCard{top:calc(292px + env(safe-area-inset-top));width:min(300px,80vw)}
+  #comboBox{top:calc(50% + 66px)}
+}
 </style>
 <link rel="stylesheet" href="ui-tactical.css">
 <link rel="stylesheet" href="tactics.css">
@@ -331,6 +389,8 @@ body.mobile #topRight .icon-btn{width:36px;height:36px;font-size:15px;border-rad
   <div id="crosshair"><i class="c t"></i><i class="c b"></i><i class="c l"></i><i class="c r"></i><i class="c d"></i></div>
   <div id="hitmarker"><i></i><i></i><i></i><i></i></div>
   <div id="killConfirm"><b>처치</b><span id="killConfirmName"></span><em id="killConfirmMeta"></em></div>
+  <div id="dmgArc"><i class="dseg"></i><i class="dseg"></i><i class="dseg"></i></div>
+  <div id="reloadArc" aria-hidden="true"><svg viewBox="0 0 76 76"><circle class="rb" cx="38" cy="38" r="31"></circle><circle class="rf" id="reloadArcFill" cx="38" cy="38" r="31"></circle></svg></div>
   <div id="vignette"></div>
   <div id="scope">
     <i class="sl v"></i><i class="sl h"></i><i class="sd"></i>
@@ -358,6 +418,7 @@ body.mobile #topRight .icon-btn{width:36px;height:36px;font-size:15px;border-rad
   <div id="hpbox">
     <div class="hpline"><span class="ico">✚</span><div class="bar hp"><i id="hpFill"></i></div><b id="hpNum">100</b></div>
     <div class="hpline"><span class="ico sh">◆</span><div class="bar ar"><i id="arFill"></i></div><b id="arNum">50</b></div>
+    <span id="healPop" aria-hidden="true"></span>
   </div>
 
   <div id="ammoBox">
@@ -376,7 +437,18 @@ body.mobile #topRight .icon-btn{width:36px;height:36px;font-size:15px;border-rad
   </div>
 
   <div id="multikill"></div>
+  <div id="comboBox"><b id="comboMult">x1.5</b><span id="comboCnt">더블 킬</span><i id="comboTime"></i></div>
   <div id="banner"><b id="bannerTitle"></b><span id="bannerSub"></span></div>
+  <div id="waveCard">
+    <div class="wc-head"><b id="wcTitle">WAVE 1 클리어</b><span id="wcNext">다음 웨이브 준비</span><i id="wcBar"></i></div>
+    <div class="wc-stats">
+      <div><span>처치</span><b id="wcKills">0</b></div>
+      <div><span>헤드샷</span><b id="wcHs">0</b></div>
+      <div><span>명중률</span><b id="wcAcc">0%</b></div>
+      <div><span>보너스</span><b id="wcBonus">+0</b></div>
+      <div><span>회복</span><b id="wcHeal">✚ +0 · ◆ +0</b></div>
+    </div>
+  </div>
 
   <div id="mobile">
     <div id="joyZone"></div>

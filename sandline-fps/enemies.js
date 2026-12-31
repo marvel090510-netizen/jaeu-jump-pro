@@ -444,9 +444,10 @@
       },
       flash: 0, phase,
       walk: 0, aim: 0, recoil: 0,
-      setFlash(v) {
+      setFlash(v, col) {
         if (v > 0.01) {
-          for (const b of baseEm) { b.m.emissive.setRGB(1, 1, 1); b.m.emissiveIntensity = v * 2.2; }
+          const cr = col ? col[0] : 1, cg = col ? col[1] : 1, cb = col ? col[2] : 1;
+          for (const b of baseEm) { b.m.emissive.setRGB(cr, cg, cb); b.m.emissiveIntensity = v * 2.2; }
         } else {
           for (const b of baseEm) { b.m.emissive.copy(b.e); b.m.emissiveIntensity = b.i; }
         }
@@ -747,10 +748,11 @@
       type: type, spec: sp, root: root, body: body, rig: rig, gun: gun, muzzle: muzzle, mats: M, bar: bar, bulk: B,
       head: headProxy, armL: armLProxy, armR: armRProxy, bones: bones, mixer: mixer, actions: actions, hit: hit,
       phase: phase, walk: 0, aim: 0, recoil: 0, glb: true,
-      setFlash: function (v) {
+      setFlash: function (v, col) {
         if (v > 0.01) {
           flashK = Math.max(flashK, Math.min(1.2, v));
-          for (let i = 0; i < M.flashBase.length; i++) { M.flashBase[i].m.emissive.setRGB(1, 1, 1); M.flashBase[i].m.emissiveIntensity = v * 2.0; }
+          const cr = col ? col[0] : 1, cg = col ? col[1] : 1, cb = col ? col[2] : 1;
+          for (let i = 0; i < M.flashBase.length; i++) { M.flashBase[i].m.emissive.setRGB(cr, cg, cb); M.flashBase[i].m.emissiveIntensity = v * 2.0; }
         } else {
           for (let i = 0; i < M.flashBase.length; i++) { const b = M.flashBase[i]; b.m.emissive.copy(b.e); b.m.emissiveIntensity = b.i; }
         }

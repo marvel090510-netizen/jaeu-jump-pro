@@ -226,6 +226,13 @@ body.sl-ui #btnReload.need-reload .tt-ico{ color: #ffd0c4; filter: drop-shadow(0
   body.mobile #mWeapons, body.sl-force-touch #mWeapons{ top: calc(40px + env(safe-area-inset-top)); }
 }
 
+/* ==========================================================================
+ * 8. DAY 7 — every touch target ≥ 44×44 (desktop title-bar icon buttons too)
+ *    · reload arc / damage arc / combo chip / wave card are pointer-events:none
+ *      and are covered by game.js overlapCheck()
+ * ========================================================================== */
+body.sl-ui #topRight .icon-btn, body.sl-ui #title .t-tools .icon-btn{ width: 44px; height: 44px; }
+
 @media (orientation: portrait) and (max-width: 600px){
   body.mobile #topbar, body.sl-force-touch #topbar{ top: calc(70px + env(safe-area-inset-top)); }
   body.mobile #mWeapons, body.sl-force-touch #mWeapons{ top: calc(104px + env(safe-area-inset-top)); left: 8px; right: 8px; transform: none; gap: 5px; }
@@ -235,3 +242,4 @@ body.sl-ui #btnReload.need-reload .tt-ico{ color: #ffd0c4; filter: drop-shadow(0
   body.mobile #ammoBox, body.sl-force-touch #ammoBox{ bottom: calc(250px + env(safe-area-inset-bottom)); }
   #killConfirm{ top: calc(50% + 32px); }
 }
+

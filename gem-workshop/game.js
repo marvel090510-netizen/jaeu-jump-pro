@@ -16,6 +16,13 @@ const GEM_RGB=[[255,93,108],[75,155,255],[63,216,115],[255,210,62],[192,104,255]
 const SEMI=[0,2,4,7,9,12,14,16,19,21,24,26,28,31,33,36];
 const PKEY='gem_workshop_progress_v1';
 const SKEY='gem_workshop_settings_v1';
+const FEVER_DUR=9.0;
+const FEVER_GAIN_GEM=2.3, FEVER_GAIN_CRATE=4, FEVER_GAIN_SPECIAL=2;
+const CHIME_SCALE=[0,2,4,7,9,12,14,16,19,21,24,26,28,31]; // major pentatonic ladder: one step per cascade wave
+const CHIME_BASE=523.25;
+const WINDUP_BASE=0.105; // short squash windup before a match pops
+function stageScoreKey(i){ return 'gw_score_'+i; }
+function stageStarsKey(i){ return 'gw_stars_'+i; }
 
 /* ---------------- utilities ---------------- */
 const clamp=(v,a,b)=>v<a?a:(v>b?b:v);
@@ -73,14 +80,16 @@ const S={
   shuffleFx:0, goalFlash:0, boardFlash:0,
   bonus:null, bonusT:0,
   overlayT:0, ovAnim:0, result:null, resCount:0,
-  stats:{hitstops:0, maxCombo:0, clears:0, shocks:0, specials:0},
+  stats:{hitstops:0, maxCombo:0, clears:0, shocks:0, specials:0, cascadeRings:0, feverTriggers:0, feverSpecials:0, specialBanners:0, comboChimes:0, squashes:0},
+  fever:0, feverActive:false, feverT:0, feverPulse:0, feverPending:false, finishing:false,
+  squash:new Map(), chimeLog:[], lastChime:null,
   selIdx:0, // stage select remembered
   started:false
 };
 let PROG={unlocked:1, stars:{}, best:{}};
 let SET={muted:false};
 let W=800,H=600,DPR=1;
-const L={ cell:48, bx:0, by:0, boardW:384, portrait:true, ver:0, u:1, safeT:0, safeB:0, hud:null, panel:null, hitR:0 };
+const L={ cell:48, bx:0, by:0, boardW:384, portrait:true, ver:0, u:1, safeT:0, safeB:0, hud:null, panel:null, hitR:0, feverBtn:null };
 let grid=[], iceG=[], crateG=[];
 let tileIdSeq=0;
 
@@ -93,6 +102,27 @@ let boardCv=null;
 function loadSave(){
   try{ const p=JSON.parse(localStorage.getItem(PKEY)||'null'); if(p && typeof p==='object'){ PROG.unlocked=clamp(p.unlocked|0,1,15); PROG.stars=p.stars||{}; PROG.best=p.best||{}; } }catch(e){}
   try{ const s=JSON.parse(localStorage.getItem(SKEY)||'null'); if(s && typeof s==='object'){ SET.muted=!!s.muted; } }catch(e){}
+  loadStageKeys();
+}
+function loadStageKeys(){
+  // per-stage records live in their own localStorage keys: gw_score_<stageNo>, gw_stars_<stageNo> (stageNo = 1..15)
+  for(let i=0;i<STAGES.length;i++){
+    const sNo=i+1;
+    try{
+      const sc=localStorage.getItem(stageScoreKey(sNo));
+      const st=localStorage.getItem(stageStarsKey(sNo));
+      if(sc!==null && sc!=='' && isFinite(+sc)) PROG.best[i]=Math.max(PROG.best[i]|0, Math.round(+sc));
+      if(st!==null && st!=='' && isFinite(+st)) PROG.stars[i]=clamp(Math.round(+st),0,3);
+      if((PROG.stars[i]|0)>0 && i+2>PROG.unlocked) PROG.unlocked=Math.min(STAGES.length, i+2);
+    }catch(e){}
+  }
+}
+function writeStageKeys(idx, score, stars){
+  const sNo=idx+1;
+  try{
+    localStorage.setItem(stageScoreKey(sNo), String(Math.max(0, Math.round(score))));
+    localStorage.setItem(stageStarsKey(sNo), String(clamp(stars|0,0,3)));
+  }catch(e){}
 }
 function saveProgress(){ try{ localStorage.setItem(PKEY, JSON.stringify(PROG)); }catch(e){} }
 function saveSettings(){ try{ localStorage.setItem(SKEY, JSON.stringify(SET)); }catch(e){} }
@@ -349,6 +379,43 @@ function toggleMute(){
   if(A.fbBgm){ try{ A.fbBgm.muted=SET.muted; if(!SET.muted && A.fbBgm.paused){ const p=A.fbBgm.play(); p&&p.catch&&p.catch(()=>{}); } }catch(e){} }
   if(!SET.muted){ unlockAudio(); startBgm(); playSfx('click'); }
 }
+/* ---------- cascade combo chimes: rising pentatonic WebAudio bell ladder ---------- */
+function comboChimeFreq(step){
+  const idx=clamp(Math.round(step)-1, 0, CHIME_SCALE.length-1);
+  return CHIME_BASE*Math.pow(2, CHIME_SCALE[idx]/12);
+}
+function playComboChime(step, vol){
+  const s=clamp(Math.round(step),1,CHIME_SCALE.length);
+  const freq=comboChimeFreq(s);
+  S.lastChime={step:s, freq:+freq.toFixed(2)};
+  S.chimeLog.push({step:s, freq:+freq.toFixed(2), t:+S.t.toFixed(2)});
+  if(S.chimeLog.length>32) S.chimeLog.shift();
+  S.stats.comboChimes++;
+  if(SET.muted || !A.unlocked) return;
+  const v=(vol===undefined?0.55:vol);
+  if(A.mode==='webaudio' && A.ac){
+    try{
+      const ac=A.ac;
+      if(ac.state==='suspended'){ try{ ac.resume(); }catch(e){} }
+      const t0=ac.currentTime+0.012;
+      // harmonic bell: fundamental + octave + soft twelfth + sub octave body
+      const partials=[[1,1],[2,0.34],[3,0.15],[0.5,0.2]];
+      for(let k=0;k<partials.length;k++){
+        const o=ac.createOscillator(), g=ac.createGain();
+        o.type='sine'; o.frequency.value=freq*partials[k][0];
+        const peak=Math.max(0.0003, v*partials[k][1]*0.42);
+        g.gain.setValueAtTime(0.0001, t0);
+        g.gain.exponentialRampToValueAtTime(peak, t0+0.012);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0+0.58);
+        o.connect(g); g.connect(A.master);
+        o.start(t0); o.stop(t0+0.64);
+      }
+    }catch(e){}
+  } else if(A.mode==='audio'){
+    // <audio> fallback: pitch the chime sample along the same scale
+    try{ playSfx('chime',{rate:freq/880, vol:0.85}); }catch(e){}
+  }
+}
 /* =====================================================================
    BOARD LOGIC — tiles, matches, specials, clears, gravity, goals
    ===================================================================== */
@@ -583,18 +650,20 @@ function doClear(cells, opts){
     }
   }
 
-  let wavePts=0, gemsCleared=0, cxs=0, cys=0, specials=0, iceBroke=false, cratesBroken=0;
+  let wavePts=0, gemsCleared=0, cxs=0, cys=0, specials=0, iceBroke=false, cratesBroken=0, ringCi=-1;
   const mult=Math.max(1, Math.min(S.combo, 10));
+  const feb=(S.feverActive && !S.finishing)?2:1; // workshop fever: every point counts double
   cleared.forEach(e=>{
     if(e.crate || e.empty || !e.tl) return;
     const r=e.r, c=e.c, tl=e.tl;
+    if(ringCi<0 && tl.t>=0 && tl.sp!==SP.PRISM) ringCi=tl.t;
     // adjacent crates crack
     for(let d=0;d<4;d++){ const rr=r+(d===0?1:d===1?-1:0), cc=c+(d===2?1:d===3?-1:0);
       if(rr>=0&&rr<ROWS&&cc>=0&&cc<COLS&&crateG[rr][cc]>0) crateHit.add(rr*COLS+cc); }
     addPop(r, c, tl);
     burstGems(r, c, tl.t, tl.sp?18:11);
     if(tl.sp) specials++;
-    const pts=(50*mult)+(tl.sp?40*mult:0);
+    const pts=((50*mult)+(tl.sp?40*mult:0))*feb;
     wavePts+=pts; gemsCleared++; cxs+=c; cys+=r;
     if(tl.sp!==SP.PRISM && tl.t>=0) bumpGoal('collect', tl.t);
     if(iceG[r][c]>0){ iceG[r][c]--; addBreakFx(r,c,'ice'); if(iceG[r][c]===0){ bumpGoal('ice'); iceBroke=true; } }
@@ -602,7 +671,7 @@ function doClear(cells, opts){
   });
   crateHit.forEach(k=>{
     const r=(k/COLS)|0, c=k%COLS;
-    if(crateG[r][c]>0){ crateG[r][c]=0; cratesBroken++; wavePts+=100*mult; bumpGoal('crate'); addBreakFx(r,c,'crate'); }
+    if(crateG[r][c]>0){ crateG[r][c]=0; cratesBroken++; wavePts+=100*mult*feb; bumpGoal('crate'); addBreakFx(r,c,'crate'); }
   });
   if(cratesBroken) playSfx('crate',{delay:40});
   if(iceBroke) playSfx('crack',{delay:20, vol:0.8});
@@ -623,18 +692,33 @@ function doClear(cells, opts){
     S.scorePulse=0.3;
     S.stats.clears++; if(specials) S.stats.specials+=specials;
   }
+  if(S.combo>S.stats.maxCombo) S.stats.maxCombo=S.combo;
   if(gemsCleared>0||cratesBroken>0){
     // short impact freeze on every clear wave, deeper as the chain builds
     addHitstop(0.024 + 0.011*Math.min(S.combo,6) + ((spBomb||spPrism)?0.022:0));
     addShake(1.5 + Math.min(2.6, gemsCleared*0.16), 0.16);
+    // cascade shockwave ring(s) radiating from the cleared group
+    const ax=L.bx+((gemsCleared? cxs/gemsCleared : 3.5)+0.5)*L.cell, ay=L.by+((gemsCleared? cys/gemsCleared : 3.5)+0.5)*L.cell;
+    const rrad=1.0 + Math.min(2.4, gemsCleared*0.17) + Math.min(1.3, (S.combo-1)*0.2);
+    S.rings.push({x:ax, y:ay, t:0, dur:0.36+Math.min(0.22,(S.combo-1)*0.05), r1:L.cell*rrad*1.9, rainbow:(S.combo>=5), ci:(ringCi<0?6:ringCi)});
+    S.stats.cascadeRings++;
+    if(S.combo>=3){ S.rings.push({x:ax, y:ay, t:0, dur:0.5, delay:0.07, r1:L.cell*(rrad+0.95)*1.9, rainbow:true, ci:6}); S.stats.cascadeRings++; }
+    if(S.feverActive && !S.finishing){ addSparkleBurst(Math.min(ROWS-1, Math.max(0, Math.round(cys/Math.max(1,gemsCleared)))), Math.min(COLS-1, Math.max(0, Math.round(cxs/Math.max(1,gemsCleared)))), 8); }
   }
+  // workshop fever gauge fills with everything cleared (frozen while fever is running)
+  if(!S.feverActive && !S.finishing){
+    const fgain=gemsCleared*FEVER_GAIN_GEM + cratesBroken*FEVER_GAIN_CRATE + specials*FEVER_GAIN_SPECIAL;
+    if(fgain>0) addFever(fgain);
+  }
+  playComboChime(S.combo, 0.5+Math.min(0.28, (S.combo-1)*0.04));
   if(wavePts>0 && gemsCleared>0){
     const px=L.bx+((cxs/gemsCleared)+0.5)*L.cell, py=L.by+((cys/gemsCleared)+0.5)*L.cell;
     addPopup(px, py-6, '+'+fmt(wavePts), S.combo>=4?'#ffd23e':(S.combo>=2?'#ffe37a':'#ffffff'), S.combo>=3?29:23);
     if(S.combo>=2) addPopup(px+L.cell*1.05, py+L.cell*0.55, '×'+S.combo, '#ffd76a', 19);
+    if(feb>1) addPopup(px-L.cell*1.05, py+L.cell*0.55, '피버×2', '#ffb347', 17);
   }
-  const nCh=Math.min(5, gemsCleared);
-  for(let i=0;i<nCh;i++) playSfx('chime',{rate:chimeRate(S.combo-1+i), delay:i*34, vol:0.85});
+  const nCh=Math.min(4, gemsCleared);
+  for(let i=0;i<nCh;i++) playSfx('chime',{rate:chimeRate(S.combo-1+i), delay:i*34, vol:0.55});
   if(specials && gemsCleared){
     // specials add their own spark sounds
     if(spBomb) addSfxDelayed('bomb', 20);
@@ -655,6 +739,69 @@ function clearedHasSpecial(cleared, sp){
   let has=false; cleared.forEach(e=>{ if(e.tl && e.tl.sp===sp) has=true; }); return has;
 }
 function addSfxDelayed(name, ms){ waitThen(ms/1000, ()=>playSfx(name)); }
+
+/* ---------- workshop fever gauge + fever time ---------- */
+function addFever(amount){
+  if(S.feverActive || S.finishing || S.fever>=100) return;
+  S.fever=clamp(S.fever+amount, 0, 100);
+  S.feverPulse=0.28;
+  if(S.fever>=100 && !S.feverPending){
+    S.feverPending=true;
+    waitThen(0.22, ()=>{
+      S.feverPending=false;
+      if(S.fever>=100 && !S.feverActive && !S.finishing && S.phase!=='over' && !S.overlay) triggerFever();
+    });
+  }
+}
+function triggerFever(){
+  if(S.feverActive || S.finishing) return false;
+  S.feverActive=true; S.feverT=FEVER_DUR; S.fever=100; S.feverPending=false;
+  S.stats.feverTriggers++;
+  addBanner('공방 피버 타임!', '×2 점수 폭주 · 보너스 특수 보석!', 1.5, '#ffe27a');
+  addFlash(0.36); addShake(6.5, 0.3); addHitstop(0.05);
+  playSfx('bonus'); addSfxDelayed('create', 50);
+  // bonus special jewel drops in
+  const cands=[];
+  for(let r=0;r<ROWS;r++) for(let c=0;c<COLS;c++){ const tl=grid[r][c]; if(tl && tl.sp===0 && tl.t>=0 && crateG[r][c]===0) cands.push({r:r,c:c}); }
+  if(cands.length){
+    const p=cands[rnd(cands.length)], tl=grid[p.r][p.c];
+    const kinds=[SP.RH,SP.RV,SP.BOMB];
+    tl.sp=kinds[rnd(kinds.length)]; tl.spawnAnim=0.5;
+    S.stats.feverSpecials++;
+    addRingHit(p.r, p.c, 1.0); addSparkleBurst(p.r, p.c, 18);
+  }
+  for(let k=0;k<6;k++) S.rings.push({x:L.bx+Math.random()*L.boardW, y:L.by+Math.random()*L.boardW, t:0, dur:0.5, delay:k*0.05, r1:L.cell*(1.6+Math.random()*0.8), rainbow:true, ci:6});
+  return true;
+}
+function endFever(){
+  if(!S.feverActive) return;
+  S.feverActive=false; S.feverT=0; S.fever=0;
+  addToast('피버 타임 종료!');
+  playSfx('select',{vol:0.6});
+}
+
+/* ---------- match windup (squash anticipation) then clear ---------- */
+function beginSquash(cells, dur){
+  S.squash.clear();
+  if(!cells) return;
+  for(const p of cells){
+    const tl=grid[p.r] && grid[p.r][p.c];
+    if(!tl) continue;
+    S.squash.set(p.r*COLS+p.c, {t:0, dur: tl.sp===SP.PRISM ? dur*0.55 : dur});
+  }
+  if(S.squash.size) S.stats.squashes++;
+}
+function queueMatchClear(mres, opts, windup){
+  const wd=(windup===undefined)? clamp(WINDUP_BASE-(S.combo-1)*0.012, 0.065, WINDUP_BASE) : windup;
+  if(wd<=0){ doClear(mres.clear, opts); waitThen(0.27, doGravity); return; }
+  S.phase='busy';
+  beginSquash(mres.clear, wd);
+  waitThen(wd, ()=>{
+    S.squash.clear();
+    doClear(mres.clear, opts);
+    waitThen(0.27, doGravity);
+  });
+}
 
 /* ---------- gravity & refill ---------- */
 function doGravity(){
@@ -713,8 +860,7 @@ function afterFall(){
   if(mres && (mres.clear.length>0 || mres.spawns.length>0)){
     S.combo=Math.min(S.combo+1, 30);
     S.phase='busy';
-    doClear(mres.clear, {spawns:mres.spawns});
-    waitThen(0.27, doGravity);
+    queueMatchClear(mres, {spawns:mres.spawns});
   } else {
     settle();
   }
@@ -739,7 +885,7 @@ function autoShuffle(){
     shuffleBoard(); S.shuffleFx=0.55; playSfx('create',{vol:0.7});
     waitThen(0.55, ()=>{
       const mres=processMatches(null);
-      if(mres && (mres.clear.length>0 || mres.spawns.length>0)){ S.combo=1; doClear(mres.clear,{spawns:mres.spawns}); waitThen(0.27, doGravity); }
+      if(mres && (mres.clear.length>0 || mres.spawns.length>0)){ S.combo=1; queueMatchClear(mres,{spawns:mres.spawns}); }
       else settle();
     });
   });
@@ -758,7 +904,7 @@ function consumeMove(){
   S.movesPulse=0.34;
 }
 function victory(){
-  S.phase='busy'; S.sel=null; S.hint=null; S.combo=0; S.idleT=0;
+  S.phase='busy'; S.sel=null; S.hint=null; S.combo=0; S.idleT=0; S.finishing=true;
   const st=S.stage; const rem=Math.max(0,S.moves);
   addBanner('STAGE CLEAR!', st.n+'번 스테이지 클리어', 1.6, '#ffe27a');
   playSfx('win'); addShake(4); addFlash(0.2);
@@ -772,7 +918,7 @@ function victory(){
   }
 }
 function fail(){
-  S.phase='busy'; S.sel=null; S.hint=null; S.combo=0;
+  S.phase='busy'; S.sel=null; S.hint=null; S.combo=0; S.finishing=true;
   addBanner('아쉬워요…', '이동 횟수가 끝났어요', 1.2, '#ffb3b3');
   playSfx('fail');
   waitThen(1.0, ()=>showResult(false));
@@ -796,11 +942,14 @@ function showResult(win){
   const st=S.stage, idx=S.stageIdx;
   let stars=0; if(win){ stars=1+(S.score>=st.s2?1:0)+(S.score>=st.s3?1:0); }
   const prevBest=PROG.best[idx]|0;
+  const prevStars=PROG.stars[idx]|0;
   const newRecord=win && S.score>prevBest;
-  S.result={win:win, stars:stars, score:S.score, best:Math.max(prevBest,S.score), newRecord:newRecord};
+  S.result={win:win, stars:stars, score:S.score, best:Math.max(prevBest,S.score), newRecord:newRecord,
+    maxCombo:S.stats.maxCombo|0, newStars: win && stars>prevStars, prevStars:prevStars, stageNo:st.n};
   if(win){
     PROG.best[idx]=Math.max(prevBest,S.score);
-    PROG.stars[idx]=Math.max(PROG.stars[idx]|0, stars);
+    PROG.stars[idx]=Math.max(prevStars,stars);
+    writeStageKeys(idx, PROG.best[idx], PROG.stars[idx]);
     if(idx+2>PROG.unlocked) PROG.unlocked=Math.min(STAGES.length, idx+2);
     saveProgress();
   }
@@ -814,34 +963,47 @@ function execSpecialCombo(combo, a, b){
   const cells=[]; let prismColor=null;
   const add=(r,c)=>{ if(r>=0&&r<ROWS&&c>=0&&c<COLS) cells.push({r:r,c:c}); };
   S.stats.shocks++;
+  let bText='', bSub='';
   if(combo==='rocket+rocket'){
     if(ta) ta.sp=SP.RH; if(tb) tb.sp=SP.RV;
     add(b.r,b.c); add(a.r,a.c);
     addRingHit(a.r, a.c, 1.1); addRingHit(b.r, b.c, 1.1);
-    addShake(12, 0.32); addFlash(0.16); addHitstop(0.058); playSfx('rocket');
+    addShake(13, 0.34); addFlash(0.44); addHitstop(0.06); playSfx('rocket');
+    bText='더블 로켓 종횡 폭발!'; bSub='가로+세로 한 번에!';
   } else if(combo==='rocket+bomb'){
     for(let d=-1;d<=1;d++){ for(let c=0;c<COLS;c++) add(b.r+d,c); for(let r=0;r<ROWS;r++) add(r,b.c+d); }
     addBeam('h', b.r); addBeam('v', b.c);
-    addRingHit(b.r, b.c, 2.2); addRingHit(b.r, b.c, 1.4); addSparkleBurst(b.r, b.c, 24);
-    addShake(17, 0.36); addFlash(0.34); addHitstop(0.085); playSfx('bomb'); playSfx('rocket',{delay:70});
+    addRingHit(b.r, b.c, 2.2); addRingHit(b.r, b.c, 1.4); addSparkleBurst(b.r, b.c, 26);
+    addShake(18, 0.38); addFlash(0.62); addHitstop(0.09); playSfx('bomb'); playSfx('rocket',{delay:70});
+    bText='로켓+폭탄 십자 대폭발!'; bSub='세 줄을 통째로 날려요!';
   } else if(combo==='bomb+bomb'){
     for(let dr=-2;dr<=2;dr++) for(let dc=-2;dc<=2;dc++) add(b.r+dr, b.c+dc);
-    addRingHit(b.r, b.c, 2.6); addRingHit(b.r, b.c, 1.55); addSparkleBurst(b.r, b.c, 28);
-    addShake(20, 0.38); addFlash(0.38); addHitstop(0.1); playSfx('bomb'); playSfx('bomb',{delay:90, vol:0.8});
+    addRingHit(b.r, b.c, 2.6); addRingHit(b.r, b.c, 1.55); addSparkleBurst(b.r, b.c, 30);
+    addShake(21, 0.4); addFlash(0.66); addHitstop(0.105); playSfx('bomb'); playSfx('bomb',{delay:90, vol:0.8});
+    bText='폭탄+폭탄 연쇄 대폭발!'; bSub='5×5 초토화!';
   } else if(combo.indexOf('prism+normal:')===0){
     prismColor=+combo.split(':')[1]; add(b.r,b.c); add(a.r,a.c);
-    addShake(9, 0.3); addFlash(0.2); addHitstop(0.065); playSfx('prism'); addRingHit(b.r,b.c,2.4,true); addRingHit(b.r,b.c,1.5,true);
+    addShake(10, 0.32); addFlash(0.46); addHitstop(0.068); playSfx('prism'); addRingHit(b.r,b.c,2.4,true); addRingHit(b.r,b.c,1.5,true);
+    bText='프리즘 폭발!'; bSub=GEM_NAMES[prismColor]+' 보석 모두 소멸!';
   } else if(combo.indexOf('prism+rocket:')===0 || combo.indexOf('prism+bomb:')===0){
     const isR=combo.indexOf('prism+rocket:')===0; prismColor=+combo.split(':')[1];
     let k=0;
     for(let r=0;r<ROWS;r++) for(let c=0;c<COLS;c++){ const tl=grid[r][c]; if(tl && tl.t===prismColor && tl.sp===0){ tl.sp = isR ? ((k++%2)?SP.RV:SP.RH) : SP.BOMB; tl.spawnAnim=0.4; } }
     add(b.r,b.c); add(a.r,a.c);
-    addRingHit(b.r, b.c, 2.2, true); addSparkleBurst(b.r, b.c, 20);
-    addShake(13, 0.32); addFlash(0.26); addHitstop(0.075); playSfx('prism'); playSfx(isR?'rocket':'bomb',{delay:280});
+    addRingHit(b.r, b.c, 2.2, true); addSparkleBurst(b.r, b.c, 22);
+    addShake(14, 0.34); addFlash(0.54); addHitstop(0.08); playSfx('prism'); playSfx(isR?'rocket':'bomb',{delay:280});
+    bText='프리즘+특수 연쇄 폭발!'; bSub='모든 '+GEM_NAMES[prismColor]+' 보석이 특수 보석으로!';
   } else if(combo==='prism+prism'){
     for(let r=0;r<ROWS;r++) for(let c=0;c<COLS;c++){ if(crateG[r][c]>0 || grid[r][c]) add(r,c); }
-    addRingHit(b.r, b.c, 3.0, true); addRingHit(b.r, b.c, 1.9, true); addSparkleBurst(b.r, b.c, 36);
-    addShake(24, 0.44); addFlash(0.5); addHitstop(0.13); playSfx('prism'); playSfx('bomb',{delay:240});
+    addRingHit(b.r, b.c, 3.0, true); addRingHit(b.r, b.c, 1.9, true); addSparkleBurst(b.r, b.c, 38);
+    addShake(26, 0.46); addFlash(0.78); addHitstop(0.135); playSfx('prism'); playSfx('bomb',{delay:240});
+    bText='프리즘+프리즘 무지개 대폭발!'; bSub='보드 전체 소멸!';
+  }
+  if(bText){
+    addBanner(bText, bSub, 1.28, '#fff0a8');
+    S.stats.specialBanners++;
+    // extra golden core flash at the junction so special combos read as the biggest hit on screen
+    addSparkleBurst(b.r, b.c, 14);
   }
   doClear(cells, {prismColor:prismColor});
   waitThen(0.32, doGravity);
@@ -866,7 +1028,9 @@ function startStage(idx){
   S.pops.length=0; S.parts.length=0; S.rings.length=0; S.beams.length=0; S.popups.length=0; S.flashes.length=0;
   S.banner=null; S.banner2=null; S.toast=null; S.comboB=null; S.timers.length=0; S.paused=false;
   S.hitstop=0; S.scorePulse=0; S.invalidFx.length=0; S.dragTrail=null; dragging=null;
-  S.stats={hitstops:0, maxCombo:0, clears:0, shocks:0, specials:0};
+  S.stats={hitstops:0, maxCombo:0, clears:0, shocks:0, specials:0, cascadeRings:0, feverTriggers:0, feverSpecials:0, specialBanners:0, comboChimes:0, squashes:0};
+  S.fever=0; S.feverActive=false; S.feverT=0; S.feverPulse=0; S.feverPending=false; S.finishing=false;
+  S.squash.clear(); S.chimeLog.length=0; S.lastChime=null;
   S.overlay='intro'; S.ovAnim=0; S.overlayT=0; S.phase='busy';
   S.shuffleFx=0; S.shakeT=0; S.shakeMag=0; S.goalFlash=0; S.boardFlash=0;
   makeBoard(st); buildGoals(st); S.hit.length=0;
@@ -926,7 +1090,7 @@ function addSparkleBurst(r,c,n){
   }
 }
 function addPop(r,c,tl){
-  S.pops.push({r:r, c:c, t:0, dur:0.3, t0:tl.t, sp:tl.sp});
+  S.pops.push({r:r, c:c, t:0, dur:0.36, t0:tl.t, sp:tl.sp});
   if(S.pops.length>70) S.pops.splice(0, S.pops.length-70);
 }
 function addBreakFx(r,c,kind){
@@ -998,6 +1162,8 @@ function updateShake(dt){
 function updateFx(dt){
   // pops
   for(let i=S.pops.length-1;i>=0;i--){ const p=S.pops[i]; p.t+=dt; if(p.t>=p.dur) S.pops.splice(i,1); }
+  // match windup squash clocks (tiles waiting to pop)
+  if(S.squash.size){ S.squash.forEach(v=>{ v.t+=dt; }); }
   // particles
   for(let i=0;i<PARTS.length;i++){
     const p=PARTS[i]; if(!p.alive) continue;
@@ -1007,7 +1173,7 @@ function updateFx(dt){
     p.rot+=p.vr*dt;
   }
   // rings
-  for(let i=S.rings.length-1;i>=0;i--){ const r=S.rings[i]; r.t+=dt; if(r.t>=r.dur) S.rings.splice(i,1); }
+  for(let i=S.rings.length-1;i>=0;i--){ const r=S.rings[i]; if(r.delay>0){ r.delay-=dt; continue; } r.t+=dt; if(r.t>=r.dur) S.rings.splice(i,1); }
   // beams
   for(let i=S.beams.length-1;i>=0;i--){ const b=S.beams[i]; b.t+=dt; if(b.t>=b.dur) S.beams.splice(i,1); }
   // popups
@@ -1023,6 +1189,7 @@ function updateFx(dt){
   if(S.movesPulse>0) S.movesPulse=Math.max(0,S.movesPulse-dt);
   if(S.goalFlash>0) S.goalFlash=Math.max(0,S.goalFlash-dt);
   if(S.scorePulse>0) S.scorePulse=Math.max(0,S.scorePulse-dt);
+  if(S.feverPulse>0) S.feverPulse=Math.max(0,S.feverPulse-dt);
   if(S.shuffleFx>0) S.shuffleFx=Math.max(0,S.shuffleFx-dt);
   updateShake(dt);
 }
@@ -1135,7 +1302,8 @@ function computeLayout(){
     L.hud={x:8, y:hudY, w:W-16, h:hudH};
     const stripH=clamp(Math.round(W*0.102), 38, 64);
     L.strip={x:8, y:hudY+hudH+5, w:W-16, h:stripH};
-    const boardTop=L.strip.y+stripH+6;
+    L.feverBtn={x:8, y:L.strip.y+stripH+5, w:W-16, h:44};
+    const boardTop=L.feverBtn.y+44+6;
     const bottomLimit=H-L.safeB-8;
     const hintH=clamp(Math.round(50*Math.min(u,1.25)), 46, 62);
     const availH=bottomLimit-boardTop-hintH-14;
@@ -1164,6 +1332,12 @@ function computeLayout(){
     L.by=py+Math.round((ph-L.boardW)/2);
     const hintH=clamp(Math.round(46*us), 46, 58);
     L.hintBtn={x:L.side.x+12, y:L.side.y+L.side.h-10-hintH, w:pw-24, h:hintH};
+    // fever bar sits between the moves/score block and the goal list
+    const dRow=clamp(Math.round(46*us), 44, 58);
+    const rowY=py+Math.round(10*us);
+    const blockY=rowY+dRow+56*us;
+    const cd=clamp(Math.round(pw*0.30), 60, 96*us);
+    L.feverBtn={x:L.side.x+12, y:Math.round(blockY+cd+8*us), w:pw-24, h:44};
     L.hud=null; L.strip=null; L.topY=0; L.topH=0;
   }
   L.ver++;
@@ -1501,6 +1675,15 @@ function renderTiles(t){
     }
     if(tl.spawnAnim>0){ const p=1-tl.spawnAnim/0.42; sc*=1+0.24*Math.sin(Math.PI*clamp(p,0,1)); }
     if(S.shuffleFx>0){ const p=1-S.shuffleFx/0.55; sc*=1+0.16*Math.sin(Math.PI*clamp(p,0,1)); }
+    // windup squash anticipation: matched gems flatten + glint right before they pop
+    let sq=null, sqx=1, sqy=1;
+    if(S.squash.size){ sq=S.squash.get(r*COLS+c); }
+    if(sq){
+      const p=clamp(sq.t/sq.dur,0,1), e=p*p;
+      sqx=1+0.24*e; sqy=1-0.36*e;
+      ctx.save(); ctx.globalCompositeOperation='lighter'; ctx.globalAlpha=0.32+0.42*e;
+      const gs=cs*(1.14+0.16*e); ctx.drawImage(spr.glowGold, px-gs/2, py-gs/2, gs, gs); ctx.restore();
+    }
     const sel=S.sel && S.sel.r===r && S.sel.c===c;
     const hintA=S.hint && S.hint.a.r===r && S.hint.a.c===c;
     const hintB=S.hint && S.hint.b.r===r && S.hint.b.c===c;
@@ -1508,7 +1691,8 @@ function renderTiles(t){
     if(hint){ drawHintFx(px, py, cs, t); sc*=1.05+0.04*Math.sin(t*7); }
     if(sel){ drawSelectBg(px, py, cs, t); sc*=1.09+0.035*Math.sin(t*9); }
     const wig = hint ? Math.sin(t*11 + (hintB?1.6:0))*0.13 : 0;
-    if(wig){ ctx.save(); ctx.translate(px,py); ctx.rotate(wig); drawGemSprite(tl, 0, 0, sc, cs, t); ctx.restore(); }
+    if(wig){ ctx.save(); ctx.translate(px,py); ctx.rotate(wig); if(sq) ctx.scale(sqx,sqy); drawGemSprite(tl, 0, 0, sc, cs, t); ctx.restore(); }
+    else if(sq){ ctx.save(); ctx.translate(px,py); ctx.scale(sqx,sqy); drawGemSprite(tl, 0, 0, sc, cs, t); ctx.restore(); }
     else drawGemSprite(tl, px, py, sc, cs, t);
     // intermittent twinkle on normal gems (deterministic phase per cell, cheap)
     if(!tl.sp && !hint && !sel){
@@ -1617,6 +1801,7 @@ function renderFx(t){
   }
   // rings (shockwaves: coloured ring + hot white inner core)
   for(const r of S.rings){
+    if(r.delay>0) continue;
     const p=clamp(r.t/r.dur,0,1);
     const rad=lerp(cs*0.25, r.r1, easeOutCubic(p));
     ctx.save(); ctx.globalCompositeOperation='lighter';
@@ -1628,13 +1813,15 @@ function renderFx(t){
     ctx.drawImage(spr.ringWhite, r.x-rad2, r.y-rad2, rad2*2, rad2*2);
     ctx.restore();
   }
-  // popping tiles
+  // popping tiles — squashed gems rubber-band up into a bright burst
   for(const pp of S.pops){
     const p=clamp(pp.t/pp.dur,0,1);
     const cx=bx+(pp.c+0.5)*cs, cy=by+(pp.r+0.5)*cs;
-    const sc=1+0.55*easeOutCubic(p), a=1-p*p;
+    let sx, sy, a, flashA, fp;
+    if(p<0.2){ const q=p/0.2; sx=lerp(1.24,1.34,q); sy=lerp(0.64,0.5,q); a=1; flashA=0.25*q; fp=0; }
+    else { const q=(p-0.2)/0.8, e=easeOutBack(q,1.7); sx=lerp(1.34,1.62,e); sy=lerp(0.5,1.62,e); a=1-q*q; flashA=(1-q)*0.95; fp=q; }
     ctx.save(); ctx.globalAlpha=a;
-    ctx.translate(cx, cy); ctx.scale(sc, sc);
+    ctx.translate(cx, cy); ctx.scale(sx, sy);
     const S_=cs;
     if(pp.sp===SP.PRISM) ctx.drawImage(spr.prism, -S_/2,-S_/2,S_,S_);
     else if(pp.sp===SP.BOMB) ctx.drawImage(spr.bomb, -S_/2,-S_/2,S_,S_);
@@ -1642,10 +1829,12 @@ function renderFx(t){
     else ctx.drawImage(spr.gems[clamp(pp.t0,0,TYPES-1)], -S_*0.48,-S_*0.48,S_*0.96,S_*0.96);
     ctx.restore();
     // white flash
-    ctx.save(); ctx.globalCompositeOperation='lighter'; ctx.globalAlpha=Math.min(0.92,(1-p)*0.92);
-    const gs=cs*(1.12+0.85*p);
-    ctx.drawImage(spr.glow, cx-gs/2, cy-gs/2, gs, gs);
-    ctx.restore();
+    if(flashA>0.01){
+      ctx.save(); ctx.globalCompositeOperation='lighter'; ctx.globalAlpha=Math.min(0.92, flashA);
+      const gs=cs*(1.12+0.85*fp);
+      ctx.drawImage(spr.glow, cx-gs/2, cy-gs/2, gs, gs);
+      ctx.restore();
+    }
   }
   // glowing particles (dots & stars, additive)
   ctx.save(); ctx.globalCompositeOperation='lighter';
@@ -1733,13 +1922,20 @@ function renderBanners(t){
     const cx=L.bx+L.boardW/2, cy=L.by+L.boardW*0.36;
     ctx.save(); ctx.globalAlpha=a; ctx.translate(cx, cy); ctx.scale(sc, sc);
     ctx.textAlign='center'; ctx.textBaseline='middle';
-    ctx.font=Math.round(cs*0.82)+'px GWTitle';
-    ctx.lineWidth=Math.max(4, cs*0.13); ctx.strokeStyle='rgba(38,14,44,0.92)'; ctx.lineJoin='round';
+    const maxBW=L.boardW*0.90/sc;
+    let fsz=Math.round(cs*0.82);
+    ctx.font=fsz+'px GWTitle';
+    let tw=ctx.measureText(b.text).width;
+    if(tw>maxBW){ fsz=Math.max(Math.round(cs*0.36), Math.floor(fsz*maxBW/tw)); ctx.font=fsz+'px GWTitle'; }
+    ctx.lineWidth=Math.max(4, fsz*0.16); ctx.strokeStyle='rgba(38,14,44,0.92)'; ctx.lineJoin='round';
     ctx.strokeText(b.text, 0, 0);
     ctx.fillStyle=b.color; ctx.fillText(b.text, 0, 0);
     if(b.sub){
-      ctx.font='bold '+Math.round(cs*0.36)+'px GWBody';
-      ctx.lineWidth=Math.max(3, cs*0.08); ctx.strokeText(b.sub, 0, cs*0.72); ctx.fillStyle='#fff3d4'; ctx.fillText(b.sub, 0, cs*0.72);
+      let fsb=Math.round(cs*0.36);
+      ctx.font='bold '+fsb+'px GWBody';
+      const sw0=ctx.measureText(b.sub).width;
+      if(sw0>maxBW){ fsb=Math.max(11, Math.floor(fsb*maxBW/sw0)); ctx.font='bold '+fsb+'px GWBody'; }
+      ctx.lineWidth=Math.max(3, fsb*0.22); ctx.strokeText(b.sub, 0, cs*0.72); ctx.fillStyle='#fff3d4'; ctx.fillText(b.sub, 0, cs*0.72);
     }
     ctx.restore();
   }
@@ -1896,10 +2092,26 @@ function renderSelect(t){
   const top=L.safeT+8;
   const d=clamp(Math.round(46*L.u), 44, 60);
   drawBtn('sel-back', 10, top, d, d, 'round', '', {icon:'back', iconS:d*0.48, onTap:()=>{ gotoTitle(); }});
-  txt('스테이지 선택', W/2, top+d/2, Math.round(clamp(27*L.u, 22, 40))+'px GWTitle', '#ffe9b0', 'center', 'rgba(24,10,40,0.9)', 5);
-  // star total
-  ctx.save(); starPath(ctx, W-16-clamp(60*L.u,50,80)*Math.min(L.u,1.3), top+d/2, 11*Math.min(L.u,1.4), 5*Math.min(L.u,1.4), 5); ctx.fillStyle='#ffd24a'; ctx.fill(); ctx.restore();
-  txt(totalStars()+' / '+(STAGES.length*3), W-12, top+d/2, 'bold '+Math.round(clamp(15*L.u,13,22))+'px GWBody', '#ffe9b0', 'right', 'rgba(24,10,40,0.9)', 3);
+  // total stars badge (crisp pill on the right of the header)
+  const fSt=Math.round(clamp(15*L.u,13,22));
+  ctx.font='bold '+fSt+'px GWBody';
+  const stTxt=totalStars()+' / '+(STAGES.length*3);
+  const stTw=ctx.measureText(stTxt).width;
+  const chipH=Math.round(clamp(32*L.u, 28, 44));
+  const chipW=Math.round(chipH*0.86 + stTw + 14);
+  const chipX=W-10-chipW, chipY=top+Math.round((d-chipH)/2);
+  roundRect(ctx, chipX, chipY, chipW, chipH, chipH/2); ctx.fillStyle='rgba(20,11,32,0.84)'; ctx.fill();
+  ctx.lineWidth=1.8; ctx.strokeStyle='rgba(255,214,130,0.62)'; ctx.stroke();
+  const stR=chipH*0.30;
+  ctx.save(); starPath(ctx, chipX+chipH*0.48, top+d/2, stR, stR*0.44, 5); ctx.fillStyle='#ffd24a'; ctx.fill(); ctx.lineWidth=1.4; ctx.strokeStyle='#8a5210'; ctx.stroke(); ctx.restore();
+  txt(stTxt, chipX+chipH*0.84, top+d/2+0.5, 'bold '+fSt+'px GWBody', '#ffe9b0', 'left');
+  // title — sized to fit between the back button and the badge
+  const titleAvail=chipX-10-(10+d+8);
+  let tfs=Math.round(clamp(27*L.u, 22, 40));
+  ctx.font=tfs+'px GWTitle';
+  let ttw=ctx.measureText('스테이지 선택').width;
+  if(ttw>titleAvail){ tfs=Math.max(16, Math.floor(tfs*titleAvail/ttw)); }
+  txt('스테이지 선택', W/2, top+d/2, tfs+'px GWTitle', '#ffe9b0', 'center', 'rgba(24,10,40,0.9)', 5);
 
   const areaY=top+d+Math.round(12*L.u), areaH=H-areaY-L.safeB-14;
   const cols=L.portrait?3:5, rows=Math.ceil(STAGES.length/cols);
@@ -1934,14 +2146,23 @@ function renderSelect(t){
       ctx.font=Math.round(clamp(cardH*0.125, 10, 18))+'px GWBody';
       const nm=ellipsis(st.title, cardW-10);
       txt(nm, cx, y+cardH*0.60, ctx.font, 'rgba(255,242,214,0.92)', 'center');
-      // stars
-      const sr=Math.max(6, Math.min(cardW*0.115, 13*L.u));
+      // stars (1~3 from gw_stars_<n>) + best score (gw_score_<n>)
+      const sr=Math.max(6, Math.min(cardW*0.118, 13*L.u));
+      const got=PROG.stars[i]|0;
+      const hasBest=(PROG.best[i]|0)>0;
+      const starY=y+cardH*(hasBest?0.765:0.80);
       for(let j=0;j<3;j++){
-        const sx=cx+(j-1)*sr*2.2, sy=y+cardH*0.81;
-        ctx.save(); starPath(ctx, sx, sy, sr, sr*0.44, 5);
-        ctx.fillStyle = j<PROG.stars[i] ? '#ffd24a' : 'rgba(255,255,255,0.14)'; ctx.fill();
-        if(j<PROG.stars[i]){ ctx.lineWidth=1.2; ctx.strokeStyle='#8a5210'; ctx.stroke(); }
+        const sx=cx+(j-1)*sr*2.2;
+        ctx.save(); starPath(ctx, sx, starY, sr, sr*0.44, 5);
+        if(j<got){
+          ctx.save(); ctx.globalCompositeOperation='lighter'; ctx.globalAlpha=0.34; const gs=sr*3.4; ctx.drawImage(spr.glowGold, sx-gs/2, starY-gs/2, gs, gs); ctx.restore();
+          ctx.fillStyle='#ffd24a'; ctx.fill(); ctx.lineWidth=1.2; ctx.strokeStyle='#8a5210'; ctx.stroke();
+        } else { ctx.fillStyle='rgba(255,255,255,0.14)'; ctx.fill(); }
         ctx.restore();
+      }
+      if(hasBest){
+        const bfs=Math.round(clamp(cardH*0.082, 9, 13));
+        txt('최고 '+fmt(PROG.best[i]), cx, y+cardH*0.925, 'bold '+bfs+'px GWBody', 'rgba(255,226,150,0.82)', 'center');
       }
     } else {
       drawIcon(ctx, 'lock', cx, y+cardH*0.42, cardH*0.36, 'rgba(190,180,210,0.55)');
@@ -2019,6 +2240,71 @@ function topButtons(y, h, backFn, ids){
   drawBtn(ids[2], W-6-d, y, d, d, 'round', '', {icon: SET.muted?'mute':'sound', iconS:d*0.5, onTap:()=>{ toggleMute(); }});
   drawBtn(ids[3], W-6-d*2-6, y, d, d, 'round', '', {icon:'full', iconS:d*0.46, onTap:()=>{ toggleFullscreen(); }});
 }
+/* ---------- workshop fever gauge bar (also a ≥44px touch target) ---------- */
+function drawFeverBar(t){
+  const r=L.feverBtn; if(!r) return;
+  const x=r.x, y=r.y, w=r.w, h=r.h;
+  const active=S.feverActive;
+  const full=!active && S.fever>=100;
+  const frac=active? clamp(S.feverT/FEVER_DUR,0,1) : clamp(S.fever/100,0,1);
+  // outer glow when full or burning
+  if(active || full){
+    const pl=0.5+0.5*Math.sin(t*(active?9:6));
+    ctx.save(); ctx.globalCompositeOperation='lighter';
+    ctx.globalAlpha=(active?0.42:0.34)+0.22*pl;
+    const gw=w*1.05, gh=h*2.4;
+    ctx.drawImage(spr.glowGold, x+w/2-gw/2, y+h/2-gh/2, gw, gh);
+    ctx.restore();
+  }
+  // track
+  roundRect(ctx, x, y, w, h, h/2);
+  ctx.fillStyle='rgba(18,10,30,0.86)'; ctx.fill();
+  // fill
+  const iw=w-4, ih=h-4;
+  if(frac>0.001){
+    ctx.save(); roundRect(ctx, x+2, y+2, iw, ih, ih/2); ctx.clip();
+    const fw=Math.max(ih*0.9, iw*frac);
+    const g=ctx.createLinearGradient(x, y, x, y+h);
+    if(active){ g.addColorStop(0,'#fff7b8'); g.addColorStop(0.45,'#ffd23e'); g.addColorStop(1,'#ff7e1a'); }
+    else if(full){ g.addColorStop(0,'#fff1a0'); g.addColorStop(0.5,'#ffc53a'); g.addColorStop(1,'#ff7418'); }
+    else { g.addColorStop(0,'#ffb14a'); g.addColorStop(0.5,'#ff8d2c'); g.addColorStop(1,'#e45f18'); }
+    ctx.fillStyle=g; ctx.fillRect(x+2, y+2, fw, ih);
+    // travelling sheen
+    const sh=((t*110)%(iw+160))-80;
+    const sg=ctx.createLinearGradient(x+sh-46,0,x+sh+46,0);
+    sg.addColorStop(0,'rgba(255,255,255,0)'); sg.addColorStop(0.5,'rgba(255,255,255,'+(active?0.5:0.34)+')'); sg.addColorStop(1,'rgba(255,255,255,0)');
+    ctx.fillStyle=sg; ctx.fillRect(x+2, y+2, iw, ih);
+    // top gloss line
+    ctx.fillStyle='rgba(255,255,255,0.16)'; ctx.fillRect(x+2, y+3, iw, ih*0.3);
+    ctx.restore();
+  }
+  // bump flash when gauge rises
+  if(S.feverPulse>0.01){
+    ctx.save(); ctx.globalCompositeOperation='lighter'; ctx.globalAlpha=Math.min(0.5, S.feverPulse*1.6);
+    roundRect(ctx, x+2, y+2, iw, ih, ih/2); ctx.fillStyle='#fff3c0'; ctx.fill(); ctx.restore();
+  }
+  // border
+  roundRect(ctx, x+0.75, y+0.75, w-1.5, h-1.5, h/2); ctx.lineWidth=2;
+  ctx.strokeStyle = active ? 'rgba(255,244,180,0.98)' : (full ? 'rgba(255,240,150,0.96)' : 'rgba(255,214,130,0.58)'); ctx.stroke();
+  // label
+  const fs=Math.round(clamp(h*0.43, 12, 20));
+  let label;
+  if(active) label='피버 타임 ×2  ·  '+Math.max(1, Math.ceil(S.feverT))+'초';
+  else if(full) label='공방 피버 MAX!';
+  else label='공방 피버  '+Math.floor(S.fever)+'%';
+  ctx.font='bold '+fs+'px GWBody'; ctx.textAlign='center'; ctx.textBaseline='middle';
+  ctx.lineJoin='round'; ctx.lineWidth=Math.max(3, fs*0.3); ctx.strokeStyle='rgba(28,11,38,0.9)';
+  ctx.strokeText(label, x+w/2, y+h/2+1);
+  ctx.fillStyle = active ? '#fffbe8' : (full ? '#fff6c4' : '#fff2d6');
+  const pz = (active||full) ? 1+0.035*Math.sin(t*11) : 1;
+  ctx.save(); ctx.translate(x+w/2, y+h/2+1); ctx.scale(pz,pz);
+  ctx.strokeText(label, 0, 0); ctx.fillText(label, 0, 0); ctx.restore();
+  addHit('f-fever', x, y, w, h, ()=>{
+    if(S.feverActive || S.overlay || S.phase==='over') return;
+    if(S.fever>=100){ triggerFever(); }
+    else { playSfx('select',{vol:0.7}); addToast('보석을 터뜨려 공방 피버를 채워요!'); }
+  });
+}
 function renderHudPortrait(t){
   const st=S.stage;
   const th=L.topH;
@@ -2076,6 +2362,7 @@ function renderHudPortrait(t){
     tx: hb.w/2 + hb.h*0.18, font:'bold '+Math.round(clamp(16*L.u,14,22))+'px GWBody',
     onTap:()=>{ if(S.phase==='idle' && !S.overlay){ S.idleT=3.25; S.hint=null; } }
   });
+  drawFeverBar(t);
 }
 function renderHudLandscape(t){
   const st=S.stage, p=L.side, u=L.us;
@@ -2098,17 +2385,21 @@ function renderHudLandscape(t){
   moveCounterDraw(mcx, mcy, cd, t);
   const sx=p.x+14*u+cd+12*u, sw=p.w-28*u-cd-12*u;
   drawScoreBlock(sx, blockY+10*u, sw, t, false);
+  // workshop fever gauge bar sits right under the moves/score block
+  const fb=L.feverBtn;
+  drawFeverBar(t);
   // goals
   const hb=L.hintBtn;
-  let gy=blockY+cd+16*u;
-  txt('목표', p.x+16*u, gy, 'bold '+Math.round(15*u)+'px GWBody', '#ffd98e', 'left');
-  gy+=16*u;
+  const gTop=fb.y+fb.h+Math.round(9*u);
+  txt('목표', p.x+16*u, gTop, 'bold '+Math.round(15*u)+'px GWBody', '#ffd98e', 'left');
+  let gy=gTop+Math.round(15*u);
   const rowGap=Math.max(2, Math.round(3*u));
   let rowH=clamp(Math.round(27*u), 24, 36);
+  const gBottom=hb.y - 7*u;
   if(S.goals.length){
-    const goalsAvail=hb.y - 8*u - gy;
+    const goalsAvail=gBottom - gy;
     const need=rowH*S.goals.length + rowGap*(S.goals.length-1);
-    if(need > goalsAvail) rowH=Math.max(17, Math.floor((goalsAvail - rowGap*(S.goals.length-1))/S.goals.length));
+    if(need > goalsAvail) rowH=Math.max(12, Math.floor((goalsAvail - rowGap*(S.goals.length-1))/S.goals.length));
   }
   const isz=Math.round(rowH*0.82);
   for(const g of S.goals){
@@ -2121,17 +2412,20 @@ function renderHudLandscape(t){
     gy+=rowH+rowGap;
   }
   // stage tip card when there is spare room above the hint button (wide desktop)
-  if(hb.y - gy > 70*u){
+  if(gBottom - gy > 70*u){
     const tipY=gy+10*u, pw=p.w-28*u;
     ctx.font='bold '+Math.round(12*u)+'px GWBody';
     const lines=wrapLines(st.tip, pw-16*u);
     const lh=18*u, boxH=lines.length*lh+26*u;
-    roundRect(ctx, p.x+14*u, tipY, pw, Math.min(boxH, hb.y-tipY-10*u), 12*u);
-    ctx.fillStyle='rgba(255,236,190,0.06)'; ctx.fill();
-    ctx.lineWidth=1; ctx.strokeStyle='rgba(255,214,130,0.25)'; ctx.stroke();
-    txt('공방 팁', p.x+22*u, tipY+13*u, 'bold '+Math.round(12*u)+'px GWBody', '#ffd98e', 'left');
-    let ly=tipY+29*u;
-    for(const ln of lines){ if(ly>hb.y-12*u) break; txt(ln, p.x+22*u, ly, 'bold '+Math.round(12*u)+'px GWBody', 'rgba(255,238,205,0.85)', 'left'); ly+=lh; }
+    const tipMaxH=Math.max(0, gBottom-tipY-10*u);
+    if(tipMaxH>26*u){
+      roundRect(ctx, p.x+14*u, tipY, pw, Math.min(boxH, tipMaxH), 12*u);
+      ctx.fillStyle='rgba(255,236,190,0.06)'; ctx.fill();
+      ctx.lineWidth=1; ctx.strokeStyle='rgba(255,214,130,0.25)'; ctx.stroke();
+      txt('공방 팁', p.x+22*u, tipY+13*u, 'bold '+Math.round(12*u)+'px GWBody', '#ffd98e', 'left');
+      let ly=tipY+29*u;
+      for(const ln of lines){ if(ly>gBottom-8*u) break; txt(ln, p.x+22*u, ly, 'bold '+Math.round(12*u)+'px GWBody', 'rgba(255,238,205,0.85)', 'left'); ly+=lh; }
+    }
   }
   drawBtn('p-hint', hb.x, hb.y, hb.w, hb.h, 'dark', '힌트 보기', {
     icon:'hint', iconX: hb.h*0.66, iconColor:'#ffe27a', iconS: hb.h*0.46,
@@ -2269,31 +2563,40 @@ function renderResult(){
   ctx.lineWidth=2.8; ctx.strokeStyle='rgba(255,214,130,0.8)'; ctx.stroke();
   // title
   const fTitle=clamp(Math.round(Hc*0.115), 18, 34);
-  txt(r.win?'STAGE CLEAR!':'STAGE FAILED', W/2, Y(0.065), fTitle+'px GWTitle', r.win?'#ffe27a':'#ffb3b3', 'center', 'rgba(30,12,40,0.92)', Math.max(3,fTitle*0.16));
+  txt(r.win?'STAGE CLEAR!':'STAGE FAILED', W/2, Y(0.06), fTitle+'px GWTitle', r.win?'#ffe27a':'#ffb3b3', 'center', 'rgba(30,12,40,0.92)', Math.max(3,fTitle*0.16));
   const fSub=clamp(Math.round(Hc*0.062), 11, 17);
   const subTxt=(r.win && S.stageIdx>=STAGES.length-1) ? ('축하합니다! 모든 스테이지 클리어!') : (S.stage.n+'번 스테이지 · '+S.stage.title);
-  txt(subTxt, W/2, Y(0.17), 'bold '+fSub+'px GWBody', 'rgba(255,233,184,0.9)', 'center');
-  // stars
-  const starR=clamp(Math.round(Hc*0.135), 15, 40);
-  drawBigStars(W/2, Y(0.42), r.win?r.stars:0, S.ovAnim, um, starR);
+  txt(subTxt, W/2, Y(0.155), 'bold '+fSub+'px GWBody', 'rgba(255,233,184,0.9)', 'center');
+  // stars earned
+  const starR=clamp(Math.round(Hc*0.13), 15, 40);
+  drawBigStars(W/2, Y(0.385), r.win?r.stars:0, S.ovAnim, um, starR);
   // score
   const fLab=clamp(Math.round(Hc*0.06), 11, 15);
-  txt('점수', W/2, Y(0.655), 'bold '+fLab+'px GWBody', '#ffd98e', 'center');
-  const fScore=clamp(Math.round(Hc*0.185), 26, 50);
-  txt(fmt(Math.round(S.resCount||0)), W/2, Y(0.80), fScore+'px GWTitle', '#fff8e6', 'center', 'rgba(30,12,40,0.9)', Math.max(4,fScore*0.11));
-  // best line (+ NEW badge inline)
-  const fBest=clamp(Math.round(Hc*0.06), 11, 15);
-  const bestTxt='최고 점수 '+fmt(r.best);
-  ctx.font='bold '+fBest+'px GWBody';
+  txt('점수', W/2, Y(0.59), 'bold '+fLab+'px GWBody', '#ffd98e', 'center');
+  const fScore=clamp(Math.round(Hc*0.17), 26, 50);
+  txt(fmt(Math.round(S.resCount||0)), W/2, Y(0.71), fScore+'px GWTitle', '#fff8e6', 'center', 'rgba(30,12,40,0.9)', Math.max(4,fScore*0.11));
+  // stat chips: max combo + best score with NEW badge
+  const fStat=clamp(Math.round(Hc*0.062), 11, 16);
+  ctx.font='bold '+fStat+'px GWBody';
+  const mcTxt='최대 콤보 ×'+Math.max(1, r.maxCombo|0);
+  const bestTxt='최고 '+fmt(r.best);
+  const bTw=ctx.measureText(bestTxt).width;
+  const w1=ctx.measureText(mcTxt).width + fStat*1.7;
+  const newW=r.newRecord? Math.max(40, fStat*3.0) : 0;
+  const w2=bTw + fStat*1.7 + (r.newRecord? newW+4 : 0);
+  const gp=fStat*0.6;
+  const chH=fStat*1.8, rowY=Y(0.875);
+  let csx=W/2-(w1+gp+w2)/2;
+  roundRect(ctx, csx, rowY-chH/2, w1, chH, chH/2); ctx.fillStyle='rgba(255,236,190,0.10)'; ctx.fill(); ctx.lineWidth=1.2; ctx.strokeStyle='rgba(255,214,130,0.45)'; ctx.stroke();
+  txt(mcTxt, csx+w1/2, rowY+0.5, 'bold '+fStat+'px GWBody', '#ffe9b0', 'center');
+  csx+=w1+gp;
+  roundRect(ctx, csx, rowY-chH/2, w2, chH, chH/2); ctx.fillStyle='rgba(255,236,190,0.10)'; ctx.fill(); ctx.lineWidth=1.2; ctx.strokeStyle='rgba(255,214,130,0.45)'; ctx.stroke();
+  txt(bestTxt, csx+fStat*0.85, rowY+0.5, 'bold '+fStat+'px GWBody', '#ffe9b0', 'left');
   if(r.newRecord){
-    const tw=ctx.measureText(bestTxt).width, bw2=Math.max(48, fBest*4.4), bh2=fBest*1.6, gp=6;
-    const tot=tw+gp+bw2, sx=W/2-tot/2;
-    txt(bestTxt, sx, Y(0.94), ctx.font, 'rgba(255,233,184,0.88)', 'left');
-    ctx.save(); ctx.translate(sx+tw+gp+bw2/2, Y(0.94)); const pu=1+0.07*Math.sin(S.t*8); ctx.scale(pu,pu);
-    roundRect(ctx, -bw2/2, -bh2/2, bw2, bh2, bh2/2); ctx.fillStyle='#ff5d6c'; ctx.fill(); ctx.lineWidth=1.5; ctx.strokeStyle='#ffe9b0'; ctx.stroke();
-    txt('NEW!', 0, 1, 'bold '+Math.max(10,Math.round(fBest*0.88))+'px GWTitle', '#fff', 'center'); ctx.restore();
-  } else {
-    txt(bestTxt, W/2, Y(0.94), ctx.font, 'rgba(255,233,184,0.88)', 'center');
+    const nx=csx+fStat*0.85+bTw+4+newW/2, nh=fStat*1.45;
+    ctx.save(); ctx.translate(nx, rowY+0.5); const pu=1+0.07*Math.sin(S.t*8); ctx.scale(pu,pu);
+    roundRect(ctx, -newW/2, -nh/2, newW, nh, nh/2); ctx.fillStyle='#ff5d6c'; ctx.fill(); ctx.lineWidth=1.4; ctx.strokeStyle='#ffe9b0'; ctx.stroke();
+    txt('NEW!', 0, 1, 'bold '+Math.max(9,Math.round(fStat*0.85))+'px GWTitle', '#fff', 'center'); ctx.restore();
   }
   // buttons (bottom-up)
   drawBtn('res-select', bx, Math.round(by), Math.round(bw), bh, 'dark', '스테이지 선택', {font:'bold '+Math.round(bh*0.44)+'px GWBody', onTap:()=>{ gotoSelect(); }});
@@ -2341,11 +2644,16 @@ function renderFail(){
     ctx.fillText(ellipsis((done?'완료: ':'남은 목표: ')+it.text, cw-pad*2-rowH*1.5), x+pad+rowH*1.2, gy+rowH/2+1);
     gy+=rowH+rowGap;
   }
-  const fScore=clamp(Math.round(Hc*0.115), 18, 28);
-  txt('점수 '+fmt(r.score), W/2, Y(0.79), fScore+'px GWTitle', '#fff8e6', 'center', 'rgba(30,12,40,0.9)', 4);
+  const fScore=clamp(Math.round(Hc*0.10), 18, 26);
+  txt('점수 '+fmt(r.score), W/2, Y(0.775), fScore+'px GWTitle', '#fff8e6', 'center', 'rgba(30,12,40,0.9)', 4);
+  // max combo · best line
+  const fStat=clamp(Math.round(Hc*0.058), 11, 15);
+  ctx.font='bold '+fStat+'px GWBody';
+  const mcLine='최대 콤보 ×'+Math.max(1, r.maxCombo|0)+'  ·  최고 '+fmt(r.best);
+  txt(ellipsis(mcLine, cw-pad*2), W/2, Y(0.865), 'bold '+fStat+'px GWBody', '#ffe9b0', 'center');
   // stage tip (as many lines as fit)
-  const fTip=clamp(Math.round(Hc*0.065), 11, 15);
-  const tipTop=Y(0.88), lh=fTip*1.5;
+  const fTip=clamp(Math.round(Hc*0.06), 11, 15);
+  const tipTop=Y(0.945), lh=fTip*1.5;
   const maxLines=Math.floor((contentBottom-tipTop)/lh)+1;
   if(maxLines>0){
     ctx.font='bold '+fTip+'px GWBody';
@@ -2372,6 +2680,52 @@ function renderToast(t){
   ctx.fillStyle='#fff2d2'; ctx.fillText(b.text, cx, cy+1);
   ctx.restore();
 }
+function renderFeverAura(t){
+  if(!S.feverActive) return;
+  const cs=L.cell, bx=L.bx, by=L.by, bw=L.boardW;
+  const pulse=0.5+0.5*Math.sin(t*7);
+  ctx.save();
+  ctx.globalCompositeOperation='lighter';
+  // radiant border frame around the board
+  const pad=cs*0.34;
+  const grd=ctx.createLinearGradient(bx, by, bx+bw, by+bw);
+  grd.addColorStop(0,'rgba(255,220,110,'+(0.42+0.22*pulse).toFixed(3)+')');
+  grd.addColorStop(0.5,'rgba(255,150,70,'+(0.30+0.16*pulse).toFixed(3)+')');
+  grd.addColorStop(1,'rgba(255,236,140,'+(0.42+0.22*pulse).toFixed(3)+')');
+  ctx.strokeStyle=grd; ctx.lineWidth=Math.max(4, cs*0.13); ctx.lineJoin='round';
+  roundRect(ctx, bx-pad, by-pad, bw+pad*2, bw+pad*2, cs*0.5); ctx.stroke();
+  // warm corner auras
+  const gs=cs*(2.6+0.5*pulse);
+  ctx.globalAlpha=0.30+0.14*pulse;
+  ctx.drawImage(spr.glowGold, bx-gs*0.42, by-gs*0.42, gs, gs);
+  ctx.drawImage(spr.glowGold, bx+bw-gs*0.58, by-gs*0.42, gs, gs);
+  ctx.drawImage(spr.glowGold, bx-gs*0.42, by+bw-gs*0.58, gs, gs);
+  ctx.drawImage(spr.glowGold, bx+bw-gs*0.58, by+bw-gs*0.58, gs, gs);
+  // orbiting rim sparkles
+  const m=cs*0.55, x0=bx-m, y0=by-m, ww=bw+m*2, hh=bw+m*2;
+  for(let i=0;i<12;i++){
+    const su=(((t*0.11 + i/12)%1)+1)%1, s=su*4; let px, py;
+    if(s<1){ px=x0+ww*s; py=y0; }
+    else if(s<2){ px=x0+ww; py=y0+hh*(s-1); }
+    else if(s<3){ px=x0+ww*(1-(s-2)); py=y0+hh; }
+    else { px=x0; py=y0+hh*(1-(s-3)); }
+    const tw=0.55+0.45*Math.sin(t*9+i*1.7);
+    const sz=cs*(0.26+0.16*tw);
+    ctx.globalAlpha=0.5+0.45*tw;
+    ctx.save(); ctx.translate(px,py); ctx.rotate(t*1.6+i); ctx.drawImage(spr.spark[(i%2)?7:6], -sz/2,-sz/2, sz,sz); ctx.restore();
+  }
+  // interior twinkles
+  for(let i=0;i<7;i++){
+    const fx=Math.sin(i*12.9898)*43758.5453, fy=Math.sin((i+3)*78.233)*12543.123;
+    const rr=fx-Math.floor(fx), cc=fy-Math.floor(fy);
+    const tw=Math.pow(Math.max(0, Math.sin(t*3.2+i*1.9)), 3);
+    if(tw<0.08) continue;
+    const sz=cs*(0.2+0.2*tw);
+    ctx.globalAlpha=tw*0.85;
+    ctx.drawImage(spr.spark[(i%3===0)?6:7], bx+rr*bw-sz/2, by+cc*bw-sz/2, sz, sz);
+  }
+  ctx.restore();
+}
 function renderPlay(t){
   ctx.drawImage(bgCache.cv, 0, 0, W, H);
   drawMotes(t, 0.85);
@@ -2381,6 +2735,7 @@ function renderPlay(t){
   renderFx(t);
   renderBanners(t);
   ctx.restore();
+  renderFeverAura(t);
   if(L.portrait) renderHudPortrait(t); else renderHudLandscape(t);
   renderToast(t);
   if(S.overlay){
@@ -2444,8 +2799,7 @@ function trySwap(a,b){
     const mres=processMatches([b, a]);
     if(mres && (mres.clear.length>0 || mres.spawns.length>0)){
       consumeMove(); S.phase='busy'; S.combo=1;
-      doClear(mres.clear, {spawns:mres.spawns});
-      waitThen(0.27, doGravity);
+      queueMatchClear(mres, {spawns:mres.spawns});
     } else {
       grid[a.r][a.c]=ta; grid[b.r][b.c]=tb;
       addInvalidFx(a.r, a.c); addInvalidFx(b.r, b.c);
@@ -2577,6 +2931,7 @@ function update(dt){
         if(S.swapAnim) updateSwapAnim(dt);
         updateFall(dt);
         updateBonus(dt);
+        if(S.feverActive && !S.overlay && S.phase!=='over'){ S.feverT-=dt; if(S.feverT<=0) endFever(); }
         if(S.phase==='idle' && !S.overlay){
           S.idleT+=dt;
           if(!S.hint && S.idleT>3.2){ const mv=findValidMove(); if(mv) S.hint={a:mv.a, b:mv.b, t:0}; }
@@ -2718,15 +3073,29 @@ window.GW={
       muted:SET.muted,
       fx:{hitstop:+S.hitstop.toFixed(3), hitstops:S.stats.hitstops, maxCombo:S.stats.maxCombo, clears:S.stats.clears,
           shocks:S.stats.shocks, specials:S.stats.specials, comboB:S.comboB?S.comboB.n:0, banner:S.banner?S.banner.text:null,
+          bannerSub:S.banner?S.banner.sub:null, cascadeRings:S.stats.cascadeRings, specialBanners:S.stats.specialBanners, comboChimes:S.stats.comboChimes, squashes:S.stats.squashes,
           popups:S.popups.length, rings:S.rings.length, beams:S.beams.length, flash:+S.boardFlash.toFixed(3),
           shakeMag:+S.shakeMag.toFixed(2), parts:PARTS.filter(p=>p.alive).length, invalid:S.invalidFx.length, scorePulse:+S.scorePulse.toFixed(2)},
+      fever:{gauge:+S.fever.toFixed(1), active:S.feverActive, t:+S.feverT.toFixed(2), triggers:S.stats.feverTriggers, specials:S.stats.feverSpecials, pulse:+S.feverPulse.toFixed(2)},
+      squash:S.squash.size, lastChime:S.lastChime, chimeLog:S.chimeLog.slice(-8),
       sel:S.sel? {r:S.sel.r, c:S.sel.c}:null, validMoves:S.validMoves? S.validMoves.length:0,
       hintPair:S.hint? {a:S.hint.a, b:S.hint.b}:null, idleT:+S.idleT.toFixed(2)
     };
   },
   hits(){ return S.hit.map(h=>({id:h.id, x:h.x, y:h.y, w:h.w, h:h.h})); },
   layout(){ return {W:W, H:H, dpr:DPR, portrait:L.portrait, u:L.u, us:L.us, cell:L.cell, boardW:L.boardW, bx:L.bx, by:L.by, boardPad:L.boardPad,
-    safeT:L.safeT, safeB:L.safeB, topY:L.topY, topH:L.topH, hud:L.hud, strip:L.strip, side:L.side, hintBtn:L.hintBtn}; },
+    safeT:L.safeT, safeB:L.safeB, topY:L.topY, topH:L.topH, hud:L.hud, strip:L.strip, side:L.side, hintBtn:L.hintBtn, feverBtn:L.feverBtn}; },
+  stageKeys(){
+    const out={scores:{}, stars:{}};
+    for(let i=1;i<=STAGES.length;i++){
+      try{ out.scores[i]=localStorage.getItem(stageScoreKey(i)); out.stars[i]=localStorage.getItem(stageStarsKey(i)); }catch(e){}
+    }
+    return out;
+  },
+  setFever(v){ if(S.feverActive) return S.fever; S.fever=clamp(+v||0,0,100); if(S.fever>=100 && !S.feverPending){ S.feverPending=true; waitThen(0.05, ()=>{ S.feverPending=false; if(S.fever>=100 && !S.feverActive && !S.finishing && S.phase!=='over' && !S.overlay) triggerFever(); }); } return S.fever; },
+  feverNow(){ return triggerFever(); },
+  endFever(){ endFever(); },
+  comboChimeFreq: comboChimeFreq,
   boardTypes(){ return grid.map(row=>row.map(tl=> tl? ({t:tl.t, sp:tl.sp}):null)); },
   cellCenter(r,c){ return {x:L.bx+(c+0.5)*L.cell, y:L.by+(r+0.5)*L.cell}; },
   findValidMove(){ return findValidMove(); },

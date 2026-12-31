@@ -35,9 +35,18 @@
   };
   const shake = { power: 0, x: 0, y: 0, z: 0, pitch: 0, yaw: 0, roll: 0 };
   const enemies = [];
-  const wave = { n: 0, queue: [], spawnT: 0, interT: 1.6, state: 'inter' };
+  const wave = { n: 0, queue: [], spawnT: 0, interT: 1.6, state: 'inter', shots: 0, hits: 0, kills: 0, heads: 0 };
   const aim = { kills: 0, goal: 30, time: 0, started: false, shots: 0, hits: 0, heads: 0, target: null, respawnT: 0.4, done: false, lastSpot: null };
   let score = 0, kills = 0, killStamps = [];
+  // day7: persistent records, directional damage arcs, dynamic resolution, wave breather stats
+  const record = { wave: 0, score: 0, hs: 0 };
+  const dynRes = { enabled: false, base: 1, scale: 1, min: 0.72, acc: 0, frames: 0, cool: 0, fps: 60, changes: 0 };
+  const dmgArcs = [];
+  let waveCardOn = false;
+  const RELOAD_C = 2 * Math.PI * 31;                       // reload arc circumference (r=31 in the 76px viewBox)
+  const KICK_CLASS = { rifle: 1.0, shotgun: 1.18, sniper: 1.14, pistol: 0.9 };   // day7: recoil kick per weapon class
+  const FLASH_CLASS = { rifle: 0.055, shotgun: 0.11, sniper: 0.12, pistol: 0.05 }; // muzzle flash pulse length
+  const FLASH_LIGHT = { rifle: 1.0, shotgun: 1.35, sniper: 1.4, pistol: 0.85 };    // muzzle light pulse strength
 
   // ================= NAV GRID =================
   const nav = { nx: 48, nz: 40, x0: -24, z0: -20, cell: 1, h: [], block: [], dist: [] };
@@ -392,14 +401,16 @@
     m.rotateZ(Math.random() * TAU);
     m.visible = true;
   }
-  function muzzleFlash(pos, scale, color, quat) {
+  function muzzleFlash(pos, scale, color, quat, life, lightBoost) {
     let f = fx.flashes.find(x => x.t <= 0) || fx.flashes[0];
     f.group.position.copy(pos);
     f.group.quaternion.copy(quat || camera.quaternion);
     f.group.rotateZ(Math.random() * TAU);
     f.group.scale.setScalar((0.3 + Math.random() * 0.12) * scale);
     f.planes.forEach(pl => { pl.visible = true; });
-    f.light.color.setHex(color); f.light.intensity = 5.5 * scale;
+    f.life = life || 0.06;
+    f.lightMax = 5.5 * scale * (lightBoost || 1);
+    f.light.color.setHex(color); f.light.intensity = f.lightMax;
     f.mat.color.setHex(color);
     f.t = f.life; f.mat.opacity = 1;
   }
@@ -451,7 +462,7 @@
       if (t.t > 0) { t.t -= dt; if (t.t <= 0) { t.mesh.visible = false; } else { t.mesh.material.opacity = t.op * (t.t / t.life); } }
     }
     for (const f of fx.flashes) {
-      if (f.t > 0) { f.t -= dt; if (f.t <= 0) { f.planes.forEach(pl => { pl.visible = false; }); f.light.intensity = 0; } else { const k = f.t / f.life; f.light.intensity = 5.5 * k; f.mat.opacity = k; } }
+      if (f.t > 0) { f.t -= dt; if (f.t <= 0) { f.planes.forEach(pl => { pl.visible = false; }); f.light.intensity = 0; } else { const k = f.t / f.life; f.light.intensity = (f.lightMax || 5.5) * k * k; f.mat.opacity = k; } }
     }
     for (const r of fx.rings) {
       if (r.t > 0) { r.t -= dt; const k = r.t / r.life; if (r.t <= 0) r.mesh.visible = false; else { r.mesh.scale.setScalar(0.4 + (1 - k) * 1.6); r.mesh.material.opacity = k * 0.9; } }
@@ -550,7 +561,7 @@
         if (e.deadT > 1.5) { scene.remove(m.root); enemies.splice(i, 1); }
         continue;
       }
-      if (e.flash > 0) { e.flash -= dt * 7; m.setFlash(Math.max(0, e.flash)); }
+      if (e.flash > 0) e.flash -= dt * 7;
 
       const dx = px - e.x, dz = pz - e.z, dist = Math.hypot(dx, dz) || 0.001;
       const nx = dx / dist, nz = dz / dist;
@@ -567,6 +578,8 @@
         const tr = Math.atan2(px - e.x, pz - e.z);
         e.rotY = angleLerp(e.rotY, tr, Math.min(1, dt * 10));
         m.root.position.set(e.x, e.y, e.z); m.root.rotation.y = e.rotY;
+        if (e.flash > 0.01) { m.setFlash(Math.min(1.2, e.flash)); e.glowOn = true; }
+        else if (e.glowOn) { m.setFlash(0); e.glowOn = false; }
         m.animate(dt, 0, true);
         continue;
       }
@@ -585,13 +598,25 @@
           e.telePulse = 0.075;
           const tc = (e.type === 'heavy' || e.type === 'boss') ? 0xc080ff : 0xff5a3a;
           const mp = new V3(); m.root.updateMatrixWorld(true); m.muzzle.getWorldPosition(mp);
-          burst(mp, 2, { colors: [tc, 0xfff0d0], speed: 1.2, life: 0.13, grav: 0 });
+          burst(mp, 3, { colors: [tc, 0xfff0d0], speed: 1.5, life: 0.16, grav: 0 });
         }
         if (e.tele <= 0) {
           e.burst = e.type === 'rifle' ? ((wave.n >= 4 && Math.random() < 0.45) ? 3 : 2) : 3;
           e.burstT = 0.02;
           e.atkT = e.type === 'rifle' ? rand(1.35, 2.2) : rand(1.9, 2.7);
         }
+      }
+      // day7: 사격 직전 텔레그래프 플래시 — 몸체가 경고색으로 점멸하며 남은 시간만큼 강해진다
+      if (e.tele > 0) {
+        const tk = 1 - e.tele / Math.max(0.05, e.teleMax);
+        const blink = 0.5 + 0.5 * Math.sin((e.teleMax - e.tele) * 42);
+        e.teleGlow = 0.2 + 0.5 * tk * (0.55 + 0.45 * blink);
+      } else e.teleGlow = 0;
+      {
+        const hitGlow = e.flash > 0 ? e.flash : 0;
+        const gf = Math.max(hitGlow, e.teleGlow);
+        if (gf > 0.01) { m.setFlash(Math.min(1.2, gf), e.teleGlow > hitGlow ? [1, 0.34, 0.2] : null); e.glowOn = true; }
+        else if (e.glowOn) { m.setFlash(0); e.glowOn = false; }
       }
       if (e.burst > 0) { e.burstT -= dt; if (e.burstT <= 0) { enemyShoot(e, dmgMul); e.burst--; e.burstT = 0.115; } }
 
@@ -720,12 +745,42 @@
     else player.hp -= d;
     player.hurtT = 0.55;
     addShake(0.32);
+    if (from && typeof from.x === 'number') spawnDamageArc(from);   // day7: directional damage indicator
     SL.Audio.play('hurt');
     if (player.hp <= 0) { player.hp = 0; die(); }
+  }
+  // day7: directional damage arc around the crosshair (0.65s fade) — stores the source world position
+  // and recomputes the screen angle each frame so it stays accurate while the player turns.
+  function spawnDamageArc(from) {
+    if (!dmgArcs.length) return;
+    let seg = null, oldest = null;
+    for (const a of dmgArcs) { if (a.t <= 0) { seg = a; break; } if (!oldest || a.t < oldest.t) oldest = a; }
+    if (!seg) seg = oldest;
+    seg.sx = from.x; seg.sz = from.z; seg.t = seg.life;
+    seg.el.style.opacity = '1';
+  }
+  function updateDamageArcs(dt) {
+    for (const a of dmgArcs) {
+      if (a.t <= 0) continue;
+      a.t -= dt;
+      if (a.t <= 0) { a.el.style.opacity = '0'; continue; }
+      const dx = a.sx - player.x, dz = a.sz - player.z;
+      const sy = Math.sin(player.yaw), cy = Math.cos(player.yaw);
+      const fwd = -dx * sy - dz * cy, right = dx * cy - dz * sy;
+      const deg = Math.atan2(right, fwd) * 180 / Math.PI;
+      const k = a.t / a.life;
+      a.el.style.opacity = Math.pow(k, 1.15).toFixed(2);
+      a.el.style.transform = 'rotate(' + deg.toFixed(1) + 'deg) scale(' + (0.94 + 0.10 * (1 - k)).toFixed(3) + ')';
+    }
   }
   function die() {
     player.dead = true; state = 'dead';
     input.fire = false;
+    updateRecordScore();
+    if (D.waveCard) D.waveCard.classList.remove('show'); waveCardOn = false;
+    if (D.comboBox) D.comboBox.classList.remove('show');
+    if (D.reloadArc) D.reloadArc.classList.remove('show');
+    document.body.classList.remove('lowhp');
     if (document.exitPointerLock) document.exitPointerLock();
     SL.Audio.play('buzzer');
     showResult('임무 실패', `
@@ -791,8 +846,11 @@
     const flashCol = (skin && skin.muzzleColor !== undefined) ? skin.muzzleColor : (def.suppressed ? 0x9ff2ea : 0xffb45c);
     const tracerCol = (skin && skin.tracerColor !== undefined) ? skin.tracerColor : def.tracerColor;
     const skinSparks = skinSparkPalette(skin);
-    muzzleFlash(start, def.flash, flashCol);
-    if (!def.suppressed) { const lp = new V3(); vmi.model.muzzle.getWorldPosition(lp); muzzleFlash(lp, def.flash, flashCol); }
+    const shape = def.shape || 'rifle';
+    const flashLife = FLASH_CLASS[shape] || 0.06, flashBoost = FLASH_LIGHT[shape] || 1;
+    const flashScale = def.flash * (shape === 'shotgun' || shape === 'sniper' ? 1.22 : 1);
+    muzzleFlash(start, flashScale, flashCol, null, flashLife, flashBoost);
+    if (!def.suppressed) { const lp = new V3(); vmi.model.muzzle.getWorldPosition(lp); muzzleFlash(lp, flashScale, flashCol, null, flashLife, flashBoost); }
 
     // casing (+ 6차-A recorded CC0 casing tinkle, tiny cooldown so rapid fire never stacks it)
     const ep = new V3(); vmi.model.eject.getWorldPosition(ep);
@@ -839,17 +897,19 @@
         burst(_res.point.clone().addScaledVector(_res.normal, 0.05), 2, { colors: [0xcdb68f], speed: 1.2, life: 0.5, dust: true, up: 0.6, grav: 1.2 });
       }
     }
-    if (isAim && hitAny) aim.hits++;
+    if (isAim) { if (hitAny) aim.hits++; }
+    else { wave.shots++; if (hitAny) wave.hits++; }   // day7: per-wave accuracy stats for the breather card
 
     // bloom / recoil / shake
     wp.bloom = Math.min(def.bloomMax, wp.bloom + def.bloom);
     chKick = Math.min(16, chKick + (def.pellets > 1 ? 7.5 : 3.6));   // crosshair snaps open on every shot, then converges
     const rk = lerp(1, 0.72, ads);
-    player.kickPV += def.recoil.pitch * 42 * rk;
-    player.pitch += def.recoil.pitch * 0.22 * rk;
-    player.kickYV += rand(-1, 1) * def.recoil.yaw * 42 * rk;
-    wp.kickV += def.recoil.kick * 34 * rk;
-    wp.kickRotV += def.recoil.rot * 30 * rk;
+    const kc = KICK_CLASS[shape] || 1;                               // day7: recoil kick tuned per weapon class
+    player.kickPV += def.recoil.pitch * 42 * rk * kc;
+    player.pitch += def.recoil.pitch * 0.22 * rk * kc;
+    player.kickYV += rand(-1, 1) * def.recoil.yaw * 42 * rk * kc;
+    wp.kickV += def.recoil.kick * 34 * rk * kc;
+    wp.kickRotV += def.recoil.rot * 30 * rk * kc;
     addShake(def.shake * (def.scoped && ads > 0.5 ? 0.8 : 1));
     SL.Audio.play(def.sound);
 
@@ -877,15 +937,18 @@
     detachPart(e, e.model.armL, 1.3);
     detachPart(e, e.model.armR, 1.3);
     SL.Audio.play('enemyDeath');
-    if (isHead) SL.Audio.play('headshot');   // day4: headshot kill layers the metallic TING over the kill chime
+    if (isHead) { SL.Audio.play('headshot'); addHeadshots(1); }   // day4: headshot kill layers the metallic TING over the kill chime
     kills++;
     if (mode === 'wave') {
-      score += Math.round(e.score * (isHead ? 1.5 : 1));
       killStamps.push(gameT); while (killStamps.length && gameT - killStamps[0] > 3.2) killStamps.shift();
       const mk = killStamps.length;
-      if (mk >= 2) { showMultikill(mk); SL.Audio.play('multikill', mk); score += 50 * (mk - 1); }
+      const combo = 1 + Math.min(4, mk - 1) * 0.5;                     // day7: x1 → x1.5 → x2 → x2.5 → x3
+      const gained = Math.round(e.score * (isHead ? 1.5 : 1) * combo);
+      score += gained; updateRecordScore();
+      wave.kills++; if (isHead) wave.heads++;
+      if (mk >= 2) { showMultikill(mk); SL.Audio.play('streak', mk); }
       SL.Audio.play('kill');
-      addKillFeed((def ? def.name : 'SANDLINE') + ' ▸ ' + e.spec.eyeName + (isHead ? ' · 헤드샷' : ''));
+      addKillFeed((def ? def.name : 'SANDLINE') + ' ▸ ' + e.spec.eyeName + (isHead ? ' · 헤드샷' : '') + (mk >= 2 ? ' · x' + combo.toFixed(1) : ''));
     } else if (mode === 'aim') {
       aim.kills++; if (isHead) aim.heads++;
       SL.Audio.play('kill');
@@ -922,6 +985,9 @@
   }
   function startWave(n) {
     wave.n = n; wave.queue = composeWave(n); wave.spawnT = 0.6; wave.state = 'fight';
+    wave.shots = 0; wave.hits = 0; wave.kills = 0; wave.heads = 0;
+    updateRecordWave(n);
+    waveCardOn = false; if (D.waveCard) D.waveCard.classList.remove('show');
     SL.Audio.play('waveStart');
     const boss = n % 5 === 0;
     showBanner('WAVE ' + n, boss ? 'BOSS · 샌드 타이탄 출현' : (n === 1 ? '라이플 봇 ' + wave.queue.length + '기' : '적 ' + wave.queue.length + '기 · 점점 강해집니다'));
@@ -966,11 +1032,11 @@
       wave.spawnT = Math.max(0.32, 0.92 - wave.n * 0.035) * (type === 'boss' ? 2.2 : 1);
     }
     if (wave.queue.length === 0 && alive === 0) {
-      const bonus = 250 * wave.n; score += bonus;
-      player.hp = Math.min(player.maxHp, player.hp + 25); player.armor = Math.min(player.maxArmor, player.armor + 25);
+      const bonus = 250 * wave.n; score += bonus; updateRecordScore();
+      const heal = waveClearHeal();
       wave.state = 'inter'; wave.interT = 3.6;
-      SL.Audio.play('waveClear');
-      showBanner('웨이브 ' + wave.n + ' 클리어', '+' + bonus + ' · 체력·아머 일부 회복');
+      SL.Audio.play('waveClear'); SL.Audio.play('regen');
+      showWaveCard(bonus, heal);
     }
   }
   function spotVisible(sp) {
@@ -1197,10 +1263,52 @@
     void h.offsetWidth;
     h.classList.add('show'); if (head) h.classList.add('head'); if (kill) h.classList.add('kill');
   }
-  const MULTI = { 2: 'DOUBLE KILL', 3: 'TRIPLE KILL', 4: 'QUAD KILL', 5: 'ACE', 6: 'ACE' };
+  // ================= DAY 7 — RECORDS / WAVE CARD / COMBO =================
+  function loadRecords() {
+    try {
+      record.wave = parseInt(localStorage.getItem('sl_best_wave') || '0', 10) || 0;
+      record.score = parseInt(localStorage.getItem('sl_best_score') || '0', 10) || 0;
+      record.hs = parseInt(localStorage.getItem('sl_total_hs') || '0', 10) || 0;
+    } catch (e) { }
+    dmgArcs.length = 0;
+    if (D.dmgArc) for (const el of D.dmgArc.children) dmgArcs.push({ el: el, t: 0, life: 0.65, sx: 0, sz: 0 });
+  }
+  function addHeadshots(n) { if (!(n > 0)) return; record.hs += n; try { localStorage.setItem('sl_total_hs', String(record.hs)); } catch (e) { } }
+  function updateRecordScore() { if (score > record.score) { record.score = score; try { localStorage.setItem('sl_best_score', String(record.score)); } catch (e) { } } }
+  function updateRecordWave(n) { if (n > record.wave) { record.wave = n; try { localStorage.setItem('sl_best_wave', String(record.wave)); } catch (e) { } } }
+  function pulseCls(el, cls, ms) {
+    if (!el) return; el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls);
+    clearTimeout(el['__to_' + cls]); el['__to_' + cls] = setTimeout(() => el.classList.remove(cls), ms);
+  }
+  function waveClearHeal() {
+    const h0 = player.hp, a0 = player.armor;
+    player.hp = Math.min(player.maxHp, player.hp + 25); player.armor = Math.min(player.maxArmor, player.armor + 25);
+    const hpGain = Math.max(0, Math.round(player.hp - h0)), arGain = Math.max(0, Math.round(player.armor - a0));
+    if (hpGain + arGain > 0) {
+      if (D.healPop) { D.healPop.textContent = '✚ +' + hpGain + '  ◆ +' + arGain; pulseCls(D.healPop, 'go', 1600); }
+      pulseCls(D.hpbox, 'recover', 1000);
+    }
+    return { hpGain: hpGain, arGain: arGain };
+  }
+  function showWaveCard(bonus, heal) {
+    if (!D.waveCard) return;
+    const acc = wave.shots > 0 ? Math.round(wave.hits / wave.shots * 100) : 0;
+    setText(D.wcTitle, 'WAVE ' + wave.n + ' 클리어');
+    setText(D.wcKills, String(wave.kills));
+    setText(D.wcHs, String(wave.heads));
+    setText(D.wcAcc, acc + '%');
+    setText(D.wcBonus, '+' + bonus.toLocaleString());
+    setText(D.wcHeal, '✚ +' + heal.hpGain + ' · ◆ +' + heal.arGain);
+    if (D.wcBar) D.wcBar.style.transform = 'scaleX(1)';
+    if (D.multikill) D.multikill.classList.remove('show');   // breather card takes over the banner slot (no overlap)
+    if (D.banner) D.banner.classList.remove('show');
+    D.waveCard.classList.add('show');
+    waveCardOn = true;
+  }
+  const MULTI = { 2: '더블 킬', 3: '트리플 킬', 4: '쿼드 킬', 5: '램페이지', 6: '언스토퍼블' };
   let multiTO = 0;
   function showMultikill(n) {
-    const t = MULTI[Math.min(6, n)] || 'ACE';
+    const t = MULTI[Math.min(6, n)] || '언스토퍼블';
     const el = D.multikill; el.textContent = t; el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
   }
   let bannerTO = 0;
@@ -1258,8 +1366,33 @@
     D.crosshair.classList.toggle('hide', (def.scoped && wp.adsT > 0.5) || (wp.adsT > 0.75 && !def.scoped));
     if (player.hurtT > 0) player.hurtT = Math.max(0, player.hurtT - dt);
     let vig = player.hurtT > 0 ? clamp(player.hurtT * 1.8, 0, 0.95) : 0;
-    if (player.hp <= 30 && !player.dead) vig = Math.max(vig, 0.32 + 0.14 * Math.sin(gameT * 6));
+    const lowHp = player.hp <= 30 && !player.dead;
+    if (lowHp) { const hb = 0.5 + 0.5 * Math.sin(gameT * 8.2); vig = Math.max(vig, 0.30 + 0.34 * hb * hb); }   // day7: heartbeat low-HP pulse
     D.vignette.style.opacity = vig.toFixed(2);
+    if (document.body.classList.contains('lowhp') !== lowHp) document.body.classList.toggle('lowhp', lowHp);
+    updateDamageArcs(dt);
+    // day7: reload progress arc beside the crosshair
+    if (D.reloadArc) {
+      if (wp.reloading) {
+        const rp = clamp(wp.reloadT / def.reload, 0, 1);
+        if (D.reloadArcFill) D.reloadArcFill.style.strokeDashoffset = (RELOAD_C * (1 - rp)).toFixed(1);
+        D.reloadArc.classList.add('show');
+      } else if (D.reloadArc.classList.contains('show')) D.reloadArc.classList.remove('show');
+    }
+    // day7: wave breather countdown bar
+    if (waveCardOn && D.wcBar && wave.state === 'inter') D.wcBar.style.transform = 'scaleX(' + clamp(wave.interT / 3.6, 0, 1).toFixed(3) + ')';
+    // day7: killstreak combo chip (bar drains over the 3.2s combo window)
+    while (killStamps.length && gameT - killStamps[0] > 3.2) killStamps.shift();
+    if (D.comboBox) {
+      const showCombo = mode === 'wave' && killStamps.length >= 2;
+      if (showCombo) {
+        const mk = killStamps.length, combo = 1 + Math.min(4, mk - 1) * 0.5;
+        D.comboBox.classList.add('show');
+        setText(D.comboMult, 'x' + combo.toFixed(1));
+        setText(D.comboCnt, MULTI[Math.min(6, mk)] || '언스토퍼블');
+        if (D.comboTime) D.comboTime.style.transform = 'scaleX(' + clamp(1 - (gameT - killStamps[mk - 1]) / 3.2, 0, 1).toFixed(3) + ')';
+      } else if (D.comboBox.classList.contains('show')) D.comboBox.classList.remove('show');
+    }
     hudT -= dt; if (hudT > 0) return; hudT = 0.07;
     setText(D.hpNum, String(Math.ceil(player.hp)));
     setText(D.arNum, String(Math.ceil(player.armor)));
@@ -1320,6 +1453,12 @@
     state = 'title'; mode = 'wave';
     try { SL.Audio.play('uiBack'); } catch (e) { }
     clearEnemies();
+    if (D.waveCard) D.waveCard.classList.remove('show'); waveCardOn = false;
+    if (D.comboBox) D.comboBox.classList.remove('show');
+    if (D.reloadArc) D.reloadArc.classList.remove('show');
+    if (D.healPop) D.healPop.classList.remove('go');
+    document.body.classList.remove('lowhp');
+    for (const a of dmgArcs) { a.t = 0; a.el.style.opacity = '0'; }
     if (document.exitPointerLock && document.pointerLockElement) document.exitPointerLock();
     D.pause.classList.remove('show'); D.result.classList.remove('show'); D.hud.classList.remove('show');
     D.title.classList.add('show');
@@ -1329,8 +1468,13 @@
     updateBestTitle();
   }
   function updateBestTitle() {
-    if (best && D.bestTitle) D.bestTitle.textContent = '사격장 최고 기록 ' + best.time.toFixed(2) + '초 · 헤드샷 ' + best.hs + '% · 명중 ' + best.acc + '%';
-    else if (D.bestTitle) D.bestTitle.textContent = '';
+    if (!D.bestTitle) return;
+    const parts = [];
+    if (record.wave > 0 || record.score > 0 || record.hs > 0) {
+      parts.push('최고 웨이브 ' + record.wave + ' · 최고 점수 ' + record.score.toLocaleString() + ' · 누적 헤드샷 ' + record.hs);
+    }
+    if (best) parts.push('사격장 ' + best.time.toFixed(2) + '초 · 헤드샷 ' + best.hs + '% · 명중 ' + best.acc + '%');
+    D.bestTitle.textContent = parts.join('  |  ');
   }
   function startPlay() {
     clearEnemies();
@@ -1348,6 +1492,14 @@
     if (D.btnReload) D.btnReload.classList.remove('need-reload');
     if (D.killConfirm) D.killConfirm.classList.remove('show');
     if (D.killFlash) D.killFlash.classList.remove('go', 'big');
+    if (D.waveCard) D.waveCard.classList.remove('show'); waveCardOn = false;
+    if (D.comboBox) D.comboBox.classList.remove('show');
+    if (D.reloadArc) D.reloadArc.classList.remove('show');
+    if (D.healPop) D.healPop.classList.remove('go');
+    if (D.hpbox) D.hpbox.classList.remove('recover');
+    document.body.classList.remove('lowhp');
+    for (const a of dmgArcs) { a.t = 0; a.el.style.opacity = '0'; }
+    wave.shots = 0; wave.hits = 0; wave.kills = 0; wave.heads = 0;
     D.title.classList.remove('show'); D.pause.classList.remove('show'); D.result.classList.remove('show');
     D.hud.classList.add('show'); D.killfeed.innerHTML = '';
     D.adsBtn && D.adsBtn.classList.remove('active');
@@ -1636,12 +1788,38 @@
     }
     if (Math.abs(camera.fov - 68) > 0.01) { camera.fov = 68; camera.updateProjectionMatrix(); }
   }
+  // day7: gentle dynamic resolution on touch devices — drops toward 0.72x when FPS < 40, recovers toward 1.0x above 52 FPS
+  function applyDynResStep(fps) {
+    let ns = dynRes.scale;
+    if (fps < 40) ns = Math.max(dynRes.min, dynRes.scale - 0.08);
+    else if (fps > 52 && dynRes.scale < 1) ns = Math.min(1, dynRes.scale + 0.04);
+    ns = Math.round(ns * 100) / 100;
+    if (Math.abs(ns - dynRes.scale) > 0.001) {
+      dynRes.scale = ns; dynRes.changes++;
+      renderer.setPixelRatio(dynRes.base * dynRes.scale);
+      onResize();
+    }
+    return dynRes.scale;
+  }
+  function updateDynRes(raw) {
+    if (!dynRes.enabled || state !== 'playing') return;
+    if (raw > 0.4) return;                         // tab switch / long hitches are ignored
+    dynRes.acc += raw; dynRes.frames++;
+    if (dynRes.acc < 0.9) return;
+    const fps = dynRes.frames / dynRes.acc;
+    dynRes.fps = Math.round(fps * 10) / 10; dynRes.acc = 0; dynRes.frames = 0;
+    if (dynRes.cool > 0) { dynRes.cool--; return; }
+    const before = dynRes.scale;
+    applyDynResStep(fps);
+    if (dynRes.scale !== before) dynRes.cool = 2;
+  }
   function loop(now) {
     requestAnimationFrame(loop);
     const raw = Math.max(0.001, (now - lastT) / 1000 || 0.016); lastT = now;
     let dt = Math.min(0.05, raw);
     if (freezeT > 0) { freezeT -= raw; dt = 0.0001; }
     gameT += dt;
+    updateDynRes(raw);
     // clouds drift
     if (map && map.clouds) for (let i = 0; i < map.clouds.length; i++) { map.clouds[i].position.x += dt * (0.5 + i * 0.08); if (map.clouds[i].position.x > 130) map.clouds[i].position.x = -130; }
 
@@ -1668,7 +1846,7 @@
   function cacheDom() {
     ['gl', 'title', 'btnWave', 'btnAim', 'btnSoundTitle', 'btnSens', 'sensPanel', 'sensRange', 'sensVal', 'bestTitle',
       'hud', 'crosshair', 'hitmarker', 'vignette', 'hudWave', 'hudEnemy', 'hudScore', 'hudScoreBox', 'hudAimBox', 'hudAimKills', 'hudAimTime', 'hudAimHs',
-      'killFlash', 'killConfirm', 'killConfirmName', 'killConfirmMeta', 'reloadHint',
+      'killFlash', 'killConfirm', 'killConfirmName', 'killConfirmMeta', 'reloadHint', 'hpbox', 'dmgArc', 'reloadArc', 'reloadArcFill', 'comboBox', 'comboMult', 'comboCnt', 'comboTime', 'waveCard', 'wcTitle', 'wcKills', 'wcHs', 'wcAcc', 'wcBonus', 'wcHeal', 'wcBar', 'healPop',
       'hpFill', 'arFill', 'hpNum', 'arNum', 'ammoNum', 'ammoMax', 'wName', 'wKo', 'wSlots', 'ammoBox', 'killfeed', 'multikill', 'banner', 'bannerTitle', 'bannerSub',
       'reloadBar', 'reloadFill', 'scope', 'btnFull', 'btnMute', 'btnPause', 'mobile', 'joyZone', 'joyBase', 'joyKnob', 'btnFire', 'btnAds', 'btnJump', 'btnReload', 'mWeapons',
       'pause', 'btnResume', 'btnRestart', 'btnQuit', 'pSensRange', 'pSensVal', 'btnSoundPause', 'result', 'resTitle', 'resBody', 'btnAgain', 'btnResTitle', 'mapToggle', 'loadNote'].forEach(id => { D[id] = $(id); });
@@ -1701,7 +1879,9 @@
   function initRenderer() {
     const canvas = $('gl');
     renderer = new THREE.WebGLRenderer({ canvas, antialias: !mobile, powerPreference: 'high-performance' });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, mobile ? 1.5 : 2));
+    const basePR = Math.min(window.devicePixelRatio || 1, mobile ? 1.5 : 2);
+    renderer.setPixelRatio(basePR);
+    dynRes.base = basePR; dynRes.scale = 1; dynRes.enabled = !!mobile;   // day7: dynamic resolution (touch devices only)
     renderer.outputEncoding = THREE.sRGBEncoding;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.07;
@@ -1737,6 +1917,7 @@
     mobile = touchDev || forceTouch;
     document.body.classList.toggle('mobile', mobile);
     cacheDom();
+    loadRecords();
     SL.Tex.init();
     initRenderer();
     if (LD) { try { LD.progress(20, '3D 엔진 초기화'); LD.setStage(1); } catch (e) { } }
@@ -1759,7 +1940,7 @@
     // debug / verification hooks
     SL.game = {
       get state() { return state; }, get mode() { return mode; }, get mobile() { return mobile; },
-      player, wp, input, wave, aim, enemies, get map() { return map; }, get maps() { return maps; }, camera, renderer, scene, fx, defs: SL.Weapons.defs,
+      player, wp, input, wave, aim, enemies, record, dynRes, get map() { return map; }, get maps() { return maps; }, camera, renderer, scene, fx, defs: SL.Weapons.defs,
       get score() { return score; }, get kills() { return kills; }, get sens() { return sens; }, get muted() { return muted; }, get touch() { return mobile; },
       api: {
         look(dx, dy) { applyLook(dx, dy, 0.0022 * sens); },
@@ -1800,13 +1981,15 @@
           return { id: mapId, colliders: map.colliders.length, reachable: reach, total: nav.nx * nav.nz, spawns, aimSpots: map.aimSpots.length, aimVisible: aimVis };
         },
         overlapCheck() {
-          const ids = ['topbar', 'topRight', 'hpbox', 'ammoBox', 'wSlots', 'mWeapons', 'killfeed'];
+          const ids = ['topbar', 'topRight', 'hpbox', 'ammoBox', 'wSlots', 'mWeapons', 'killfeed', 'sl-radar-wrap', 'reloadArc', 'comboBox', 'waveCard'];
           const rects = [];
           for (const id of ids) {
             const el = document.getElementById(id); if (!el) continue;
             if ((id === 'mWeapons' || id === 'wSlots') && !(document.body.classList.contains('mobile') ? id === 'mWeapons' : id === 'wSlots')) continue;
             if (id === 'killfeed' && el.children.length === 0) continue;
-            const cs = getComputedStyle(el); if (cs.display === 'none' || cs.visibility === 'hidden') continue;
+            const forced = (id === 'reloadArc' || id === 'comboBox' || id === 'waveCard');
+            if (forced && !el.classList.contains('show')) continue;
+            const cs = getComputedStyle(el); if (cs.display === 'none' || (!forced && cs.visibility === 'hidden')) continue;
             const r = el.getBoundingClientRect(); if (r.width <= 0 || r.height <= 0) continue;
             rects.push({ id, l: r.left, t: r.top, r: r.right, b: r.bottom });
           }
@@ -1840,6 +2023,13 @@
         setSkin(id) { return SL.Skins && SL.Skins.setCurrentId ? SL.Skins.setCurrentId(id) : false; },
         spawn(type, x, y, z) { return spawnEnemy(type, x, y, z); },
         hurt(d) { damagePlayer(d); },
+        hurtFrom(d, x, z) { damagePlayer(d, new V3(x, 0, z)); },     // day7 test hook: damage from a world position (directional arc)
+        dynStep(fps) { return applyDynResStep(fps); },                // day7 test hook: feed an FPS sample through the dynamic-resolution step
+        records() { return { wave: record.wave, score: record.score, hs: record.hs }; },
+        dmgArcState() { return dmgArcs.map(a => ({ t: +(a.t > 0 ? a.t : 0).toFixed(2), opacity: a.el.style.opacity, transform: a.el.style.transform })); },
+        reloadArcState() { return { shown: !!(D.reloadArc && D.reloadArc.classList.contains('show')), offset: D.reloadArcFill ? D.reloadArcFill.style.strokeDashoffset : '' }; },
+        comboState() { return { stamps: killStamps.length, shown: !!(D.comboBox && D.comboBox.classList.contains('show')), mult: D.comboMult ? D.comboMult.textContent : '', label: D.comboCnt ? D.comboCnt.textContent : '', banner: D.multikill ? D.multikill.textContent : '' }; },
+        waveCardState() { return { on: waveCardOn, shown: !!(D.waveCard && D.waveCard.classList.contains('show')), kills: wave.kills, heads: wave.heads, shots: wave.shots, hits: wave.hits, acc: D.wcAcc ? D.wcAcc.textContent : '', bonus: D.wcBonus ? D.wcBonus.textContent : '', heal: D.wcHeal ? D.wcHeal.textContent : '' }; },
         selfTest: function () {
           const out = {};
           // collision step & ground
