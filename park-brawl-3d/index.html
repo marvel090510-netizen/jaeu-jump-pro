@@ -47,12 +47,27 @@ body.playing #worldLayer{display:block}
 .hbPips i{width:12px;height:4.5px;border-radius:3px;background:rgba(10,10,22,.62);box-shadow:0 0 0 1px rgba(255,255,255,.5);overflow:hidden;display:block}
 .hbPips i.on{background:#ffe14a;box-shadow:0 0 0 1px rgba(255,255,255,.9),0 0 4px rgba(255,225,74,.75)}
 .hbPips i.ch{background:linear-gradient(90deg,#ffe14a var(--r,0%),rgba(10,10,22,.62) var(--r,0%))}
-.dmg{position:absolute;left:0;top:0;font-family:"Jua";font-size:22px;line-height:1;color:#ffe445;white-space:nowrap;will-change:transform,opacity;text-shadow:0 2px 0 #6b2c00,0 0 8px rgba(0,0,0,.55),0 0 2px rgba(0,0,0,.8);letter-spacing:.01em;display:none}
-.dmg.ally{color:#fff;font-size:17px;text-shadow:0 2px 0 #333,0 0 6px rgba(0,0,0,.6)}
-.dmg.taken{color:#ff615a;font-size:21px;text-shadow:0 2px 0 #4a0000,0 0 8px rgba(0,0,0,.6)}
-.dmg.big{font-size:33px;color:#fff36b;text-shadow:0 3px 0 #a03a00,0 0 14px rgba(255,180,0,.9),0 0 2px #000}
-.dmg.heal{color:#8dffb0;font-size:20px;text-shadow:0 2px 0 #0c4a22,0 0 8px rgba(0,0,0,.55)}
+#dmgPop{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+.dmg{position:absolute;left:0;top:0;font-family:"Jua";font-size:22px;line-height:1;color:#ffe445;white-space:nowrap;will-change:transform,opacity;text-shadow:0 2px 0 #6b2c00,0 0 8px rgba(0,0,0,.55),0 0 2px rgba(0,0,0,.8);-webkit-text-stroke:.8px rgba(70,26,0,.55);paint-order:stroke fill;letter-spacing:.01em;display:none}
+.dmg.ally{color:#fff;font-size:17px;text-shadow:0 2px 0 #333,0 0 6px rgba(0,0,0,.6);-webkit-text-stroke:.6px rgba(0,0,0,.45)}
+.dmg.taken{color:#ff615a;font-size:21px;text-shadow:0 2px 0 #4a0000,0 0 8px rgba(0,0,0,.6);-webkit-text-stroke:.7px rgba(60,0,0,.55)}
+.dmg.big{font-size:34px;color:#fff36b;text-shadow:0 3px 0 #a03a00,0 0 14px rgba(255,180,0,.9),0 0 2px #000;-webkit-text-stroke:1px rgba(110,40,0,.65)}
+.dmg.heal{color:#8dffb0;font-size:20px;text-shadow:0 2px 0 #0c4a22,0 0 8px rgba(0,0,0,.55);-webkit-text-stroke:.6px rgba(6,50,22,.5)}
+.dmg.gem{color:#9feaff;font-size:16px;text-shadow:0 2px 0 #0b3554,0 0 8px rgba(0,0,0,.55);-webkit-text-stroke:.6px rgba(4,40,66,.5)}
 #crownEl{position:absolute;left:0;top:0;font-size:26px;line-height:1;will-change:transform;filter:drop-shadow(0 2px 2px rgba(0,0,0,.55));display:none}
+
+/* ================= 오프스크린 젬 캐리어 / 위협 포인터 ================= */
+#threatPtr{position:absolute;left:0;top:0;display:none;flex-direction:column;align-items:center;gap:2px;will-change:transform;pointer-events:none;z-index:2}
+#threatPtr .tpBadge{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;background:rgba(22,16,34,.78);box-shadow:inset 0 0 0 2px rgba(255,110,90,.9),0 0 12px rgba(255,80,60,.45),0 3px 8px rgba(0,0,0,.35)}
+#threatPtr .tpArrow{display:block;width:0;height:0;border-left:7px solid transparent;border-right:7px solid transparent;border-bottom:13px solid #ff6a58;filter:drop-shadow(0 1px 0 rgba(255,255,255,.85));will-change:transform}
+#threatPtr .tpTag{display:flex;align-items:center;gap:4px;font-family:"Jua";font-size:11px;line-height:1;padding:2px 7px 3px;border-radius:999px;background:rgba(22,16,34,.8);box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.24);white-space:nowrap;color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.7)}
+#threatPtr .tpTag b{font-weight:400;color:#ffd9d2}
+#threatPtr .tpTag .tpGems{color:#ffe14a;font-variant-numeric:tabular-nums}
+#threatPtr.gem .tpBadge{box-shadow:inset 0 0 0 2px rgba(255,225,74,.95),0 0 14px rgba(255,200,60,.6),0 3px 8px rgba(0,0,0,.35);animation:tpPulse .7s infinite alternate}
+#threatPtr.gem .tpArrow{border-bottom-color:#ffe14a;filter:drop-shadow(0 1px 0 rgba(255,255,255,.9))}
+#threatPtr.gem .tpTag{box-shadow:inset 0 0 0 1.5px rgba(255,225,74,.7),0 0 10px rgba(255,200,60,.3)}
+#threatPtr.gem .tpTag b{color:#fff1b8}
+@keyframes tpPulse{from{transform:scale(1)}to{transform:scale(1.09)}}
 
 /* ================= 전투 가독성 (피격 방향 아크 · 저체력 비네트) ================= */
 #hitFx{position:fixed;inset:0;z-index:16;pointer-events:none;overflow:hidden;display:none}
@@ -142,6 +157,13 @@ body.mobile .joy{display:block}
 #banner{position:absolute;left:50%;top:26%;transform:translate(-50%,-50%) scale(.7);font-family:"BlackHan","Jua";font-size:clamp(34px,9vh,64px);letter-spacing:.04em;color:#fff;
   text-shadow:0 4px 0 #b8500f,0 8px 0 rgba(0,0,0,.25),0 0 26px rgba(255,180,60,.6);opacity:0;transition:opacity .18s,transform .18s;white-space:nowrap;pointer-events:none}
 #banner.show{opacity:1;transform:translate(-50%,-50%) scale(1)}
+#multiKill{position:absolute;left:50%;top:calc(90px + env(safe-area-inset-top,0px));transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:3px;opacity:0;pointer-events:none;white-space:nowrap;will-change:transform,opacity}
+#multiKill.show{animation:mkIn 1.5s cubic-bezier(.2,.9,.3,1) both}
+@keyframes mkIn{0%{opacity:0;transform:translateX(-50%) scale(.32) rotate(-7deg)}11%{opacity:1;transform:translateX(-50%) scale(1.22) rotate(2deg)}21%{transform:translateX(-50%) scale(.95) rotate(0deg)}29%{transform:translateX(-50%) scale(1.07)}38%{transform:translateX(-50%) scale(1)}78%{opacity:1;transform:translateX(-50%) scale(1)}100%{opacity:0;transform:translateX(-50%) translateY(-14px) scale(1.05)}}
+#mkTxt{display:block;font-family:"BlackHan","Jua";font-weight:400;font-size:clamp(28px,5.6vh,48px);line-height:1;letter-spacing:.03em;color:#fff6c2;-webkit-text-stroke:1.5px rgba(120,50,0,.92);paint-order:stroke fill;text-shadow:0 4px 0 #c2570c,0 7px 0 rgba(0,0,0,.28),0 0 22px rgba(255,190,70,.78)}
+#multiKill.mvp #mkTxt{color:#e9ffff;-webkit-text-stroke:1.5px rgba(10,70,120,.92);text-shadow:0 4px 0 #1b7fc4,0 7px 0 rgba(0,0,0,.28),0 0 24px rgba(120,230,255,.85)}
+#mkSub{display:block;font-family:"Jua";font-size:clamp(11px,1.7vh,14px);line-height:1.1;color:#fff;padding:2px 11px 3px;border-radius:999px;background:rgba(22,16,34,.68);box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.25);text-shadow:0 1px 2px rgba(0,0,0,.7)}
+#mkSub:empty{display:none}
 #killToast{position:absolute;left:50%;bottom:calc(64px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);padding:6px 16px;border-radius:999px;background:rgba(20,16,32,.72);font-family:"Jua";font-size:15px;color:#ffe14a;opacity:0;transition:opacity .2s;white-space:nowrap;box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.25)}
 #killToast.show{opacity:1}
 #respawnTip{position:absolute;left:50%;top:42%;transform:translate(-50%,-50%);padding:8px 18px;border-radius:14px;background:rgba(20,16,32,.66);font-family:"Jua";font-size:18px;color:#fff;display:none;text-shadow:0 2px 0 rgba(0,0,0,.4);white-space:nowrap}
@@ -171,6 +193,7 @@ body.mobile #ultBtn .ultStar{font-size:22px}
 body.mobile #ultBtn em{font-size:9px}
 body.mobile #killToast{bottom:calc(42px + env(safe-area-inset-bottom,0px));font-size:13px;padding:4px 12px}
 body.mobile #banner{top:24%}
+body.mobile #multiKill{top:calc(62px + env(safe-area-inset-top,0px))}
 body.mobile #respawnTip{top:38%;font-size:16px}
 
 /* ================= 타이틀 ================= */
@@ -200,6 +223,12 @@ body.mobile #respawnTip{top:38%;font-size:16px}
 .hcSkill.u i{background:linear-gradient(90deg,#ffb300,#ff7a1a);color:#3a1a00}
 .hcSkill span{font-family:"Pretendard","Jua",sans-serif;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .hcard:active{transform:scale(.96)}
+/* 영웅별 통산 기록 배지 (승리 · 최다 처치) */
+.hcRec{display:flex;justify-content:center;gap:3px;margin-top:3px;line-height:1;min-width:0}
+.hcRec:empty{display:none}
+.hcRec i{font-style:normal;font-family:"Jua";font-size:9px;line-height:1;padding:2px 4px;border-radius:6px;white-space:nowrap;font-weight:400}
+.hcRec i.rw{background:rgba(255,214,74,.22);color:#ffe98a;box-shadow:inset 0 0 0 1px rgba(255,214,74,.55)}
+.hcRec i.rk{background:rgba(255,122,89,.2);color:#ffc3b6;box-shadow:inset 0 0 0 1px rgba(255,122,89,.55)}
 /* 선택 영웅 스탯 바 (로비 가독성) */
 #heroFocus{display:flex;align-items:center;gap:10px;padding:4px 13px;border-radius:999px;max-width:calc(100vw - 18px);margin-top:2px;
   background:rgba(24,18,38,.66);box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.28),0 4px 12px rgba(30,10,0,.3);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
@@ -229,17 +258,24 @@ body.mobile #respawnTip{top:38%;font-size:16px}
 .rTitle{font-family:"BlackHan","Jua";font-weight:400;font-size:clamp(36px,9vh,58px);line-height:1;color:#ffe14a;text-shadow:0 4px 0 #a84a0c,0 8px 16px rgba(0,0,0,.5)}
 .rTitle.lose{color:#b9c3e6;text-shadow:0 4px 0 #3a4268,0 8px 16px rgba(0,0,0,.5)}
 .rSub{font-family:"Jua";font-size:15px;color:#fff;margin-top:6px;opacity:.92}
+.rMvp{display:inline-flex;align-items:center;gap:6px;margin-top:8px;padding:4px 13px;border-radius:999px;font-family:"Jua";font-size:13px;line-height:1.1;color:#3a2400;background:linear-gradient(180deg,#fff3a8,#ffcf3a);box-shadow:inset 0 0 0 2px rgba(255,255,255,.55),0 3px 0 rgba(120,60,0,.35)}
+.rMvp b{font-weight:400}
+.rMvp em{font-style:normal;font-size:10px;font-weight:800;padding:1px 6px;border-radius:8px;background:rgba(0,0,0,.18)}
+.rMvp.me{background:linear-gradient(180deg,#d6f8ff,#6fd8ff);box-shadow:inset 0 1px 0 #fff,0 3px 0 #1c6f9c,0 0 18px rgba(110,220,255,.6)}
+.rRec{margin-top:8px;font-family:"Jua";font-size:12.5px;line-height:1.3;color:#d7d1ea}
+.rRec em{font-style:normal;color:#3a2400;background:#ffe14a;border-radius:7px;padding:1px 6px;font-size:11px;margin-left:4px}
+.rRec:empty{display:none}
 .rStats{display:flex;justify-content:center;gap:10px;margin-top:12px}
 .rStat{flex:1;max-width:120px;padding:7px 4px;border-radius:14px;background:rgba(0,0,0,.28);box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.14)}
 .rStat b{display:block;font-family:"BlackHan","Jua";font-weight:400;font-size:22px;color:#fff;line-height:1.15}
 .rStat span{font-size:11px;color:#cfc8e2;font-weight:700}
 .rBtns{display:flex;gap:10px;justify-content:center;margin-top:14px}
-.rBtn{font-family:"Jua";font-size:17px;min-height:44px;padding:9px 24px;border-radius:999px;border:none;cursor:pointer;color:#3a1c00;background:linear-gradient(180deg,#fff08a,#ffc62e 60%,#ff9a1a);box-shadow:0 4px 0 #b05a0a}
+.rBtn{font-family:"Jua";font-size:17px;min-height:44px;min-width:44px;padding:9px 24px;border-radius:999px;border:none;cursor:pointer;color:#3a1c00;background:linear-gradient(180deg,#fff08a,#ffc62e 60%,#ff9a1a);box-shadow:0 4px 0 #b05a0a;touch-action:manipulation}
 .rBtn.alt{background:linear-gradient(180deg,#e9ecff,#aab5e6 60%,#8996d0);color:#1e2440;box-shadow:0 4px 0 #4a548a}
 .rBtn:active{transform:translateY(3px)}
 
 #rotateHint{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:60;display:none;padding:14px 22px;border-radius:18px;background:rgba(20,16,32,.9);color:#fff;font-family:"Jua";font-size:16px;text-align:center;box-shadow:inset 0 0 0 2px rgba(255,255,255,.25);pointer-events:none}
-@media (orientation:portrait){body.mobile.playing #rotateHint{display:block}}
+@media (orientation:portrait){body.mobile.playing #rotateHint{display:block;top:auto;bottom:calc(222px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);padding:9px 16px;font-size:14px}}
 
 /* 낮은 화면(모바일 가로 390px) 타이틀 컴팩트 */
 @media (max-height:480px){
@@ -265,6 +301,20 @@ body.mobile #respawnTip{top:38%;font-size:16px}
   .hfId i{font-size:8px;padding:.5px 4px}
   .hfStat span{font-size:8px}
   .hfBar{width:38px;height:5.5px}
+  .hcRec{margin-top:1px;gap:2px}
+  .hcRec i{font-size:7.5px;padding:1px 3px}
+  #multiKill,body.mobile #multiKill{top:calc(66px + env(safe-area-inset-top,0px))}
+  #multiKill.show{animation-name:mkIn}
+  #mkTxt{font-size:clamp(22px,7.4vh,34px)}
+  #mkSub{font-size:9.5px;padding:1px 8px 2px}
+  .rCard{padding:10px 16px}
+  .rMvp{margin-top:5px;padding:2px 10px;font-size:11px}
+  .rRec{margin-top:4px;font-size:11px}
+  .rStats{margin-top:6px}
+  .rStat{padding:4px 3px}
+  .rStat b{font-size:18px}
+  .rBtns{margin-top:8px}
+  .rBtn{padding:7px 20px;font-size:15px}
 }
 @media (max-height:390px){
   #heroCards{bottom:calc(70px + env(safe-area-inset-bottom,0px))}
@@ -277,6 +327,18 @@ body.mobile #respawnTip{top:38%;font-size:16px}
   #heroFocus{gap:5px;padding:2px 7px}
   .hfBar{width:32px;height:5px}
   .hfStat span{font-size:7.5px}
+  .hcRec i{font-size:7px;padding:0.5px 3px}
+  #multiKill,body.mobile #multiKill{top:calc(64px + env(safe-area-inset-top,0px))}
+  .rCard{padding:8px 14px}
+  .rTitle{font-size:30px}
+  .rSub{font-size:12px;margin-top:2px}
+  .rMvp{margin-top:3px;font-size:10px;padding:1px 9px}
+  .rRec{margin-top:3px;font-size:10px}
+  .rStats{margin-top:4px}
+  .rStat b{font-size:16px}
+  .rStat span{font-size:9px}
+  .rBtns{margin-top:5px}
+  .rBtn{min-height:44px;padding:4px 18px;font-size:14px}
 }
 /* 좁은 화면(390×844 세로 등): 로비 카드·스탯바·HUD 겹침 방지 */
 @media (max-width:560px){
@@ -293,6 +355,8 @@ body.mobile #respawnTip{top:38%;font-size:16px}
   body.mobile #topRight{top:calc(62px + env(safe-area-inset-top,0px))}
   body.mobile #ammoBar{bottom:calc(144px + env(safe-area-inset-bottom,0px))}
   body.mobile #killToast{bottom:calc(184px + env(safe-area-inset-bottom,0px))}
+  body.mobile #multiKill{top:calc(116px + env(safe-area-inset-top,0px))}
+  body.mobile #multiKill #mkTxt{font-size:30px}
   .tKicker{font-size:10px;padding:2px 10px}
   .tLogo{font-size:clamp(30px,7vh,50px);white-space:nowrap;gap:.06em}
 }
@@ -310,11 +374,15 @@ body.mobile #respawnTip{top:38%;font-size:16px}
   <div class="dirArc"></div>
 </div>
 
-<!-- 3D 위에 뜨는 체력바 · 데미지 숫자 -->
+<!-- 3D 위에 뜨는 체력바 · 데미지 팝업(#dmgPop) · 오프스크린 위협 포인터 -->
 <div id="worldLayer">
   <div id="hpLayer"></div>
-  <div id="dmgLayer"></div>
+  <div id="dmgPop" aria-hidden="true"></div>
   <div id="crownEl">👑</div>
+  <div id="threatPtr" aria-hidden="true">
+    <div class="tpBadge"><span class="tpArrow"></span></div>
+    <span class="tpTag"><b class="tpName"></b><span class="tpGems"></span></span>
+  </div>
 </div>
 
 <!-- 인게임 HUD -->
@@ -345,6 +413,7 @@ body.mobile #respawnTip{top:38%;font-size:16px}
   <div id="joyR" class="joy"><div class="knob"></div></div>
 
   <div id="banner"></div>
+  <div id="multiKill" aria-live="polite"><b id="mkTxt"></b><span id="mkSub"></span></div>
   <div id="killToast"></div>
   <div id="respawnTip"></div>
   <div id="hint">WASD 이동 · 마우스 조준 · 클릭 공격<br>우클릭 / Q / Space 궁극기</div>
@@ -375,6 +444,8 @@ body.mobile #respawnTip{top:38%;font-size:16px}
   <div class="rCard">
     <div class="rTitle" id="rTitle">승리!</div>
     <div class="rSub" id="rSub">블루팀 젬 그랩 성공!</div>
+    <div class="rMvp" id="rMvp">🏆 MVP</div>
+    <div class="rRec" id="rRec"></div>
     <div class="rStats">
       <div class="rStat"><b id="stKills">0</b><span>처치</span></div>
       <div class="rStat"><b id="stDmg">0</b><span>가한 피해</span></div>

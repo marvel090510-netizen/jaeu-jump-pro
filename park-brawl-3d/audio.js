@@ -154,6 +154,29 @@
       tone({ type: 'sawtooth', f: 760, f2: 140, d: 0.16, v: 0.16 });
       noise({ ft: 'lowpass', f: 1800, f2: 250, d: 0.24, v: 0.32 });
     },
+    // 히트 컨펌: 플레이어 공격 적중 시 "틱" 하고 선명하게 올라가는 짧은 핑
+    hitmark: function () {
+      tone({ type: 'triangle', f: 1480, f2: 1880, d: 0.055, v: 0.24 });
+      tone({ type: 'sine', f: 2360, d: 0.05, v: 0.1, delay: 0.012 });
+      noise({ ft: 'highpass', f: 4200, d: 0.035, v: 0.09 });
+    },
+    hitmark_big: function () {
+      tone({ type: 'triangle', f: 1160, f2: 1980, d: 0.08, v: 0.28 });
+      tone({ type: 'square', f: 2480, d: 0.07, v: 0.1, delay: 0.02 });
+      noise({ ft: 'highpass', f: 3600, d: 0.05, v: 0.12 });
+    },
+    // 처치 컨펌: 두 음 올라가는 반짝 핑
+    kill_confirm: function () {
+      tone({ type: 'triangle', f: midi(88), d: 0.09, v: 0.3 });
+      tone({ type: 'triangle', f: midi(93), d: 0.16, v: 0.3, delay: 0.07 });
+      tone({ type: 'sine', f: midi(100), d: 0.2, v: 0.18, delay: 0.13 });
+      noise({ ft: 'highpass', f: 3600, d: 0.08, v: 0.12 });
+    },
+    // 멀티킬 / MVP 페이스 콜아웃: 빠른 아르페지오 팡파레
+    multi_kill: function () {
+      [84, 88, 91, 96].forEach(function (n, i) { tone({ type: 'triangle', f: midi(n), d: 0.14, v: 0.26, delay: i * 0.055 }); });
+      tone({ type: 'sine', f: midi(103), d: 0.24, v: 0.16, delay: 0.22 });
+    },
     explode: function () {
       noise({ ft: 'lowpass', f: 1300, f2: 110, d: 0.5, v: 0.5 });
       tone({ type: 'sine', f: 100, f2: 30, d: 0.42, v: 0.55 });

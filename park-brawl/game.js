@@ -30,6 +30,46 @@
     return { d: dist(px, py, cx, cy), t: t, x: cx, y: cy };
   }
 
+  // ---------- Day 8: 히어로별 전적 (localStorage 개별 키 · 매치 종료 시에만 저장) ----------
+  function recNum(key) { var n = parseInt(storeGet(key), 10); return isFinite(n) && n > 0 ? n : 0; }
+  function heroRec(id) {
+    return { wins: recNum('pb_wins_' + id), kills: recNum('pb_kills_' + id), bestGems: recNum('pb_best_gems_' + id) };
+  }
+  function saveMatchRecords(o) {
+    if (S.recordSaved) return null;
+    S.recordSaved = true;
+    var id = (S.player && S.player.hero && S.player.hero.id) || S.heroId;
+    if (!HERO_BY_ID[id]) return null;
+    var st = S.stats || {};
+    var wins = recNum('pb_wins_' + id) + ((o && o.win && !o.draw) ? 1 : 0);
+    var kills = recNum('pb_kills_' + id) + Math.max(0, st.kills | 0);
+    var bestGems = Math.max(recNum('pb_best_gems_' + id), S.mode === 'gemgrab' ? Math.max(0, st.gems | 0) : 0);
+    storeSet('pb_wins_' + id, String(wins));
+    storeSet('pb_kills_' + id, String(kills));
+    storeSet('pb_best_gems_' + id, String(bestGems));
+    return { heroId: id, wins: wins, kills: kills, bestGems: bestGems };
+  }
+  function refreshHeroRecords() {
+    if (heroGrid) {
+      Array.prototype.forEach.call(heroGrid.children, function (c) {
+        var id = c.dataset.id; if (!id) return;
+        var r = heroRec(id), el = c.querySelector('.hrec'); if (!el) return;
+        el.innerHTML = '<span class="hr-w" aria-label="승리 ' + r.wins + '">승<b>' + r.wins + '</b></span>' +
+          '<span class="hr-k" aria-label="처치 ' + r.kills + '">킬<b>' + r.kills + '</b></span>';
+        el.classList.toggle('zero', r.wins === 0 && r.kills === 0);
+        c.title = HERO_BY_ID[id].name + ' · 승리 ' + r.wins + ' · 처치 ' + r.kills + (r.bestGems ? ' · 최고 젬 ' + r.bestGems : '');
+      });
+    }
+    var hiRec = $('hiRec');
+    if (hiRec) {
+      var r2 = heroRec(S.heroId);
+      hiRec.innerHTML = '<span class="hr-w">승리 <b>' + r2.wins + '</b></span>' +
+        '<span class="hr-k">처치 <b>' + r2.kills + '</b></span>' +
+        '<span class="hr-g">최고 젬 <b>' + r2.bestGems + '</b></span>';
+      hiRec.classList.toggle('zero', r2.wins === 0 && r2.kills === 0 && r2.bestGems === 0);
+    }
+  }
+
   // ---------- 캐릭터별 평타 규격 ----------
   var KIT = {
     brick: { burst: 3, tick: 0.10, melee: true, range: 155 },
@@ -87,6 +127,7 @@
     stats: null,
     result: null,
     finish: null, combo: { n: 0, t: -99 },
+    recordSaved: false, lastCallout: null,
     seq: 1,
     view: { w: 0, h: 0, dpr: 1, scale: 1 },
     lv: { w: 0, h: 0, scale: 1 }
@@ -123,6 +164,26 @@
     toastTimer = setTimeout(function () { toastEl.classList.remove('show'); }, (dur || 1.6) * 1000);
   }
   function clearToast() { if (toastEl) toastEl.classList.remove('show'); if (toastTimer) { clearTimeout(toastTimer); toastTimer = null; } }
+
+  // ---------- Day 8: 킬스트릭 · 팀 전멸 콜아웃 배너 ----------
+  var calloutEl = $('callout'), coMainEl = $('coMain'), coSubEl = $('coSub');
+  var calloutTimer = null, wipeTimer = null;
+  function hideCallout() {
+    if (calloutTimer) { clearTimeout(calloutTimer); calloutTimer = null; }
+    if (wipeTimer) { clearTimeout(wipeTimer); wipeTimer = null; }
+    if (calloutEl) calloutEl.classList.remove('show');
+  }
+  function showCallout(main, sub, tier, dur) {
+    if (!calloutEl) return;
+    if (calloutTimer) { clearTimeout(calloutTimer); calloutTimer = null; }
+    coMainEl.textContent = main; coSubEl.textContent = sub || '';
+    calloutEl.className = 'callout';
+    void calloutEl.offsetWidth;
+    calloutEl.classList.add('show');
+    if (tier) calloutEl.classList.add('t-' + tier);
+    S.lastCallout = { main: main, sub: sub || '', tier: tier || '', t: S.t, at: performance.now() };
+    calloutTimer = setTimeout(function () { calloutEl.classList.remove('show'); calloutTimer = null; }, (dur || 1.7) * 1000);
+  }
   function showComboToast(n) {
     var map = {
       2: ['더블 킬!', '2연속 처치'],
@@ -131,8 +192,24 @@
       5: ['펜타 킬!', '5연속 처치']
     };
     var d = map[Math.min(5, n)] || ['언스토퍼블!', n + '연속 처치'];
-    showToast(d[0], n >= 4 ? 'combo hot' : 'combo', 1.7, d[1]);
-    if (n >= 3) { S.flash = Math.max(S.flash, 0.1); S.shake = Math.max(S.shake, 5); }
+    var tier = n >= 4 ? 'hot' : (n === 3 ? 'triple' : 'double');
+    showCallout(d[0], d[1], tier, 1.55);
+    S.flash = Math.max(S.flash, 0.05 + Math.min(0.1, (n - 2) * 0.03));
+    S.shake = Math.max(S.shake, 2.5 + Math.min(6, (n - 2) * 1.6));
+    A.killstreak(n);
+  }
+  function showTeamWipe(streakN, delay) {
+    if (wipeTimer) { clearTimeout(wipeTimer); wipeTimer = null; }
+    var run = function () {
+      wipeTimer = null;
+      if (S.screen !== 'game' || S.finish) return;
+      var sub = streakN >= 3 ? '트리플 킬 · 적 팀 올킬!' : (streakN === 2 ? '더블 킬 · 적 팀 올킬!' : '5초 만에 적 팀 올킬!');
+      showCallout('팀 전멸!', sub, 'wipe', 2.1);
+      S.flash = Math.max(S.flash, 0.16);
+      S.shake = Math.max(S.shake, 7);
+      A.teamwipe();
+    };
+    if (delay > 0) wipeTimer = setTimeout(run, delay); else run();
   }
   function onUltReady(u) {
     A.ultReady();
@@ -148,10 +225,15 @@
   var ICO_SND_OFF = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5v5h3.6L13 19V5L7.6 9.5H4z" fill="currentColor"/><path d="M16.5 9l5 6M21.5 9l-5 6"/></svg>';
   function syncMuteIcon() {
     var html = A.muted ? ICO_SND_OFF : ICO_SND_ON;
-    if (btnMute) btnMute.innerHTML = html;
-    if (btnMuteLobby) btnMuteLobby.innerHTML = html;
+    if (btnMute) { btnMute.innerHTML = html; btnMute.setAttribute('aria-pressed', A.muted ? 'true' : 'false'); btnMute.classList.toggle('muted', !!A.muted); }
+    if (btnMuteLobby) { btnMuteLobby.innerHTML = html; btnMuteLobby.setAttribute('aria-pressed', A.muted ? 'true' : 'false'); btnMuteLobby.classList.toggle('muted', !!A.muted); }
   }
-  function toggleMute() { A.unlock(); A.toggleMute(); syncMuteIcon(); }
+  function toggleMute() {
+    A.unlock(); A.toggleMute();
+    storeSet('pb_muted', A.muted ? '1' : '0');
+    syncMuteIcon(); A.click();
+  }
+  function loadMutedPref() { if (storeGet('pb_muted') === '1') A.setMuted(true); }
 
   // =====================================================================
   //  로비
@@ -165,7 +247,8 @@
       b.style.setProperty('--c1', h.ui[0]); b.style.setProperty('--c2', h.ui[1]);
       b.setAttribute('aria-label', h.name + ' · ' + h.role);
       b.innerHTML = '<span class="hface-wrap"><img class="hface" alt="" draggable="false" src="' + h.imgIcon + '"></span>' +
-        '<span class="hname">' + h.name + '</span><span class="hrole">' + h.role + '</span>';
+        '<span class="hname">' + h.name + '</span><span class="hrole">' + h.role + '</span>' +
+        '<span class="hrec zero"></span>';
       b.addEventListener('click', function () { A.unlock(); A.click(); selectHero(h.id, true); });
       heroGrid.appendChild(b);
     });
@@ -205,8 +288,10 @@
     var saved = storeGet('pb_hero_v2');
     selectHero(saved && HERO_BY_ID[saved] ? saved : 'brick', false);
     setMode('gemgrab');
+    loadMutedPref();
     ctrlHint.textContent = IS_TOUCH ? '' : 'WASD 이동 · 마우스 조준 · 좌클릭 발사(홀드) · Q / E / Space / 우클릭 궁극기 · P 일시정지';
     syncMuteIcon();
+    refreshHeroRecords();
     document.body.classList.toggle('touch', IS_TOUCH);
   }
 
@@ -240,6 +325,7 @@
       img.src = h.imgFull; img.alt = h.name;
       img.classList.remove('pop'); void img.offsetWidth; img.classList.add('pop');
     }
+    refreshHeroRecords();
   }
 
   function toggleFullscreen() {
@@ -264,6 +350,7 @@
     killfeedEl.innerHTML = '';
     S.finish = null;
     clearToast();
+    hideCallout();
     A.pauseMusic(false);
     resetInputState();
     selectHero(S.heroId, false);
@@ -683,7 +770,7 @@
       atk: 0, phase: Math.random() * 6.28, walk: 0, alive: true, respawnT: 0, invulnT: 0.9,
       stunT: 0, overdriveT: 0, stealthT: 0, critNext: 0, critNextT: 0, exposeT: 0, hitFlash: 0,
       cubes: 0, dmgMult: 1, gems: 0, kills: 0, dmgDealt: 0, healDone: 0,
-      dash: null, rail: null, inBush: false, inGas: false, zoneBuff: false, spawnSlot: slot, spawnKind: kind,
+      dash: null, rail: null, inBush: false, inGas: false, zoneBuff: false, spawnSlot: slot, spawnKind: kind, deadT: -99,
       avEl: null, lastHitBy: null, lastHitT: -99, combatT: -99, kvx: 0, kvy: 0, aimPt: null, gasTextT: 0, healTextT: 0, trailT: 0, regenAcc: 0,
       ai: {
         thinkT: 0, goalT: 0, fireDelay: rnd(0.45, 1.15), strafeDir: Math.random() < 0.5 ? -1 : 1, strafeT: rnd(0.6, 1.4),
@@ -711,7 +798,8 @@
     if (HERO_BY_ID[heroId]) S.heroId = heroId;
     S.screen = 'game'; S.paused = false; S.manual = false; S.timeScale = 1;
     S.t = 0; S.matchT = 0; S.hitstop = 0; S.shake = 0; S.flash = 0; S.result = null; S.seq = 1;
-    S.finish = null; S.combo = { n: 0, t: -99 }; clearToast();
+    S.finish = null; S.combo = { n: 0, t: -99 }; clearToast(); hideCallout();
+    S.recordSaved = false; S.lastCallout = null;
     S.units = []; S.projs = []; S.fx = []; S.parts = []; S.texts = []; S.gems = []; S.cubes = [];
     S.pets = []; S.zones = []; S.vortices = []; S.beams = [];
     S.stats = { shots: 0, hits: 0, ults: 0, kills: 0, dmg: 0, gems: 0, heals: 0, crates: 0, cubes: 0 };
@@ -726,7 +814,7 @@
     var others = HEROES.filter(function (h) { return h.id !== S.heroId; });
 
     if (S.mode === 'gemgrab') {
-      S.gg = { timer: 150, blue: 0, red: 0, cdBlue: -1, cdRed: -1, cdSide: null, spawnT: 0.35, spawned: 0, tickSec: -1 };
+      S.gg = { timer: 150, blue: 0, red: 0, cdBlue: -1, cdRed: -1, cdSide: null, spawnT: 0.35, spawned: 0, tickSec: -1, tickSecR: -1, hbT: 0, lastWipeT: -99 };
       S.sd = null;
       var picks = shuffle(others.slice());
       var bs = T.blueSpawns, rs = T.redSpawns;
@@ -994,20 +1082,38 @@
     v.alive = false; v.hp = 0; v.burst = null; v.dash = null; v.rail = null; v.stealthT = 0; v.stunT = 0; v.shield = 0;
     v.kvx = 0; v.kvy = 0;
     if (killer && killer !== v) killer.kills++;
+    var streakN = 0;
     if (killer === S.player && v !== S.player) {
       S.stats.kills++;
       var cc = S.combo;
-      cc.n = (S.t - cc.t <= 3.0) ? cc.n + 1 : 1;
+      cc.n = (S.t - cc.t <= 5.0) ? cc.n + 1 : 1;
       cc.t = S.t;
+      streakN = cc.n;
       if (cc.n >= 2) showComboToast(cc.n);
     }
     if (v === S.player) S.combo.n = 0;
     if (S.mode === 'gemgrab') {
+      v.deadT = S.t;
       var g = v.gems; v.gems = 0;
       for (var i = 0; i < g; i++) { var a = Math.random() * Math.PI * 2, sp = rnd(70, 190); dropGem(v.x, v.y, Math.cos(a) * sp, Math.sin(a) * sp, 0.35); }
       if (g > 0) addText(v.x, topOf(v) - 16, '젬 ' + g + '개 드롭!', '#dfb3ff', 19, false);
       v.respawnT = 3.0;
       recomputeTeamGems();
+      // Day 8: 5초 안에 적 팀 3명 전원 다운 → 팀 전멸! 콜아웃 (스트릭 배너 뒤에 이어서)
+      if (S.gg && v.team === 'red' && S.screen === 'game') {
+        var allDown = true, redCnt = 0;
+        for (var wi = 0; wi < S.units.length; wi++) {
+          var wu = S.units[wi];
+          if (wu.team !== 'red') continue;
+          redCnt++;
+          if (wu.alive || S.t - (wu.deadT === undefined ? -99 : wu.deadT) > 5.0) { allDown = false; break; }
+        }
+        if (allDown && redCnt >= 3 && S.gg.lastWipeT !== S.t) {
+          S.gg.lastWipeT = S.t;
+          var pwn = (killer === S.player) ? streakN : 0;
+          showTeamWipe(pwn, pwn >= 2 ? 780 : 0);
+        }
+      }
     } else if (S.mode === 'showdown') {
       var cn = v.cubes; v.cubes = 0; v.dmgMult = 1;
       for (var j = 0; j < cn; j++) dropCube(v.x + rnd(-12, 12), v.y + rnd(-12, 12));
@@ -1049,7 +1155,7 @@
     var r = T.collideCircle(u.x, u.y, u.r); u.x = r[0]; u.y = r[1];
     u.alive = true; u.hp = u.maxHp; u.ghostHp = u.maxHp; u.ammo = 3; u.reloadT = 0; u.stunT = 0; u.shield = 0;
     u.invulnT = 1.4; u.burst = null; u.dash = null; u.rail = null; u.kvx = 0; u.kvy = 0; u.gems = 0; u.exposeT = 0;
-    u.stealthT = 0; u.overdriveT = 0; u.critNext = 0; u.deadT = 0;
+    u.stealthT = 0; u.overdriveT = 0; u.critNext = 0; u.deadT = -99;
     u.aim = u.team === 'blue' ? 0 : Math.PI;
     addRing(u.x, u.y - 20, 10, 64, u.team === 'blue' ? 'rgba(90,180,255,.95)' : 'rgba(255,110,110,.95)', 0.4, 5);
     updateAvatarsDead();
@@ -1663,6 +1769,14 @@
       }
     }
     u.inBush = u.alive && T.isBushAt(u.x, u.y);
+    // Day 8: 궁극기 완충 오라 불티 (플레이어 발밑에서 골드·시안으로 피어오름)
+    if (u === S.player && u.alive && u.ultCharge >= 1) {
+      u.auraT = (u.auraT || 0) - dt;
+      if (u.auraT <= 0) {
+        u.auraT = 0.11;
+        addP({ x: u.x + rnd(-24, 24), y: u.y - rnd(0, 10), vx: rnd(-9, 9), vy: rnd(-52, -26), life: 0.52, max: 0.52, size: rnd(2.2, 3.8), color: Math.random() < 0.5 ? '#ffe14a' : '#25e6ff', shape: 'spark', rot: rnd(6.28), vr: 0, grav: -24, drag: 1.3 });
+      }
+    }
   }
 
   function updateUnit(u, dt) {
@@ -2293,12 +2407,29 @@
         if (sec !== gg.tickSec) { gg.tickSec = sec; A.countTick(sec <= 1); }
         if (gg.cdBlue <= 0) { endGemgrab('blue'); return; }
       }
-    } else if (gg.blue >= 10) { gg.cdBlue = 15; gg.tickSec = -1; A.countTick(false); }
+    } else if (gg.blue >= 10) { gg.cdBlue = 15; gg.tickSec = -1; gg.hbT = 0; A.countTick(false); }
     // 레드 카운트다운
     if (gg.cdRed >= 0) {
       if (gg.red < 10) gg.cdRed = -1;
-      else { gg.cdRed -= dt; if (gg.cdRed <= 0) { endGemgrab('red'); return; } }
-    } else if (gg.red >= 10) gg.cdRed = 15;
+      else {
+        gg.cdRed -= dt;
+        if (gg.cdBlue < 0) {
+          var secR = Math.ceil(gg.cdRed);
+          if (secR !== gg.tickSecR) { gg.tickSecR = secR; A.countTick(secR <= 1); }
+        }
+        if (gg.cdRed <= 0) { endGemgrab('red'); return; }
+      }
+    } else if (gg.red >= 10) { gg.cdRed = 15; gg.tickSecR = -1; gg.hbT = 0; }
+    // Day 8: 카운트다운 긴박감 — 남은 시간이 짧을수록 빨라지는 하트비트 SFX
+    var cdMin = -1;
+    if (gg.cdBlue >= 0 && gg.cdRed >= 0) cdMin = Math.min(gg.cdBlue, gg.cdRed);
+    else if (gg.cdBlue >= 0) cdMin = gg.cdBlue;
+    else if (gg.cdRed >= 0) cdMin = gg.cdRed;
+    if (cdMin >= 0) {
+      var urg = 1 - clamp(cdMin / 15, 0, 1);
+      gg.hbT = (gg.hbT || 0) - dt;
+      if (gg.hbT <= 0) { gg.hbT = lerp(1.05, 0.40, urg); A.heartbeat(urg); }
+    } else gg.hbT = 0;
     // 시간 종료
     if (gg.timer <= 0) {
       gg.timer = 0;
@@ -2390,6 +2521,8 @@
 
   function showResult(o) {
     S.screen = 'result'; S.result = o; S.paused = false;
+    saveMatchRecords(o);
+    hideCallout();
     document.body.dataset.screen = 'result';
     pauseOverlay.classList.add('hidden');
     var panel = resultOverlay.querySelector('.result-panel');
@@ -2466,7 +2599,7 @@
 
   function updateWorld(dt) {
     S.t += dt; S.matchT += dt;
-    if (S.combo.n && S.t - S.combo.t > 3.0) S.combo.n = 0;
+    if (S.combo.n && S.t - S.combo.t > 5.0) S.combo.n = 0;
     if (S.player) { var wm = screenToWorld(input.mx, input.my); input.worldMx = wm[0]; input.worldMy = wm[1]; }
     for (var i = 0; i < S.units.length; i++) S.units[i].zoneBuff = false;
     for (var j = 0; j < S.units.length; j++) { updateUnit(S.units[j], dt); if (S.screen !== 'game' || S.finish) return; }
@@ -2598,9 +2731,28 @@
       }
     }
     if (u.ultCharge >= 1) {
-      var pa = 0.55 + Math.sin(t * 7) * 0.4;
-      g.strokeStyle = 'rgba(255,225,74,' + pa.toFixed(2) + ')'; g.lineWidth = 3.6;
-      g.beginPath(); g.ellipse(0, 1, 33 + Math.sin(t * 7) * 1.8, 14.5, 0, 0, Math.PI * 2); g.stroke();
+      var ph8 = t * 7;
+      var pa = 0.55 + Math.sin(ph8) * 0.4;
+      if (isPlayer) {
+        // Day 8: 완충 오라 — 골드+시안 이중 펄스 링 + 퍼지는 시안 파동
+        var ug = g.createRadialGradient(0, 1, 6, 0, 1, 58);
+        ug.addColorStop(0, 'rgba(255,225,74,' + (0.30 + 0.14 * Math.sin(ph8)).toFixed(3) + ')');
+        ug.addColorStop(0.55, 'rgba(37,230,255,' + (0.16 + 0.10 * Math.sin(ph8 + 1.2)).toFixed(3) + ')');
+        ug.addColorStop(1, 'rgba(37,230,255,0)');
+        g.fillStyle = ug; g.beginPath(); g.ellipse(0, 1, 58, 25, 0, 0, Math.PI * 2); g.fill();
+        g.strokeStyle = 'rgba(255,225,74,' + (0.62 + 0.38 * Math.sin(ph8)).toFixed(2) + ')'; g.lineWidth = 4.6;
+        g.beginPath(); g.ellipse(0, 1, 34 + Math.sin(ph8) * 2.6, 15 + Math.sin(ph8) * 1.2, 0, 0, Math.PI * 2); g.stroke();
+        var cp8 = (t * 1.85) % 1;
+        g.strokeStyle = 'rgba(37,230,255,' + ((1 - cp8) * 0.85).toFixed(2) + ')'; g.lineWidth = 3.2;
+        var cr8 = 30 + cp8 * 24;
+        g.beginPath(); g.ellipse(0, 1, cr8, cr8 * 0.44, 0, 0, Math.PI * 2); g.stroke();
+        g.save(); g.rotate(t * 1.6);
+        g.strokeStyle = 'rgba(255,246,200,.9)'; g.lineWidth = 2.4; g.setLineDash([7, 9]);
+        g.beginPath(); g.ellipse(0, 0, 40, 17.5, 0, 0, Math.PI * 2); g.stroke(); g.setLineDash([]); g.restore();
+      } else {
+        g.strokeStyle = 'rgba(255,225,74,' + pa.toFixed(2) + ')'; g.lineWidth = 3.6;
+        g.beginPath(); g.ellipse(0, 1, 33 + Math.sin(ph8) * 1.8, 14.5, 0, 0, Math.PI * 2); g.stroke();
+      }
     }
     if (u.overdriveT > 0) {
       g.strokeStyle = 'rgba(255,154,46,.92)'; g.lineWidth = 4; g.setLineDash([9, 7]); g.lineDashOffset = -t * 60;
@@ -2636,8 +2788,51 @@
         var ua = t * 2.2 + us * Math.PI / 2;
         g.beginPath(); g.arc(Math.cos(ua) * 49, Math.sin(ua) * 21.5, 3, 0, Math.PI * 2); g.fill();
       }
+      // Day 8: 골드 링 바깥에 시안 펄스 링 추가
+      g.strokeStyle = 'rgba(37,230,255,' + (0.45 + pu1 * 0.35).toFixed(2) + ')';
+      g.lineWidth = 3.2;
+      g.beginPath(); g.ellipse(0, 0, 54 + Math.sin(t * 7 + 1) * 2.4, 23.6 + Math.sin(t * 7 + 1) * 1.1, 0, 0, Math.PI * 2); g.stroke();
     }
     g.restore();
+  }
+
+  // ---------- Day 8: 부쉬 위협 텔레그래프 ----------
+  // 부쉬에 숨어 보이지 않는 적이 플레이어 근처(148~230px)에 들어오면 발밑에 은은한 그림자와 펄스 링을 띄운다.
+  var BUSH_THREAT_R = 230;
+  function bushThreats() {
+    var pl = S.player, out = [];
+    if (!pl || !pl.alive) return out;
+    for (var i = 0; i < S.units.length; i++) {
+      var u = S.units[i];
+      if (!u.alive || u === pl || !areEnemies(pl, u)) continue;
+      if (!u.inBush || u.exposeT > 0) continue;
+      if (isVisibleTo(pl, u)) continue;
+      var d = dist(pl.x, pl.y, u.x, u.y);
+      if (d <= BUSH_THREAT_R) out.push({ u: u, d: d });
+    }
+    return out;
+  }
+  function drawBushThreats(g, t) {
+    var th = bushThreats(); if (!th.length) return;
+    for (var i = 0; i < th.length; i++) {
+      var u = th[i].u, d = th[i].d;
+      var near = 1 - clamp((d - 144) / (BUSH_THREAT_R - 144), 0, 1);
+      var ph = (t * 1.5 + u.sid * 0.31) % 1;
+      g.save(); g.translate(u.x, u.y + 2);
+      var sg = g.createRadialGradient(0, 0, 3, 0, 0, 34);
+      sg.addColorStop(0, 'rgba(10,14,24,' + (0.30 + near * 0.22).toFixed(2) + ')');
+      sg.addColorStop(1, 'rgba(10,14,24,0)');
+      g.fillStyle = sg; g.beginPath(); g.ellipse(0, 0, 34, 15, 0, 0, Math.PI * 2); g.fill();
+      g.strokeStyle = 'rgba(255,77,92,' + (0.26 + near * 0.30 + 0.12 * Math.sin(t * 6 + u.sid)).toFixed(2) + ')';
+      g.lineWidth = 3.2; g.setLineDash([7, 6]); g.lineDashOffset = -t * 16;
+      g.beginPath(); g.ellipse(0, 0, 27, 12, 0, 0, Math.PI * 2); g.stroke();
+      g.setLineDash([]);
+      g.strokeStyle = 'rgba(255,130,110,' + ((1 - ph) * (0.16 + near * 0.26)).toFixed(2) + ')';
+      g.lineWidth = 2.4;
+      var rr = 22 + ph * 24;
+      g.beginPath(); g.ellipse(0, 0, rr, rr * 0.44, 0, 0, Math.PI * 2); g.stroke();
+      g.restore();
+    }
   }
 
   function drawUnitBars(g, u, t) {
@@ -3367,6 +3562,7 @@
     }
     // 부쉬 (이어 붙은 패치 단위 캐노피 + 플레이어 은신 시 반투명 페이드)
     T.drawBushes(ctx, t, [vx0, vy0, vx1, vy1], S.player, S.units);
+    drawBushThreats(ctx, t);
     // 체력바 · 탄창 · 내 캐릭터 표식 (부쉬 위에 또렷하게)
     for (var ub = 0; ub < S.units.length; ub++) {
       var uu = S.units[ub];
@@ -3406,6 +3602,29 @@
         var lvG = ctx.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.34, w / 2, h / 2, Math.max(w, h) * 0.72);
         lvG.addColorStop(0, 'rgba(255,40,60,0)'); lvG.addColorStop(1, 'rgba(255,40,60,' + lvA.toFixed(3) + ')');
         ctx.fillStyle = lvG; ctx.fillRect(0, 0, w, h);
+      }
+    }
+    // Day 8: 젬 카운트다운 긴박감 — 남은 시간이 짧을수록 강해지는 가장자리 비네트
+    if (S.screen === 'game' && S.mode === 'gemgrab' && S.gg && !S.finish) {
+      var ggv = S.gg, sidev = null, tvv = 0;
+      if (ggv.cdBlue >= 0 && ggv.cdRed >= 0) { if (ggv.cdBlue <= ggv.cdRed) { sidev = 'blue'; tvv = ggv.cdBlue; } else { sidev = 'red'; tvv = ggv.cdRed; } }
+      else if (ggv.cdBlue >= 0) { sidev = 'blue'; tvv = ggv.cdBlue; }
+      else if (ggv.cdRed >= 0) { sidev = 'red'; tvv = ggv.cdRed; }
+      if (sidev) {
+        var urgv = 1 - clamp(tvv / 15, 0, 1);
+        var beatv = 0.5 + 0.5 * Math.sin(t * (6 + urgv * 10));
+        var vav = (0.10 + 0.30 * urgv) * (0.62 + 0.38 * beatv);
+        var vc0 = sidev === 'blue' ? '37,230,255' : '255,70,90';
+        var vc1 = sidev === 'blue' ? '255,225,74' : '255,120,60';
+        var vrv = Math.max(w, h) * 0.74, vri = Math.min(w, h) * (0.40 - urgv * 0.08);
+        var vg2 = ctx.createRadialGradient(w / 2, h / 2, vri, w / 2, h / 2, vrv);
+        vg2.addColorStop(0, 'rgba(' + vc0 + ',0)');
+        vg2.addColorStop(0.55, 'rgba(' + vc0 + ',' + (vav * 0.32).toFixed(3) + ')');
+        vg2.addColorStop(1, 'rgba(' + (urgv > 0.66 ? vc1 : vc0) + ',' + vav.toFixed(3) + ')');
+        ctx.fillStyle = vg2; ctx.fillRect(0, 0, w, h);
+        ctx.strokeStyle = 'rgba(' + vc1 + ',' + ((0.22 + 0.55 * urgv) * (0.55 + 0.45 * beatv)).toFixed(3) + ')';
+        ctx.lineWidth = 3 + urgv * 5;
+        ctx.strokeRect(1.5, 1.5, w - 3, h - 3);
       }
     }
     // 쇼다운 가스 안에 있을 때 화면 보라 비네트
@@ -3557,7 +3776,10 @@
           u.invulnT = 0; return applyDamage(u, amt, src || null, {});
         }
         return 0;
-      }
+      },
+      records: function (id) { return heroRec(id || S.heroId); },
+      threats: function () { return bushThreats().map(function (o) { return { sid: o.u.sid, d: Math.round(o.d) }; }); },
+      callout: function () { return { shown: !!(calloutEl && calloutEl.classList.contains('show')), main: coMainEl ? coMainEl.textContent : '', sub: coSubEl ? coSubEl.textContent : '', cls: calloutEl ? calloutEl.className : '' }; }
     }
   };
 

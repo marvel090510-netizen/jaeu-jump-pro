@@ -1,6 +1,6 @@
 /* 파크 브롤 ⚡ — audio.js
  * WebAudio 합성 BGM + 캐릭터별 차별화 SFX. 외부 오디오 파일 0개.
- * 기본 muted = false. 영구 음소거를 localStorage에 저장하지 않는다.
+ * 기본 muted = false. Day 8부터 음소거 설정은 game.js가 개별 키 pb_muted에 저장한다.
  */
 (function () {
   'use strict';
@@ -267,6 +267,43 @@
   A.spawnGem = function () { var t = A.ctx ? A.ctx.currentTime : 0; tone('sine', 1320, 1760, 0.08, 0.08, t); tone('triangle', 1980, 1980, 0.06, 0.05, t + 0.05); };
   A.gas = function () { tone('sawtooth', 70, 55, 0.4, 0.12); };
   A.charge = function (p) { tone('sine', 500 + p * 500, 520 + p * 560, 0.04, 0.05); };
+
+  // ---------- Day 8: 킬스트릭 · 팀 전멸 · 카운트다운 하트비트 ----------
+  // n연속 처치(2 더블 → 3 트리플 → 4+ 핫)마다 음이 하나씩 늘고 높아지는 상승 아르페지오
+  A.killstreak = function (n) {
+    var t = A.ctx ? A.ctx.currentTime : 0;
+    var steps = Math.max(2, Math.min(6, n || 2));
+    var roots = { 2: 72, 3: 74, 4: 76, 5: 79, 6: 84 };
+    var base = roots[steps] || 76;
+    var scale = [0, 4, 7, 12, 16, 19];
+    for (var i = 0; i < steps; i++) {
+      var m = base + scale[i];
+      tone('square', midi(m), midi(m), 0.11, 0.13 + steps * 0.012, t + i * 0.055);
+      tone('triangle', midi(m + 12), midi(m + 12), 0.13, 0.085, t + i * 0.055);
+    }
+    noiseBurst(0.12, 0.1 + steps * 0.02, 'highpass', 2400 + steps * 300, 1200, 1.1, t + steps * 0.05);
+    if (steps >= 3) tone('sine', 132 - steps * 6, 46, 0.26, 0.22 + steps * 0.02, t);
+  };
+  // 팀 전멸! 전용 대형 팡파르 + 저음 임팩트
+  A.teamwipe = function () {
+    var t = A.ctx ? A.ctx.currentTime : 0;
+    var seq = [60, 64, 67, 72, 76, 79, 84, 88];
+    seq.forEach(function (m, i) {
+      tone('square', midi(m), midi(m), 0.15, 0.13, t + i * 0.05);
+      tone('triangle', midi(m + 12), midi(m + 12), 0.18, 0.09, t + i * 0.05);
+    });
+    tone('sine', 112, 42, 0.5, 0.4, t + 0.12);
+    noiseBurst(0.34, 0.26, 'bandpass', 500, 3400, 1.3, t + 0.36);
+    [72, 76, 79, 84, 88].forEach(function (m) { tone('square', midi(m), midi(m), 0.55, 0.075, t + 0.46); });
+  };
+  // 카운트다운 긴박감 하트비트 (urgency 0→1: 점점 높고 크게)
+  A.heartbeat = function (urgency) {
+    var t = A.ctx ? A.ctx.currentTime : 0;
+    var u = Math.max(0, Math.min(1, urgency || 0));
+    var f = 76 + u * 24, v = 0.13 + u * 0.15;
+    tone('sine', f, f * 0.58, 0.1, v, t);
+    tone('sine', f * 0.84, f * 0.5, 0.12, v * 0.82, t + 0.125);
+  };
 
   window.PB = window.PB || {};
   window.PB.Audio = A;

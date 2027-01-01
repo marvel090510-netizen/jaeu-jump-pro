@@ -25,7 +25,10 @@
   // ---------- DOM ----------
   var canvas = $('gl');
   var titleEl = $('title'), hudEl = $('hud'), resultEl = $('result');
-  var hpLayer = $('hpLayer'), dmgLayer = $('dmgLayer'), crownEl = $('crownEl');
+  var hpLayer = $('hpLayer'), dmgLayer = $('dmgPop'), crownEl = $('crownEl');
+  var threatPtr = $('threatPtr'), tpArrow = threatPtr.querySelector('.tpArrow'), tpName = threatPtr.querySelector('.tpName'), tpGems = threatPtr.querySelector('.tpGems');
+  var multiKillEl = $('multiKill'), mkTxt = $('mkTxt'), mkSub = $('mkSub');
+  var rMvp = $('rMvp'), rRec = $('rRec');
   var lowHpVig = $('lowHpVig'), hitEdge = $('hitEdge');
   var dirArcEls = document.querySelectorAll('.dirArc');
   var hfName = $('hfName'), hfRole = $('hfRole'), hfHp = $('hfHp'), hfPow = $('hfPow'), hfSpd = $('hfSpd'), hfRng = $('hfRng');
@@ -36,6 +39,30 @@
   var bannerEl = $('banner'), killToast = $('killToast'), respawnTip = $('respawnTip');
   var soundBtn = $('soundBtn'), exitBtn = $('exitBtn');
   var rTitle = $('rTitle'), rSub = $('rSub'), stKills = $('stKills'), stDmg = $('stDmg'), stGems = $('stGems'), stTime = $('stTime');
+
+  // ---------- 영웅별 통산 기록 (localStorage, 경기 종료 때만 저장) ----------
+  var REC_W = 'pb3d_wins_', REC_K = 'pb3d_best_kills_';
+  function readRec(id) {
+    var w = 0, k = 0;
+    try { w = parseInt(localStorage.getItem(REC_W + id), 10); k = parseInt(localStorage.getItem(REC_K + id), 10); } catch (e) {}
+    if (!(w > 0)) w = 0;
+    if (!(k > 0)) k = 0;
+    return { wins: w, best: k };
+  }
+  function recBadgesHTML(id) {
+    var r = readRec(id), h = '';
+    if (r.wins > 0) h += '<i class="rw" title="승리 ' + r.wins + '">🏆' + r.wins + '</i>';
+    if (r.best > 0) h += '<i class="rk" title="최고 처치 ' + r.best + '">💥' + r.best + '</i>';
+    return h;
+  }
+  function commitRecords() {
+    var rid = G.selectedHero, rec = readRec(rid), win = G.winner === 'blue';
+    var newBest = G.stats.kills > rec.best;
+    if (win) { rec.wins += 1; try { localStorage.setItem(REC_W + rid, String(rec.wins)); } catch (e) {} }
+    if (newBest) { rec.best = G.stats.kills; try { localStorage.setItem(REC_K + rid, String(rec.best)); } catch (e) {} }
+    G.lastRec = { hero: rid, win: win, newBest: newBest, wins: rec.wins, best: rec.best };
+    return G.lastRec;
+  }
 
   // ---------- 게임 상태 ----------
   var G = {
@@ -49,8 +76,11 @@
     shake: 0, hitstop: 0, zoomPunch: 0, paused: false, winner: null, endT: 0, resultShown: false,
     pending: [], gemTimer: 0, stats: { kills: 0, dmg: 0, gems: 0 },
     fps: 0, _fpsAcc: 0, _fpsN: 0, _fpsT: 0, _fpsT0: 0, uid: 1, mineFx: null,
-    dirHits: [], lowHpK: 0, _lowHpOn: false, hitEdgeK: 0, fireKick: 0, resScale: 1, _perfT: 0
+    dirHits: [], lowHpK: 0, _lowHpOn: false, hitEdgeK: 0, fireKick: 0, resScale: 1, _perfT: 0,
+    streakN: 0, streakT: 99, lastCallout: '', lastRec: null, hitConfirms: 0, killConfirms: 0, shocks: 0
   };
+  // 오프스크린 위협 포인터 상태 (매 프레임 DOM 쓰기 최소화용 캐시)
+  var TP = { on: false, key: '', x: -999, y: -999, ang: -999, idx: -1, kind: '', gems: 0, dist: 0, name: '', hw: 44, hh: 34 };
 
   // ---------- 히어로 능력치 ----------
   var HERO = {
@@ -554,7 +584,7 @@
       gm.visible = false; blob.visible = false; scene.add(gm); scene.add(blob);
       G.gemPool.push({ mesh: gm, blob: blob, on: false });
     }
-    // 데미지 숫자 DOM 풀
+    // 데미지 숫자 DOM 풀 (#dmgPop · 상한 30개 고정 풀 → 프레임 중 생성/GC 0)
     for (var di = 0; di < 30; di++) {
       var el = document.createElement('div'); el.className = 'dmg'; dmgLayer.appendChild(el);
       G.dmgPool.push({ el: el, on: false, kind: '', val: 0 });
@@ -1056,7 +1086,7 @@
       uid: G.uid++, heroId: heroId, def: def, team: team, slot: slot, isHuman: !!isHuman,
       maxHp: def.maxHp, hp: def.maxHp, x: 0, z: 0, kx: 0, kz: 0, pcMoveX: 0, pcMoveZ: 0,
       ang: team === 'blue' ? Math.PI / 2 : -Math.PI / 2, aimAng: 0,
-      alive: true, respawnT: 0, invulnT: 0, gems: 0, ult: 0, ammo: def.ammoMax, reloadT: 0, fireCd: 0,
+      alive: true, respawnT: 0, invulnT: 0, gems: 0, ult: 0, ammo: def.ammoMax, reloadT: 0, fireCd: 0, kills: 0, dmgDealt: 0,
       atkT: -1, atkDur: def.atkDur, ultAnimT: -1, ultAnimDur: 0.9, stunT: 0, stealthT: 0, stealthBonus: 0,
       overdriveT: 0, inZoneT: 0, hopY: 0, hopV: 0, popT: 0, dashFxT: 0,
       flashT: 0, lastAttackT: -99, lastHurtT: -99, dash: null, railCharge: null, phase: Math.random() * 6,
@@ -1075,14 +1105,16 @@
       var uMat3 = new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, depthWrite: false });
       var ur1 = new T.Mesh(new T.TorusGeometry(0.92, 0.055, 6, 30), uMat1); ur1.rotation.x = Math.PI / 2; ur1.position.y = 0.085;
       var ur0 = new T.Mesh(new T.TorusGeometry(0.92, 0.022, 5, 30), uMat3); ur0.rotation.x = Math.PI / 2; ur0.position.y = 0.088;
+      var uMat4 = new T.MeshBasicMaterial({ map: glowTex, color: 0xffc93a, transparent: true, opacity: 0.4, depthWrite: false, blending: T.AdditiveBlending });
+      var uGlow = new T.Mesh(new T.PlaneGeometry(3.1, 3.1), uMat4); uGlow.rotation.x = -Math.PI / 2; uGlow.position.y = 0.062;
       var uspin = new T.Group(); uspin.position.y = 0.09;
       var uArcGeo = new T.TorusGeometry(1.14, 0.042, 5, 16, Math.PI * 0.5);
       for (var ua = 0; ua < 2; ua++) {
         var uwrap = new T.Group(); uwrap.rotation.y = ua * Math.PI;
         var uarc = new T.Mesh(uArcGeo, uMat2); uarc.rotation.x = Math.PI / 2; uwrap.add(uarc); uspin.add(uwrap);
       }
-      ug.add(ur1); ug.add(ur0); ug.add(uspin); ug.visible = false; f.root.add(ug);
-      f.ultRing = { g: ug, r1: ur1, r0: ur0, spin: uspin, m1: uMat1, m2: uMat2, m3: uMat3 };
+      ug.add(uGlow); ug.add(ur1); ug.add(ur0); ug.add(uspin); ug.visible = false; f.root.add(ug);
+      f.ultRing = { g: ug, r1: ur1, r0: ur0, spin: uspin, glow: uGlow, m1: uMat1, m2: uMat2, m3: uMat3, m4: uMat4 };
     }
     f.rig = window.HeroModelFactory.build(heroId);
     f.root.add(f.rig.group);
@@ -1211,6 +1243,98 @@
   }
   function bannerReset() { bannerEl.classList.remove('show'); if (bannerTimer) clearTimeout(bannerTimer); }
 
+  // ---------- 멀티킬 / MVP 페이스 콜아웃 ----------
+  var mkTimer = null;
+  function showCallout(txt, sub, cls) {
+    mkTxt.textContent = txt; mkSub.textContent = sub || '';
+    multiKillEl.className = cls === 'mvp' ? 'mvp' : '';
+    void multiKillEl.offsetWidth; // 애니메이션 재시작
+    multiKillEl.classList.add('show');
+    G.lastCallout = txt;
+    if (mkTimer) clearTimeout(mkTimer);
+    mkTimer = setTimeout(function () { multiKillEl.classList.remove('show'); }, 1520);
+  }
+  function calloutReset() {
+    if (mkTimer) clearTimeout(mkTimer);
+    multiKillEl.classList.remove('show'); multiKillEl.className = '';
+    mkTxt.textContent = ''; mkSub.textContent = '';
+  }
+
+  // ---------- 임팩트/머즐 방사형 쇼크웨이브 (링 + 스파크 버스트) ----------
+  function spawnShock(x, z, big, color) {
+    var col = color === undefined ? (big ? 0xffe14a : 0xfff3b0) : color;
+    spawnRing(x, z, { r0: 0.16, r1: big ? 2.5 : 1.65, dur: big ? 0.3 : 0.2, color: col, op: 0.95, y: 1.02 });
+    var n = big ? 10 : 6;
+    for (var i = 0; i < n; i++) {
+      var a = (i / n) * Math.PI * 2 + rand(-0.16, 0.16), sp = (big ? 6.4 : 4.4) * rand(0.82, 1.15);
+      emit(x, 1.05, z, { color: col, spd: 0, up: 0.5, g: 1.5, size: big ? 0.14 : 0.1, life: big ? 0.26 : 0.2, vx: Math.cos(a) * sp, vz: Math.sin(a) * sp });
+    }
+    G.shocks++;
+  }
+  function spawnMuzzleShock(x, z, color) {
+    spawnRing(x, z, { r0: 0.1, r1: 0.66, dur: 0.13, color: color === undefined ? 0xfff0b0 : color, op: 0.7, y: 1.02 });
+    G.shocks++;
+  }
+
+  // ---------- 오프스크린 젬 캐리어 / 위협 포인터 ----------
+  function threatPadRect() {
+    var portrait = W / Math.max(1, H) < 0.9;
+    if (G.isTouch) {
+      if (portrait) return { l: 30, r: 30, t: 128, b: 196 };
+      return { l: 30, r: 30, t: 62, b: 140 };
+    }
+    return { l: 40, r: 40, t: 90, b: 70 };
+  }
+  function hideThreatPtr() {
+    if (TP.on) { threatPtr.style.display = 'none'; TP.on = false; }
+    TP.idx = -1; TP.key = '';
+  }
+  function updateThreatPtr() {
+    if (G.state !== 'playing' || G.frozen || !G.player) { hideThreatPtr(); return; }
+    var p = G.player;
+    // 1순위: 젬을 가장 많이 든 적(캐리어) / 없으면 가장 가까운 적
+    var carrier = null, cd = 1e9, near = null, nd = 1e9, ni = -1;
+    for (var i = 0; i < G.fighters.length; i++) {
+      var e = G.fighters[i]; if (e.team === p.team || !e.alive) continue;
+      var d = dist2(e.x, e.z, p.x, p.z);
+      if (e.gems > 0) { if (!carrier || e.gems > carrier.gems || (e.gems === carrier.gems && d < cd)) { carrier = e; cd = d; } }
+      if (d < nd) { nd = d; near = e; ni = i; }
+    }
+    var tgt = carrier || near;
+    if (!tgt) { hideThreatPtr(); return; }
+    var kind = carrier ? 'gem' : 'threat';
+    var ti = carrier ? G.fighters.indexOf(tgt) : ni;
+    projectXYZ(tgt.x, 1.05, tgt.z, _pOut);
+    // 화면 안(가장자리 14px 포함)이면 포인터 숨김
+    if (_pOut.vis && _pOut.x >= 14 && _pOut.x <= W - 14 && _pOut.y >= 14 && _pOut.y <= H - 14) { hideThreatPtr(); return; }
+    var cx = W * 0.5, cy = H * 0.5, vx, vy;
+    if (_pOut.vis) { vx = _pOut.x - cx; vy = _pOut.y - cy; }
+    else { vx = tgt.x - p.x; vy = tgt.z - p.z; } // 카메라 뒤쪽이면 월드 방향으로 대체
+    var vl = Math.sqrt(vx * vx + vy * vy) || 1; vx /= vl; vy /= vl;
+    var pad = threatPadRect();
+    var minX = pad.l, maxX = Math.max(minX + 20, W - pad.r), minY = pad.t, maxY = Math.max(minY + 20, H - pad.b);
+    var ccx = (minX + maxX) * 0.5, ccy = (minY + maxY) * 0.5, hx = (maxX - minX) * 0.5, hy = (maxY - minY) * 0.5;
+    var tx = Math.abs(vx) > 1e-4 ? hx / Math.abs(vx) : 1e9;
+    var ty = Math.abs(vy) > 1e-4 ? hy / Math.abs(vy) : 1e9;
+    var tt = Math.min(tx, ty);
+    var px = clamp(ccx + vx * tt, 22, W - 22), py = clamp(ccy + vy * tt, 22, H - 22);
+    var ang = Math.atan2(vx, -vy) * 180 / Math.PI;
+    var dist = Math.round(carrier ? cd : nd);
+    var key = kind + '|' + tgt.uid + '|' + tgt.gems + '|' + dist;
+    if (!TP.on) { threatPtr.style.display = 'flex'; TP.on = true; }
+    if (key !== TP.key) {
+      TP.key = key; TP.kind = kind; TP.gems = tgt.gems; TP.name = META[tgt.heroId].name; TP.idx = ti; TP.dist = dist;
+      threatPtr.classList.toggle('gem', kind === 'gem');
+      tpName.textContent = TP.name;
+      tpGems.textContent = (kind === 'gem' ? '◆' + tgt.gems + ' ' : '') + dist + 'm';
+      // 라벨까지 포함한 실크기를 내용이 바뀔 때만 측정해 화면 밖으로 잘리지 않게 클램프
+      TP.hw = threatPtr.offsetWidth * 0.5 + 3; TP.hh = threatPtr.offsetHeight * 0.5 + 3;
+    }
+    px = clamp(px, TP.hw, W - TP.hw); py = clamp(py, TP.hh, H - TP.hh);
+    if (Math.abs(px - TP.x) > 0.2 || Math.abs(py - TP.y) > 0.2) { TP.x = px; TP.y = py; threatPtr.style.transform = 'translate(' + px.toFixed(1) + 'px,' + py.toFixed(1) + 'px) translate(-50%,-50%)'; }
+    if (Math.abs(ang - TP.ang) > 0.6) { TP.ang = ang; tpArrow.style.transform = 'rotate(' + ang.toFixed(1) + 'deg)'; }
+  }
+
   // ---------- 데미지 숫자 ----------
   // ---------- 피격 방향 아크 · 저체력 비네트 (전투 가독성) ----------
   function spawnDirArc(dx, dz, amount) {
@@ -1263,14 +1387,19 @@
     }
   }
 
-  function spawnDmgText(x, y, z, amount, kind) {
-    var slot = null;
-    for (var i = 0; i < G.dmgPool.length; i++) { if (!G.dmgPool[i].on) { slot = G.dmgPool[i]; break; } }
-    if (!slot) slot = G.dmgPool[(Math.random() * G.dmgPool.length) | 0];
-    slot.on = true; slot.t = 0; slot.max = kind === 'big' ? 0.9 : 0.74; slot.x = x + rand(-0.22, 0.22); slot.z = z + rand(-0.12, 0.12); slot.y = y;
+  function spawnDmgText(x, y, z, amount, kind, txt) {
+    var slot = null, oldest = null, oldestK = -1;
+    for (var i = 0; i < G.dmgPool.length; i++) {
+      var d0 = G.dmgPool[i];
+      if (!d0.on) { slot = d0; break; }
+      var dk = d0.t / d0.max;
+      if (dk > oldestK) { oldestK = dk; oldest = d0; }
+    }
+    if (!slot) slot = oldest || G.dmgPool[0]; // 상한 도달 시 가장 오래된 팝업 재사용 (새 DOM 생성 0)
+    slot.on = true; slot.t = 0; slot.max = kind === 'big' ? 0.92 : (kind === 'gem' ? 0.62 : 0.74); slot.x = x + rand(-0.22, 0.22); slot.z = z + rand(-0.12, 0.12); slot.y = y;
     slot.drift = rand(-0.4, 0.4); slot.kind = kind; slot.amount = amount; slot.rot = kind === 'big' ? rand(-9, 9) : rand(-4, 4);
     slot.el.className = 'dmg ' + kind;
-    slot.el.textContent = (kind === 'taken' ? '-' : (kind === 'heal' ? '+' : '')) + amount;
+    slot.el.textContent = txt !== undefined ? txt : ((kind === 'taken' ? '-' : (kind === 'heal' || kind === 'gem' ? '+' : '')) + amount);
     slot.el.style.display = 'block';
   }
   function updateDmgTexts(dt) {
@@ -1347,9 +1476,15 @@
       }
     }
     if (target.isHuman) { AU.sfx('hit'); addShake(Math.min(0.36, 0.07 + amount * 0.0007)); }
-    if (source) addUlt(source, amount * (source.isHuman ? 0.05 : 0.036));
+    if (source) { source.dmgDealt = (source.dmgDealt || 0) + amount; addUlt(source, amount * (source.isHuman ? 0.05 : 0.036)); }
     addUlt(target, amount * 0.014);
     if (source && source.isHuman) G.stats.dmg += amount;
+    // 히트 컨펌: 플레이어 공격이 적중하면 청량한 핑 + 방사형 임팩트 쇼크웨이브
+    if (source && source.isHuman && target.team !== source.team) {
+      G.hitConfirms++;
+      AU.sfx(o.big ? 'hitmark_big' : 'hitmark');
+      spawnShock(target.x, target.z, !!o.big);
+    }
     if (target.hp <= 0) killFighter(target, source);
   }
 
@@ -1368,8 +1503,35 @@
     AU.sfx('death');
     addShake(t.isHuman ? 0.35 : 0.1);
     if (source) {
+      if (source !== t) source.kills = (source.kills || 0) + 1;
       addUlt(source, 12);
-      if (source.isHuman) { G.stats.kills++; showToast('💥 ' + META[t.heroId].name + ' 처치!'); }
+      if (source.isHuman) {
+        G.stats.kills++;
+        G.killConfirms++;
+        AU.sfx('kill_confirm'); // 선명한 처치 컨펌 핑
+        spawnShock(t.x, t.z, true, 0xffe14a);
+        // 연속 처치(5초 윈도우) → 더블/트리플/쿼드/펜타 킬, 아니면 선두일 때 MVP 페이스
+        G.streakN = G.streakT <= 5.0 ? G.streakN + 1 : 1;
+        G.streakT = 0;
+        var mk = '', mks = '', mkc = '';
+        if (G.streakN >= 5) mk = '펜타 킬!';
+        else if (G.streakN === 4) mk = '쿼드 킬!';
+        else if (G.streakN === 3) mk = '트리플 킬!';
+        else if (G.streakN === 2) mk = '더블 킬!';
+        if (mk) {
+          mks = G.stats.kills + '킬 · ' + G.streakN + '연속 처치';
+          AU.sfx('multi_kill');
+        } else {
+          var top = true;
+          for (var ki = 0; ki < G.fighters.length; ki++) {
+            var kf = G.fighters[ki];
+            if (kf !== source && (kf.kills || 0) >= G.stats.kills) { top = false; break; }
+          }
+          if (G.stats.kills >= 3 && top) { mk = 'MVP 페이스!'; mks = '처치 1위 · ' + G.stats.kills + '킬'; mkc = 'mvp'; AU.sfx('multi_kill'); }
+        }
+        if (mk) showCallout(mk, mks, mkc);
+        showToast('💥 ' + META[t.heroId].name + ' 처치!');
+      }
     }
     if (t.isHuman) showToast('☠ ' + (source ? META[source.heroId].name + '에게 당했다…' : '쓰러졌다…'));
   }
@@ -1432,13 +1594,14 @@
       for (var kk = -1; kk <= 1; kk++) spawnShot(f, ang + kk * 0.22, { kind: 'ember', spd: 13.5, range: def.range * (kk === 0 ? 1 : 0.9), dmg: def.dmg, size: 0.15, hitR: 0.24 });
       spawnFlash(mx, 0.95, mz, 0xff9a2e, 1.8, 0.1, 0.95);
     }
-    // 발사 반동: 미세 카메라 킥 + 줌 펀치 (영웅별 무게감)
+    // 발사 반동: 미세 카메라 킥 + 줌 펀치 (영웅별 무게감) + 머즐 쇼크웨이브
     if (f.isHuman) {
       var rk = f.heroId === 'brick' ? 0.17 : f.heroId === 'morta' ? 0.15 : f.heroId === 'veil' ? 0.21 : f.heroId === 'nox' ? 0.05 : f.heroId === 'miso' ? 0.08 : f.heroId === 'volt' ? 0.10 : f.heroId === 'imp' ? 0.07 : 0.035;
       CAM.kx -= dx * rk; CAM.kz -= dz * rk;
       G.zoomPunch = Math.min(1, G.zoomPunch + rk * 0.85);
       addShake(rk * 0.32);
       G.fireKick = Math.min(1, G.fireKick + rk * 2.2);
+      spawnMuzzleShock(mx, mz, f.heroId === 'imp' ? 0xffb060 : (f.heroId === 'miso' ? 0xffe27a : (f.heroId === 'volt' ? 0xffe14a : 0xfff0b0)));
     }
     return true;
   }
@@ -1802,6 +1965,7 @@
     if (f.isHuman) {
       G.zoomPunch = Math.min(1, G.zoomPunch + 0.12);
       if (f.hbGems) { f.hbGems.classList.remove('pop'); void f.hbGems.offsetWidth; f.hbGems.classList.add('pop'); }
+      spawnDmgText(f.x, ((f.rig && f.rig.topY) || 2.22) + 0.3, f.z, 0, 'gem', '+1◆');
     }
   }
   function teamGems(team) { var s = 0; for (var i = 0; i < G.fighters.length; i++) { var f = G.fighters[i]; if (f.team === team) s += f.gems; } return s; }
@@ -2136,6 +2300,10 @@
         ur.m1.opacity = 0.8 + 0.18 * up;
         ur.m2.opacity = 0.6 + 0.38 * up;
         ur.m3.opacity = 0.55 + 0.4 * up;
+        // 금빛 발밑 글로우 펄스(완충 순간 더 밝고 넓게)
+        ur.m4.opacity = 0.24 + 0.34 * up;
+        var gsc = 0.9 + 0.18 * up;
+        ur.glow.scale.set(gsc, gsc, 1);
       } else if (ur.g.visible) ur.g.visible = false;
     }
     var speedWorld = f.dash ? 6.5 : moving * f.def.speed * (f.stealthT > 0 ? 1.65 : 1) * (f.overdriveT > 0 ? 1.42 : 1) * (f.inZoneT > 0 ? 1.16 : 1);
@@ -2274,10 +2442,12 @@
   function endMatch(winner) {
     if (G.state === 'over') return;
     G.state = 'over'; G.winner = winner; G.endT = 1.0; G.resultShown = false;
+    commitRecords(); // 통산 기록은 경기 종료 시점에만 저장 (로드 시 저장·쓰기 금지)
     showBanner(winner === 'blue' ? '승리! 🏆' : '패배…', 1.1);
     AU.sfx(winner === 'blue' ? 'win' : 'lose');
     addShake(0.3);
     input.down = false;
+    hideThreatPtr();
   }
   function showResult() {
     G.resultShown = true;
@@ -2290,6 +2460,24 @@
     stDmg.textContent = G.stats.dmg.toLocaleString('ko-KR');
     stGems.textContent = G.stats.gems;
     stTime.textContent = fmtTime(G.matchT);
+    // 매치 MVP (처치·피해·젬·승리 보너스 점수)
+    var mvp = null, mvpScore = -1e9;
+    for (var i = 0; i < G.fighters.length; i++) {
+      var f = G.fighters[i];
+      var sc = (f.kills || 0) * 100 + (f.dmgDealt || 0) * 0.05 + f.gems * 20 + (f.team === G.winner ? 60 : 0);
+      if (sc > mvpScore) { mvpScore = sc; mvp = f; }
+    }
+    if (mvp) {
+      var mm = META[mvp.heroId];
+      rMvp.innerHTML = '<b>🏆 MVP</b><span>' + mm.emoji + ' ' + mm.name + '</span>' + (mvp.isHuman ? '<em>나</em>' : '');
+      rMvp.className = 'rMvp' + (mvp.isHuman ? ' me' : '');
+      G.mvpIdx = G.fighters.indexOf(mvp);
+    }
+    // 영웅별 통산 기록 (endMatch에서 저장한 결과 표시)
+    var lr = G.lastRec;
+    if (lr) {
+      rRec.innerHTML = META[lr.hero].name + ' 통산 ' + lr.wins + '승 · 최다 ' + lr.best + '킬' + (lr.newBest ? '<em>신기록!</em>' : '');
+    } else rRec.textContent = '';
     resultEl.classList.add('show');
   }
 
@@ -2335,6 +2523,9 @@
     crownEl.style.display = 'none';
     respawnTip.style.display = 'none';
     killToast.classList.remove('show');
+    hideThreatPtr(); TP.x = -999; TP.y = -999; TP.ang = -999; TP.idx = -1; TP.kind = ''; TP.gems = 0; TP.name = ''; TP.dist = 0;
+    if (threatPtr) { threatPtr.classList.remove('gem'); threatPtr.style.transform = 'translate(-999px,-999px)'; }
+    calloutReset();
   }
 
   function startMatch(heroId) {
@@ -2345,6 +2536,7 @@
     hudEl.classList.add('show'); document.body.classList.add('playing');
     G.state = 'playing'; G.frozen = true; G.frozenT = 1.7; G.matchT = 0; G.cd = { blue: null, red: null }; G.lastTick = -1;
     G.shake = 0; G.winner = null; G.resultShown = false; G.stats = { kills: 0, dmg: 0, gems: 0 }; G.gemTimer = 0.6; G.pending = [];
+    G.streakN = 0; G.streakT = 99; G.lastCallout = ''; G.lastRec = null; G.hitConfirms = 0; G.killConfirms = 0; G.shocks = 0; G.mvpIdx = -1;
     G.hitstop = 0; G.zoomPunch = 0; G.camDyn = 1; CAM.kx = 0; CAM.kz = 0; CAM.vx = 0; CAM.vz = 0;
     CAM.fx = -10.4; CAM.fz = 0;
     var n = ORDER.length;
@@ -2398,6 +2590,8 @@
     if (G.state === 'over') { G.endT -= dt; if (G.endT <= 0 && !G.resultShown) showResult(); }
     updateHud(dt);
     updateHitFx(dt);
+    if (G.streakT < 90) G.streakT += dt;
+    updateThreatPtr();
     G.shake *= Math.exp(-dt * 8);
   }
 
@@ -2570,7 +2764,8 @@
           '<div class="hcHead"><b>' + m.name + '</b><span>' + m.role + '</span></div>' +
           '<div class="hcTag">' + m.tag + '</div>' +
           '<div class="hcSkill"><i>공격</i><span>' + m.atk + '</span></div>' +
-          '<div class="hcSkill u"><i>궁극</i><span>' + m.ult + '</span></div>';
+          '<div class="hcSkill u"><i>궁극</i><span>' + m.ult + '</span></div>' +
+          '<div class="hcRec">' + recBadgesHTML(id) + '</div>';
         el.addEventListener('pointerdown', function (e) { e.preventDefault(); AU.unlock(); selectHero(id); AU.sfx('ui'); });
         wrap.appendChild(el);
       })(ORDER[i]);
@@ -2809,6 +3004,12 @@
         blueGems: teamGems('blue'), redGems: teamGems('red'), cd: G.cd, matchT: G.matchT, hitstop: G.hitstop, zoomPunch: G.zoomPunch, camDyn: G.camDyn,
         lowHp: +G.lowHpK.toFixed(3), edge: +G.hitEdgeK.toFixed(3), dirArcs: G.dirHits.filter(function (d) { return d.on; }).length,
         ultRing: !!(G.player && G.player.ultRing && G.player.ultRing.g.visible),
+        ultRingGlow: !!(G.player && G.player.ultRing && G.player.ultRing.m4 && G.player.ultRing.m4.opacity > 0.05 && G.player.ultRing.g.visible),
+        dmgPool: G.dmgPool.length, dmgTexts: G.dmgPool.filter(function (s) { return s.on; }).length,
+        threatOn: TP.on, threatKind: TP.kind, threatIdx: TP.idx,
+        callout: mkTxt.textContent, calloutOn: multiKillEl.classList.contains('show'), calloutSub: mkSub.textContent,
+        streakN: G.streakN, hitConfirms: G.hitConfirms, killConfirms: G.killConfirms, shocks: G.shocks,
+        lastRec: G.lastRec, mvpIdx: G.mvpIdx === undefined ? -1 : G.mvpIdx,
         cam: { fx: +CAM.fx.toFixed(3), fz: +CAM.fz.toFixed(3), vx: +CAM.vx.toFixed(3), vz: +CAM.vz.toFixed(3) },
         resScale: G.resScale, fireKick: +(G.fireKick || 0).toFixed(3), fireKickX: +CAM.kx.toFixed(3), fireKickZ: +CAM.kz.toFixed(3),
         shots: G.shots.filter(function (s) { return s.on; }).length,
@@ -2817,8 +3018,7 @@
         dolls: G.dolls.filter(function (s) { return s.on; }).length,
         zones: G.zones.filter(function (s) { return s.on; }).length,
         flashes: G.flashes.filter(function (s) { return s.on; }).length,
-        dmgTexts: G.dmgPool.filter(function (s) { return s.on; }).length,
-        fighters: G.fighters.map(function (f) { return { hero: f.heroId, team: f.team, human: f.isHuman, alive: f.alive, hp: Math.round(f.hp), maxHp: f.maxHp, x: +f.x.toFixed(2), z: +f.z.toFixed(2), gems: f.gems, ult: Math.round(f.ult), ammo: f.ammo, overdrive: +f.overdriveT.toFixed(2) }; }), gemsOnField: countFieldGems() };
+        fighters: G.fighters.map(function (f) { return { hero: f.heroId, team: f.team, human: f.isHuman, alive: f.alive, hp: Math.round(f.hp), maxHp: f.maxHp, x: +f.x.toFixed(2), z: +f.z.toFixed(2), gems: f.gems, ult: Math.round(f.ult), ammo: f.ammo, overdrive: +f.overdriveT.toFixed(2), kills: f.kills || 0, dmgDealt: Math.round(f.dmgDealt || 0) }; }), gemsOnField: countFieldGems() };
     },
     tp: function (x, z) { if (G.player) { G.player.x = x; G.player.z = z; } },
     setUlt: function (v) { if (G.player) G.player.ult = v; },
@@ -2826,6 +3026,14 @@
       var left = n;
       for (var i = 0; i < G.fighters.length && left > 0; i++) { var f = G.fighters[i]; if (f.team === team && f.alive) { f.gems += left; left = 0; } }
     },
+    giveGemsTo: function (idx, n) { var f = G.fighters[idx]; if (f) f.gems += n; },
+    records: function () {
+      var o = {};
+      for (var i = 0; i < ORDER.length; i++) { var id = ORDER[i]; var r = readRec(id); if (r.wins || r.best) o[id] = r; }
+      return o;
+    },
+    threat: function () { return { on: TP.on, kind: TP.kind, name: TP.name, gems: TP.gems, dist: TP.dist, idx: TP.idx, x: +TP.x.toFixed(1), y: +TP.y.toFixed(1), ang: +TP.ang.toFixed(1) }; },
+    callout: function () { return { text: mkTxt.textContent, sub: mkSub.textContent, on: multiKillEl.classList.contains('show'), cls: multiKillEl.className, last: G.lastCallout }; },
     spawnGemAt: function (x, z) { return !!spawnGem(x, z); },
     setCd: function (team, v) { G.cd[team] = v; },
     dmg: function (targetIdx, amount, sourceIdx) { var t = G.fighters[targetIdx]; if (t) damage(t, amount, G.fighters[sourceIdx] || null, {}); },

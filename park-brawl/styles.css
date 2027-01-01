@@ -539,3 +539,89 @@ body.touch #cv { cursor: default; }
   .big-btn { min-height: 50px; font-size: 21px; }
   .big-btn.ghost { font-size: 16px; }
 }
+
+/* ================= 8일차: 킬스트릭 · 팀 전멸 콜아웃 배너 ================= */
+#callout {
+  position: absolute; left: 50%; top: 43%; transform: translate(-50%, -50%);
+  display: flex; flex-direction: column; align-items: center; gap: 5px;
+  pointer-events: none; z-index: 31; opacity: 0; white-space: nowrap;
+  transition: opacity .16s ease-out;
+}
+#callout.show { opacity: 1; animation: coPop .36s cubic-bezier(.16, 1.55, .36, 1) both; }
+#callout .co-main {
+  position: relative; overflow: hidden; display: block;
+  font-family: "PBTitle", sans-serif; font-size: 54px; line-height: 1.02; letter-spacing: 2px; color: #fff;
+  padding: 6px 30px 9px; border-radius: 18px; border: 4px solid var(--ink);
+  background: linear-gradient(180deg, #43c9ff 0%, #1c76e6 100%);
+  box-shadow: 0 7px 0 rgba(8, 12, 20, .6), inset 0 3px 0 rgba(255, 255, 255, .38), 0 0 26px rgba(37, 230, 255, .55);
+  text-shadow: 3px 0 var(--ink), -3px 0 var(--ink), 0 3px var(--ink), 0 -3px var(--ink), 3px 3px var(--ink), -3px -3px var(--ink), 3px -3px var(--ink), -3px 3px var(--ink), 0 6px 0 rgba(0, 0, 0, .35);
+}
+#callout .co-main::after { content: ""; position: absolute; top: 0; bottom: 0; width: 34%; left: -55%; background: linear-gradient(100deg, transparent, rgba(255, 255, 255, .62), transparent); transform: skewX(-18deg); animation: coShine .55s .06s ease-out both; }
+#callout .co-sub { font-family: "PBUI", "Jua", sans-serif; font-size: 16px; line-height: 1.2; color: #fff; padding: 2px 14px 3px; border-radius: 999px; background: rgba(12, 18, 30, .86); border: 2.5px solid var(--ink); text-shadow: 0 1.5px 0 rgba(0, 0, 0, .65); }
+#callout.t-double .co-main { background: linear-gradient(180deg, #4fd6ff 0%, #1b78e8 100%); }
+#callout.t-triple .co-main { background: linear-gradient(180deg, #fff37c 0%, #ff9a2e 100%); font-size: 58px; box-shadow: 0 7px 0 rgba(8, 12, 20, .6), inset 0 3px 0 rgba(255, 255, 255, .5), 0 0 30px rgba(255, 180, 44, .7); }
+#callout.t-hot .co-main { background: linear-gradient(180deg, #ff86d8 0%, #d4289e 100%); font-size: 60px; box-shadow: 0 7px 0 rgba(8, 12, 20, .6), inset 0 3px 0 rgba(255, 255, 255, .45), 0 0 32px rgba(255, 61, 184, .75); }
+#callout.t-wipe .co-main { background: linear-gradient(180deg, #ff6a5c 0%, #c1162f 100%); font-size: 66px; letter-spacing: 3px; border-color: #ffe14a; box-shadow: 0 7px 0 #3b0a12, inset 0 3px 0 rgba(255, 255, 255, .45), 0 0 0 3px var(--ink), 0 0 38px rgba(255, 80, 70, .85), 0 0 60px rgba(255, 225, 74, .45); }
+#callout.t-wipe .co-sub { background: #3a0d16; border-color: #ffe14a; color: #ffe14a; }
+@keyframes coPop {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(.34) rotate(-8deg); }
+  55% { opacity: 1; transform: translate(-50%, -50%) scale(1.14) rotate(1.6deg); }
+  78% { transform: translate(-50%, -50%) scale(.95) rotate(-1.2deg); }
+  100% { opacity: 1; transform: translate(-50%, -50%) scale(1) rotate(-1.5deg); }
+}
+@keyframes coShine { 0% { left: -55%; } 100% { left: 125%; } }
+
+/* ================= 8일차: 히어로별 전적 배지 ================= */
+.hcard .hrec {
+  display: flex; align-items: center; justify-content: center; gap: 3px; width: 100%;
+  margin-top: 1px; font-family: "PBNum", monospace; font-size: 8.5px; line-height: 1.1;
+}
+.hcard .hrec span { display: inline-flex; align-items: baseline; gap: 1px; padding: 0 3px 1px; border-radius: 5px; background: rgba(12, 18, 30, .78); border: 1px solid rgba(255, 255, 255, .24); white-space: nowrap; }
+.hcard .hrec b { font-size: 9.5px; font-weight: 700; }
+.hcard .hrec .hr-w { color: #ffe14a; }
+.hcard .hrec .hr-k { color: #8fe9ff; }
+.hcard .hrec.zero { opacity: .5; }
+
+.hi-rec { display: flex; flex-wrap: wrap; gap: 4px 5px; margin: 1px 0 5px 4px; }
+.hi-rec span { font-size: 11px; line-height: 1.2; color: #d5deee; background: rgba(255, 255, 255, .08); border: 1.5px solid rgba(255, 255, 255, .16); border-radius: 7px; padding: 2px 7px 2px; white-space: nowrap; }
+.hi-rec b { font-family: "PBNum", monospace; font-size: 12px; color: var(--yellow); margin-left: 1px; }
+.hi-rec .hr-w b { color: var(--yellow); }
+.hi-rec .hr-k b { color: #8fe9ff; }
+.hi-rec .hr-g b { color: #e6c8ff; }
+.hi-rec.zero { opacity: .68; }
+
+/* ================= 8일차: 궁극기 완충 골드·시안 버튼 글로우 ================= */
+.ult-btn.ready { box-shadow: 0 5px 0 rgba(8, 12, 20, .55), 0 0 0 2px var(--yellow), 0 0 26px rgba(255, 225, 74, .85), 0 0 44px rgba(37, 230, 255, .55); }
+.ult-btn.ready::after { content: ""; position: absolute; inset: -7px; border-radius: 50%; border: 2.5px solid rgba(37, 230, 255, .8); pointer-events: none; animation: ultHaloCyan 1.05s ease-out infinite; }
+@keyframes ultHaloCyan { 0% { transform: scale(.92); opacity: .9; } 100% { transform: scale(1.3); opacity: 0; } }
+
+/* ================= 8일차: 음소거 상태 표시 ================= */
+.icon-btn.muted, .hud-btn.muted { color: #ffb3b8; }
+
+@media (max-height: 520px), (max-width: 960px) {
+  #callout { top: 64%; }
+  #callout .co-main { font-size: 40px; padding: 4px 22px 7px; border-width: 3px; border-radius: 14px; }
+  #callout.t-triple .co-main { font-size: 42px; }
+  #callout.t-hot .co-main { font-size: 44px; }
+  #callout.t-wipe .co-main { font-size: 48px; }
+  #callout .co-sub { font-size: 12.5px; padding: 1px 10px 2px; border-width: 2px; }
+  .hi-rec { margin: 0 0 4px 3px; gap: 3px 4px; }
+  .hi-rec span { font-size: 9.5px; padding: 1px 5px 1px; border-width: 1.2px; border-radius: 6px; }
+  .hi-rec b { font-size: 10.5px; }
+  .hcard .hrec { font-size: 7.5px; margin-top: 0; gap: 2px; }
+  .hcard .hrec b { font-size: 8.5px; }
+  .hcard .hrec span { padding: 0 2px 1px; border-width: 1px; }
+}
+
+@media (max-width: 600px) {
+  #callout { top: calc(320px + env(safe-area-inset-top)); }
+  #callout .co-main { font-size: 44px; padding: 5px 24px 7px; }
+  #callout.t-triple .co-main { font-size: 46px; }
+  #callout.t-hot .co-main { font-size: 46px; }
+  #callout.t-wipe .co-main { font-size: 50px; }
+  #callout .co-sub { font-size: 13px; }
+  .hcard .hrec { font-size: 8px; gap: 3px; }
+  .hcard .hrec b { font-size: 9px; }
+  .hi-rec span { font-size: 10px; }
+  .hi-rec b { font-size: 11px; }
+}

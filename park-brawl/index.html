@@ -42,6 +42,7 @@
         <div class="hi-stats">
           <span id="hiHp">체력 4600</span><span id="hiSpd">속도 198</span><span id="hiRel">장전 1.55초</span>
         </div>
+        <div class="hi-rec" id="hiRec" aria-label="히어로 전적"></div>
         <div class="hi-line"><b>평타</b><span id="hiAtk"></span></div>
         <div class="hi-line ult"><b>궁극</b><span id="hiUlt"></span></div>
       </div>
@@ -57,7 +58,7 @@
       <div class="hero-grid" id="heroGrid"></div>
     </div>
 
-    <button id="btnMuteLobby" class="icon-btn lobby-mute" type="button" aria-label="소리 켜기/끄기"></button>
+    <button id="btnMuteLobby" class="icon-btn lobby-mute" type="button" aria-label="소리 켜기/끄기" aria-pressed="false"></button>
   </div>
 
   <!-- ================= 인게임 HUD ================= -->
@@ -87,8 +88,13 @@
 
     <div id="toast" class="toast" aria-live="polite"><span class="ts-main" id="toastMain"></span><span class="ts-sub" id="toastSub"></span></div>
 
+    <div id="callout" class="callout" aria-live="polite">
+      <span class="co-main" id="coMain"></span>
+      <span class="co-sub" id="coSub"></span>
+    </div>
+
     <div class="hud-btns">
-      <button id="btnMute" class="hud-btn" type="button" aria-label="소리"></button>
+      <button id="btnMute" class="hud-btn" type="button" aria-label="소리 켜기/끄기" aria-pressed="false"></button>
       <button id="btnPause" class="hud-btn" type="button" aria-label="일시정지">
         <svg viewBox="0 0 24 24"><rect x="5" y="4" width="5" height="16" rx="1.6" fill="currentColor"/><rect x="14" y="4" width="5" height="16" rx="1.6" fill="currentColor"/></svg>
       </button>
